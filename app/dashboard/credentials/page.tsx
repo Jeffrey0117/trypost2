@@ -15,7 +15,7 @@ interface Credential {
 
 export default function CredentialsPage() {
   return (
-    <Suspense fallback={<div className="p-6">Loading...</div>}>
+    <Suspense fallback={<div className="p-6">載入中…</div>}>
       <CredentialsInner />
     </Suspense>
   );
@@ -60,7 +60,7 @@ function CredentialsInner() {
     setToken('');
     fetchCredentials();
     fetchStatus();
-    setBanner({ type: 'success', message: 'Token berhasil disimpan.' });
+    setBanner({ type: 'success', message: 'Token 已儲存。' });
   };
 
   const fetchStatus = useCallback(async () => {
@@ -76,7 +76,7 @@ function CredentialsInner() {
   }, []);
 
   const handleDisconnect = async () => {
-    if (!window.confirm(locale === 'en' ? 'Disconnect this Threads account from this app?' : 'Putuskan akun Threads ini dari aplikasi?')) return;
+    if (!window.confirm(locale === 'en' ? 'Disconnect this Threads account from this app?' : '確定要中斷這個 Threads 帳號的連線？')) return;
     setSaving(true);
     try {
       const res = await fetch('/api/credentials?service=threads', { method: 'DELETE' });
@@ -84,9 +84,9 @@ function CredentialsInner() {
       if (!res.ok) throw new Error(data.error || 'Disconnect failed');
       setThreadsUsername('');
       await Promise.all([fetchCredentials(), fetchStatus()]);
-      setBanner({ type: 'success', message: locale === 'en' ? 'Threads disconnected on this app.' : 'Koneksi Threads di aplikasi ini sudah diputus.' });
+      setBanner({ type: 'success', message: locale === 'en' ? 'Threads disconnected on this app.' : 'Threads 已中斷連線。' });
     } catch (error) {
-      setBanner({ type: 'error', message: error instanceof Error ? error.message : 'Gagal memutuskan koneksi Threads.' });
+      setBanner({ type: 'error', message: error instanceof Error ? error.message : '中斷 Threads 連線失敗。' });
     } finally {
       setSaving(false);
     }
@@ -97,11 +97,11 @@ function CredentialsInner() {
       void fetchCredentials();
       void fetchStatus();
       if (searchParams.get('oauth_success') === '1') {
-        setBanner({ type: 'success', message: 'Threads berhasil terhubung. Token tersimpan otomatis.' });
+        setBanner({ type: 'success', message: 'Threads 連線成功，Token 已自動儲存。' });
       }
       const oauthError = searchParams.get('oauth_error');
       if (oauthError) {
-        setBanner({ type: 'error', message: `${locale === 'en' ? 'Failed to connect Threads' : 'Gagal menghubungkan Threads'}: ${oauthError}` });
+        setBanner({ type: 'error', message: `${locale === 'en' ? 'Failed to connect Threads' : '連接 Threads 失敗'}: ${oauthError}` });
       }
     }, 0);
     return () => clearTimeout(initial);
@@ -142,18 +142,18 @@ function CredentialsInner() {
                 <p className="font-medium text-green-700">{ui('Connected as @{username}', { username: status.username || '' })}</p>
                 <p className="text-xs text-gray-500">
                   {status.requiresReconnect
-                    ? (locale === 'en' ? 'Reconnect once to enable automatic token refresh.' : 'Token lama perlu dihubungkan ulang sekali agar refresh otomatis aktif.')
+                    ? (locale === 'en' ? 'Reconnect once to enable automatic token refresh.' : '舊的 Token 要重新連線一次，之後才會自動更新。')
                     : status.expiresAt
-                      ? ui('Token expired: {date}', { date: new Date(status.expiresAt).toLocaleString(locale === 'en' ? 'en-US' : 'id-ID') })
+                      ? ui('Token expired: {date}', { date: new Date(status.expiresAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW') })
                       : ui('Token never expires')}
                 </p>
-                <p className="text-xs text-amber-700">{locale === 'en' ? 'Reconnect once to grant Insights permission for Analytics.' : 'Untuk Analitik, hubungkan ulang sekali agar izin insights ikut diberikan.'}</p>
+                <p className="text-xs text-amber-700">{locale === 'en' ? 'Reconnect once to grant Insights permission for Analytics.' : '要看數據的話，重新連線一次，把成效讀取權限一起開給它。'}</p>
               </div>
             </div>
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" onClick={handleDisconnect} disabled={saving} className="flex items-center gap-2 px-4 py-2 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 text-sm disabled:opacity-50">
                 <Unlink className="w-4 h-4" />
-                {locale === 'en' ? 'Disconnect' : 'Putuskan koneksi'}
+                {locale === 'en' ? 'Disconnect' : '中斷連線'}
               </button>
               <a href="/api/auth/threads/connect?reply=1" className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm">
                 {ui('Reconnect')}
@@ -169,7 +169,7 @@ function CredentialsInner() {
               <div>
                 <p className="font-medium text-gray-700">{ui('Not connected to Threads')}</p>
                 <p className="text-xs text-gray-500">
-                  {locale === 'en' ? 'Click the button to sign in to the Threads account you want to use and allow posting access.' : 'Klik tombol untuk login ke akun Threads yang ingin digunakan dan izinkan akses posting.'}
+                  {locale === 'en' ? 'Click the button to sign in to the Threads account you want to use and allow posting access.' : '按右邊的按鈕，登入要用的 Threads 帳號並允許發文。'}
                 </p>
               </div>
             </div>
@@ -184,7 +184,7 @@ function CredentialsInner() {
         )}
 
         {status?.error && !status.connected && (
-          <p className="mt-3 text-xs text-red-600">Token tersimpan bermasalah: {status.error}. Hubungkan ulang.</p>
+          <p className="mt-3 text-xs text-red-600">儲存的 Token 有問題：{status.error}。請重新連線。</p>
         )}
       </div>
 
@@ -210,7 +210,7 @@ function CredentialsInner() {
               value={token}
               onChange={(e) => setToken(e.target.value)}
               className="w-full px-3 py-2 border rounded-md pr-10"
-              placeholder="Enter Threads access token"
+              placeholder="貼上 Threads access token"
             />
             <button
               onClick={() => setShowToken(!showToken)}
@@ -241,8 +241,7 @@ function CredentialsInner() {
         </button>
 
         <p className="text-xs text-gray-500 mt-4">
-          Token disimpan terenkripsi di database lokal. Ikuti panduan di PRD untuk 
-          mendapatkan token dari Meta Developer Dashboard.
+          Token 會加密後存在本機資料庫。Token 可以在 Meta Developer 後台取得。
         </p>
       </div>
 
@@ -257,11 +256,11 @@ function CredentialsInner() {
                 <div className="flex justify-between">
                   <span className="font-medium">{cred.service}</span>
                   <span className="text-xs text-gray-500">
-                    {cred.expires_at ? `${locale === 'en' ? 'Expires' : 'Kedaluwarsa'}: ${new Date(cred.expires_at).toLocaleString(locale === 'en' ? 'en-US' : 'id-ID')}` : (locale === 'en' ? 'No expiry' : 'Tidak kedaluwarsa')}
+                    {cred.expires_at ? `${locale === 'en' ? 'Expires' : '到期'}: ${new Date(cred.expires_at).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW')}` : (locale === 'en' ? 'No expiry' : '不會過期')}
                   </span>
                 </div>
                 <p className="text-xs text-gray-500">
-                  {ui('Last updated: {date}', { date: new Date(cred.updated_at).toLocaleString(locale === 'en' ? 'en-US' : 'id-ID') })}
+                  {ui('Last updated: {date}', { date: new Date(cred.updated_at).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW') })}
                 </p>
               </div>
             ))}

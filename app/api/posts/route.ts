@@ -22,14 +22,14 @@ interface StoredPostRow {
 
 export async function GET(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
 
   initDB();
   const db = getDb();
   const url = new URL(req.url);
   const action = url.searchParams.get('action');
 
-  if (action === 'generate') return NextResponse.json({ error: 'Gunakan POST untuk membuat draft' }, { status: 405 });
+  if (action === 'generate') return NextResponse.json({ error: '建立草稿要用 POST' }, { status: 405 });
 
   const posts = db.prepare(`
     SELECT id, pillar, post_type, content, replies, status, threads_url, created_at, posted_at, quality_status, quality_reasons, retry_count
@@ -55,8 +55,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
 
   initDB();
   const db = getDb();
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
       const created = await createManualDraftPost(body.pillar || 'github', (body.postType || 'education') as 'education' | 'promotion');
       if ('error' in created) return NextResponse.json({ error: created.error }, { status: 422 });
       const post = db.prepare('SELECT pillar, post_type, content, replies, source_urls, quality_status, quality_reasons FROM posts WHERE id = ?').get(created.postId) as { pillar: string; post_type: string; content: string; replies: string | null; source_urls: string | null; quality_status: string | null; quality_reasons: string | null } | undefined;
-      if (!post) return NextResponse.json({ error: 'Draft yang baru dibuat tidak ditemukan' }, { status: 500 });
+      if (!post) return NextResponse.json({ error: '找不到剛建立的草稿' }, { status: 500 });
       logAudit('content_generated', `pillar=${post.pillar} quality=${post.quality_status}`);
       return NextResponse.json({
         content: { pillar: post.pillar, postType: post.post_type, text: post.content, replies: JSON.parse(post.replies || '[]'), sourceUrls: JSON.parse(post.source_urls || '[]') },
@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
 
   if (action === 'delete' && Number.isInteger(postId) && postId > 0) {
     const result = db.prepare("DELETE FROM posts WHERE id = ? AND status <> 'publishing'").run(postId);
-    if (result.changes === 0) return NextResponse.json({ error: 'Post tidak dapat dihapus saat sedang dikirim atau tidak ditemukan' }, { status: 409 });
+    if (result.changes === 0) return NextResponse.json({ error: '找不到這篇，或正在發送中不能刪' }, { status: 409 });
     logAudit('post_deleted', `post ${postId}`);
     return NextResponse.json({ success: true });
   }
@@ -111,27 +111,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ results });
   }
 
-  return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
+  return NextResponse.json({ error: '不認得這個動作' }, { status: 400 });
 }
 
 function publishResponse(result: PublishStoredPostResult) {
   if (result.kind === 'disabled') {
-    return NextResponse.json({ error: 'Publikasi lokal dimatikan oleh kill switch.' }, { status: 423 });
+    return NextResponse.json({ error: '急停中，不能發文。' }, { status: 423 });
   }
   if (result.kind === 'posted') {
     return NextResponse.json({ success: true, id: result.id, url: result.url, verified: result.verified });
   }
   if (result.kind === 'already_posted') {
-    return NextResponse.json({ error: 'Post ini sudah terkirim ke Threads', url: result.url }, { status: 409 });
+    return NextResponse.json({ error: '這篇已經發到 Threads 了', url: result.url }, { status: 409 });
   }
   if (result.kind === 'publishing') {
-    return NextResponse.json({ error: 'Post sedang dikirim. Tunggu hasilnya; jangan kirim ulang.' }, { status: 409 });
+    return NextResponse.json({ error: '正在發送，等結果出來，不要重發。' }, { status: 409 });
   }
   if (result.kind === 'failed') {
-    return NextResponse.json({ error: result.retryable ? result.error : 'Status publikasi tidak pasti. Jangan kirim ulang otomatis.' }, { status: 500 });
+    return NextResponse.json({ error: result.retryable ? result.error : '不確定有沒有發出，先不要重發。' }, { status: 500 });
   }
   if (result.kind === 'not_publishable') {
-    return NextResponse.json({ error: `Post tidak dapat dikirim dari status ${result.status}` }, { status: 409 });
+    return NextResponse.json({ error: `這個狀態不能發送：${result.status}` }, { status: 409 });
   }
-  return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+  return NextResponse.json({ error: '找不到這篇' }, { status: 404 });
 }

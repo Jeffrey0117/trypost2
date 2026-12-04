@@ -10,7 +10,7 @@ type MetricRow = { pillar: string; created_at: number; views: number; likes: num
 
 export async function GET(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
 
   initDB();
   const db = getDb();

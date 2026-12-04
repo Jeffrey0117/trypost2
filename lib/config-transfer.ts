@@ -133,14 +133,14 @@ export function applyConfigImport(db: DatabaseSync, config: ConfigExport): { set
     const setting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
     for (const [key, value] of Object.entries(config.settings)) setting.run(key, value);
     for (const pillar of config.content_definitions) {
-      if (!updatePillar || !insertPillar) throw new Error('Content pillar import is unavailable');
+      if (!updatePillar || !insertPillar) throw new Error('目前不能匯入主題');
       const existing = db.prepare('SELECT slug FROM content_pillars WHERE slug = ?').get(pillar.slug);
       if (existing) updatePillar.run(pillar.name, pillar.enabled ? 1 : 0, pillar.weight, pillar.locale, pillar.source_policy, pillar.promo_eligible ? 1 : 0, pillar.position, pillar.slug);
       else insertPillar.run(pillar.slug, pillar.name, pillar.enabled ? 1 : 0, pillar.weight, pillar.locale, pillar.source_policy, pillar.promo_eligible ? 1 : 0, pillar.position);
     }
     if (config.content_definitions.length > 0) normalizeContentPillarWeights(db);
     for (const composition of config.compositions) {
-      if (!updateComposition || !insertComposition) throw new Error('Content composition import is unavailable');
+      if (!updateComposition || !insertComposition) throw new Error('目前不能匯入寫法');
       const existing = db.prepare('SELECT slug FROM content_compositions WHERE slug = ?').get(composition.slug);
       const values = [composition.name, composition.enabled ? 1 : 0, composition.locale, composition.post_type, composition.hook_rule, composition.structure_rule, composition.cta_rule, composition.max_length, composition.mode, composition.hashtag_policy, composition.source_link_policy, composition.prompt_text, composition.position, composition.slug];
       if (existing) updateComposition.run(...values);
@@ -161,17 +161,17 @@ export function applyConfigImport(db: DatabaseSync, config: ConfigExport): { set
 
 export function validateConfigImport(input: unknown): { config: ConfigExport } | { error: string } {
   if (!isRecord(input) || input.format !== CONFIG_FORMAT || input.schema_version !== CONFIG_SCHEMA_VERSION) {
-    return { error: 'Format konfigurasi atau versi tidak didukung' };
+    return { error: '設定檔格式或版本不支援' };
   }
-  if (!isRecord(input.settings)) return { error: 'Settings konfigurasi tidak valid' };
-  if (!Array.isArray(input.content_definitions) || input.content_definitions.length > 1000) return { error: 'Content definitions tidak valid atau terlalu besar' };
+  if (!isRecord(input.settings)) return { error: '設定值不對' };
+  if (!Array.isArray(input.content_definitions) || input.content_definitions.length > 1000) return { error: '內容設定不對或太大' };
   const rawCompositions = input.compositions === undefined ? [] : input.compositions;
-  if (!Array.isArray(rawCompositions) || rawCompositions.length > 1000) return { error: 'Compositions tidak valid atau terlalu besar' };
-  if (!Array.isArray(input.sources) || input.sources.length > 10_000) return { error: 'Daftar source tidak valid atau terlalu besar' };
+  if (!Array.isArray(rawCompositions) || rawCompositions.length > 1000) return { error: '寫法資料不對或太大' };
+  if (!Array.isArray(input.sources) || input.sources.length > 10_000) return { error: '素材來源清單不對或太大' };
 
   const settings: Record<string, string> = {};
   for (const [key, rawValue] of Object.entries(input.settings)) {
-    if (!EXPORTABLE_SETTING_KEYS.has(key)) return { error: `Setting tidak dapat diimpor: ${key}` };
+    if (!EXPORTABLE_SETTING_KEYS.has(key)) return { error: `這個設定不能匯入：${key}` };
     const value = validateSettingValue(key, rawValue);
     if (value instanceof Error) return { error: `${key}: ${value.message}` };
     settings[key] = value;
@@ -192,15 +192,15 @@ export function validateConfigImport(input: unknown): { config: ConfigExport } |
   const urls = new Set<string>();
   const sources: ConfigSource[] = [];
   for (const rawSource of input.sources) {
-    if (!isRecord(rawSource)) return { error: 'Format source tidak valid' };
+    if (!isRecord(rawSource)) return { error: '素材來源格式不對' };
     const name = typeof rawSource.name === 'string' ? rawSource.name.trim() : '';
     const url = typeof rawSource.url === 'string' ? rawSource.url.trim() : '';
     const pillar = typeof rawSource.pillar === 'string' ? rawSource.pillar.trim() : '';
     const sourceType = typeof rawSource.source_type === 'string' ? rawSource.source_type.trim() : '';
     if (!name || name.length > 160 || !isSafeSourceUrl(url) || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(pillar) || !sourceType || sourceType.length > 80 || typeof rawSource.approved !== 'boolean') {
-      return { error: `Source tidak valid: ${name || url || 'unknown'}` };
+      return { error: `素材來源不對：${name || url || 'unknown'}` };
     }
-    if (urls.has(url)) return { error: `Source duplikat dalam import: ${url}` };
+    if (urls.has(url)) return { error: `匯入資料裡有重複來源：${url}` };
     urls.add(url);
     sources.push({ name, url, pillar, source_type: sourceType, approved: rawSource.approved });
   }
@@ -208,7 +208,7 @@ export function validateConfigImport(input: unknown): { config: ConfigExport } |
   const pillarSlugs = new Set<string>();
   const pillars: ConfigPillar[] = [];
   for (const rawPillar of input.content_definitions) {
-    if (!isRecord(rawPillar)) return { error: 'Format content definition tidak valid' };
+    if (!isRecord(rawPillar)) return { error: '內容設定格式不對' };
     const slug = typeof rawPillar.slug === 'string' ? rawPillar.slug.trim() : '';
     const name = typeof rawPillar.name === 'string' ? rawPillar.name.trim() : '';
     const locale = rawPillar.locale;
@@ -216,7 +216,7 @@ export function validateConfigImport(input: unknown): { config: ConfigExport } |
     const weight = rawPillar.weight;
     const position = rawPillar.position;
     if (!isValidPillarSlug(slug) || pillarSlugs.has(slug) || !name || name.length > 160 || typeof rawPillar.enabled !== 'boolean' || typeof weight !== 'number' || !Number.isInteger(weight) || weight < 0 || weight > 1000 || (locale !== 'id' && locale !== 'en') || !isValidPillarSourcePolicy(sourcePolicy) || typeof rawPillar.promo_eligible !== 'boolean' || typeof position !== 'number' || !Number.isInteger(position) || position < 0) {
-      return { error: `Content definition tidak valid: ${slug || name || 'unknown'}` };
+      return { error: `內容設定不對：${slug || name || 'unknown'}` };
     }
     pillarSlugs.add(slug);
     pillars.push({ slug, name, enabled: rawPillar.enabled, weight, locale: locale as PillarLocale, source_policy: sourcePolicy, promo_eligible: rawPillar.promo_eligible, position });
@@ -225,7 +225,7 @@ export function validateConfigImport(input: unknown): { config: ConfigExport } |
   const compositionSlugs = new Set<string>();
   const compositions: ConfigComposition[] = [];
   for (const rawComposition of rawCompositions) {
-    if (!isRecord(rawComposition)) return { error: 'Format composition tidak valid' };
+    if (!isRecord(rawComposition)) return { error: '寫法格式不對' };
     const slug = typeof rawComposition.slug === 'string' ? rawComposition.slug.trim() : '';
     const stringFields = ['name', 'hook_rule', 'structure_rule', 'cta_rule', 'hashtag_policy', 'source_link_policy', 'prompt_text'] as const;
     const values = Object.fromEntries(stringFields.map(field => [field, typeof rawComposition[field] === 'string' ? rawComposition[field].trim() : ''])) as Record<typeof stringFields[number], string>;
@@ -236,7 +236,7 @@ export function validateConfigImport(input: unknown): { config: ConfigExport } |
     const mode = rawComposition.mode;
     const position = rawComposition.position;
     if (!isValidCompositionSlug(slug) || compositionSlugs.has(slug) || !values.name || values.name.length > 160 || typeof enabled !== 'boolean' || (locale !== 'id' && locale !== 'en') || !['any', 'education', 'promotion'].includes(String(postType)) || typeof maxLength !== 'number' || !Number.isInteger(maxLength) || maxLength < 1 || maxLength > 500 || !['standalone', 'thread'].includes(String(mode)) || Object.values(values).some(value => value.length > 4000) || typeof position !== 'number' || !Number.isInteger(position) || position < 0) {
-      return { error: `Composition tidak valid: ${slug || values.name || 'unknown'}` };
+      return { error: `寫法不對：${slug || values.name || 'unknown'}` };
     }
     compositionSlugs.add(slug);
     compositions.push({ slug, ...values, enabled, locale, post_type: postType as ConfigComposition['post_type'], max_length: maxLength, mode: mode as ConfigComposition['mode'], position });

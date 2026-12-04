@@ -7,13 +7,13 @@ const OAUTH_STATE_COOKIE = 'threads-oauth-state';
 
 export async function GET(req: NextRequest) {
   if (!requireAuth(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: '請先登入' }, { status: 401 });
   }
 
   const config = getThreadsAppConfig();
   if (!config) {
     return NextResponse.json({
-      error: 'THREADS_APP_ID atau THREADS_APP_SECRET belum diatur',
+      error: '還沒設定 THREADS_APP_ID 或 THREADS_APP_SECRET',
       redirect_uri_expected: new URL('/api/auth/threads/callback', req.url).toString(),
     }, { status: 400 });
   }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Eye, Heart, MessageCircle, Quote, Repeat2, Share2 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
-import { translateUi } from '@/lib/ui-translations';
+import { labelForStatus, translateUi } from '@/lib/ui-translations';
 
 interface AnalyticsData {
   totals: { all: number; posted: number; pending: number; failed: number };
@@ -42,8 +42,8 @@ export default function AnalyticsPage() {
   const PILLAR_LABELS = {
     github: 'GitHub',
     ai: 'AI Agent',
-    umkm: 'UMKM',
-    security: 'Security',
+    umkm: '小商家',
+    security: '資安',
   };
 
   const totalEngage = (data.recentMetrics || []).reduce((sum, m) => sum + m.likes + m.replies + m.reposts + m.quotes + m.shares, 0);
@@ -103,7 +103,7 @@ export default function AnalyticsPage() {
           <div className="space-3">
             {data.byStatus.map((s) => (
               <div key={s.status} className="flex items-center justify-between">
-                <span className="text-sm">{s.status}</span>
+                <span className="text-sm">{labelForStatus(locale, s.status)}</span>
                 <span className="font-medium">{s.count}</span>
               </div>
             ))}
@@ -179,6 +179,6 @@ export default function AnalyticsPage() {
 function LearningCard({ title, rows, metric, sample, minimum, locale }: { title: string; rows: LearningRow[]; metric: 'avg_conversations' | 'avg_redistribution'; sample: number; minimum: number; locale: 'id' | 'en' }) {
   return <div className="bg-white rounded-lg border p-4">
     <h3 className="font-semibold mb-1">{title}</h3>
-    {sample < minimum ? <p className="text-sm text-gray-500">{translateUi(locale, 'Not enough evidence yet: {sample}/{minimum} 24-hour snapshots.', { sample, minimum })}</p> : rows.length === 0 ? <p className="text-sm text-gray-500">{translateUi(locale, 'No groups have enough samples yet.')}</p> : <div className="space-y-2">{rows.map(row => <div key={row.dimension} className="flex justify-between text-sm"><span>{row.dimension}</span><span>{row[metric]} {locale === 'en' ? 'average' : 'rata-rata'} · n={row.sample_size}</span></div>)}</div>}
+    {sample < minimum ? <p className="text-sm text-gray-500">{translateUi(locale, 'Not enough evidence yet: {sample}/{minimum} 24-hour snapshots.', { sample, minimum })}</p> : rows.length === 0 ? <p className="text-sm text-gray-500">{translateUi(locale, 'No groups have enough samples yet.')}</p> : <div className="space-y-2">{rows.map(row => <div key={row.dimension} className="flex justify-between text-sm"><span>{row.dimension}</span><span>{row[metric]} {locale === 'en' ? 'average' : '平均'} · n={row.sample_size}</span></div>)}</div>}
   </div>;
 }

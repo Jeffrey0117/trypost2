@@ -352,7 +352,7 @@ export function initDB() {
     ['active_hours_start', '8'],
     ['active_hours_end', '20'],
     ['active_days', JSON.stringify([1,2,3,4,5,6,0])],
-    ['timezone', 'UTC'],
+    ['timezone', 'Asia/Taipei'],
     ['pillar_weights', JSON.stringify({ umkm: 25, ai: 20, github: 20, security: 15, 'ai-news-update': 10, 'programmer-quotes': 10 })],
     ['promo_ratio', '0.2'],
     ['promo_offer', 'konsultasi kebutuhan website'],

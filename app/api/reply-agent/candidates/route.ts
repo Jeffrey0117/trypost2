@@ -4,7 +4,7 @@ import { requireAuth } from '@/lib/auth';
 import { listReplyCandidates } from '@/lib/reply-candidates';
 
 export async function GET(req: NextRequest) {
-  if (!requireAuth(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!requireAuth(req)) return NextResponse.json({ error: '請先登入' }, { status: 401 });
   initDB();
   const params = new URL(req.url).searchParams;
   const status = params.get('status') || undefined;

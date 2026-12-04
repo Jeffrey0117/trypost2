@@ -87,7 +87,7 @@ export default function PostsPage() {
   };
 
   const handleDelete = async (postId: number) => {
-    if (!confirm(locale === 'en' ? 'Delete this post?' : 'Hapus post ini?')) return;
+    if (!confirm(locale === 'en' ? 'Delete this post?' : '確定刪除這篇貼文？')) return;
     await fetch('/api/posts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -131,7 +131,7 @@ export default function PostsPage() {
       {/* Ready content */}
       {readyPosts.length > 0 && (
         <div className="mb-6 hidden">
-          <h2 className="font-semibold text-lg mb-3">{locale === 'en' ? 'Ready to Post · Passed' : 'Konten Siap Tayang · Lulus'} ({readyPosts.length})</h2>
+          <h2 className="font-semibold text-lg mb-3">{locale === 'en' ? 'Ready to Post · Passed' : '可以發了 · 已通過檢查'} ({readyPosts.length})</h2>
           <div className="space-y-4">
             {readyPosts.map((post) => (
               <div key={post.id} className="border rounded-lg p-4 bg-gray-50">
@@ -180,7 +180,7 @@ export default function PostsPage() {
                       {posting === post.id && <RefreshCw className="w-4 h-4 animate-spin" />}
                       <Send className="w-4 h-4" /> {ui('Post')}
                     </button>
-                  ) : <span className="px-3 py-1 text-sm rounded bg-blue-100 text-blue-800">{locale === 'en' ? 'On Schedule' : 'Terjadwal'}</span>}
+                  ) : <span className="px-3 py-1 text-sm rounded bg-blue-100 text-blue-800">{locale === 'en' ? 'On Schedule' : '已排程'}</span>}
                   <button
                     onClick={() => handleDelete(post.id)}
                     className="px-3 py-1 text-red-600 border border-red-200 rounded hover:bg-red-50"
@@ -205,7 +205,7 @@ export default function PostsPage() {
                     <span className="text-sm font-medium">{post.pillar}</span>
                     <span className="text-xs text-gray-500 ml-2">({post.post_type})</span>
                   </div>
-                  <span className="text-xs px-2 py-1 rounded bg-red-100 text-red-800">{post.quality_status === 'failed' ? ui('Quality gate failed') : (locale === 'en' ? 'Upload failed' : 'Upload gagal')}</span>
+                  <span className="text-xs px-2 py-1 rounded bg-red-100 text-red-800">{post.quality_status === 'failed' ? ui('Quality gate failed') : (locale === 'en' ? 'Upload failed' : '發文失敗')}</span>
                 </div>
                 <p className="text-sm whitespace-pre-wrap mb-3">{post.content}</p>
                 {post.quality_status === 'failed' && parseReasons(post.quality_reasons).length > 0 && (
@@ -229,7 +229,7 @@ export default function PostsPage() {
 
       {/* All posts */}
       <div>
-        <h2 className="font-semibold text-lg mb-3">{locale === 'en' ? 'All Posts' : 'Semua Post'}</h2>
+        <h2 className="font-semibold text-lg mb-3">{locale === 'en' ? 'All Posts' : '全部貼文'}</h2>
         <div className="space-y-3">
           {posts.length === 0 ? (
             <p className="text-gray-500">{ui('No posts yet')}</p>

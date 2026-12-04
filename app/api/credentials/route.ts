@@ -7,7 +7,7 @@ type CredentialRow = { id: string; service: string; expires_at: number | null; u
 
 export async function GET(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
 
   initDB();
   const db = getDb();
@@ -26,15 +26,15 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
 
   initDB();
   const body = await req.json();
   const { service, token, username, expires_at } = body;
 
   if (!service || !token) {
-    return NextResponse.json({ error: 'service and token required' }, { status: 400 });
+    return NextResponse.json({ error: '要填服務和權杖' }, { status: 400 });
   }
 
   // For Threads: validate token via Graph API
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
       const validateData = await validateRes.json();
       if (validateData.error) {
         logAudit('token_validation_failed', validateData.error.message);
-        return NextResponse.json({ error: `Token tidak valid: ${validateData.error.message}`, validation: validateData.error }, { status: 400 });
+        return NextResponse.json({ error: `權杖無效：${validateData.error.message}`, validation: validateData.error }, { status: 400 });
       }
       logAudit('token_validated', 'threads');
     } catch (error: unknown) {
@@ -68,12 +68,12 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
 
   initDB();
   const service = new URL(req.url).searchParams.get('service');
-  if (service !== 'threads') return NextResponse.json({ error: 'Hanya koneksi Threads yang dapat diputus dari halaman ini' }, { status: 400 });
+  if (service !== 'threads') return NextResponse.json({ error: '這裡只能中斷 Threads 連線' }, { status: 400 });
 
   disconnectThreads();
   return NextResponse.json({ ok: true, service });

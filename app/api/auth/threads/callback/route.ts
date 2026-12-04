@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
   }
   const tokenRes = await exchangeLongLivedToken(initialToken.access_token);
   if ('error' in tokenRes || !tokenRes.expires_in) {
-    const error = 'error' in tokenRes ? tokenRes.error : 'Token Threads tidak memiliki masa berlaku';
+    const error = 'error' in tokenRes ? tokenRes.error : 'Threads 權杖沒有到期時間';
     logAudit('threads_oauth_error', error);
     return redirectDashboard(req, `${dashboard}?oauth_error=${encodeURIComponent(error)}`);
   }

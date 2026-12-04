@@ -5,25 +5,25 @@ import { isValidPillarSlug, isValidPillarSourcePolicy, getContentPillars, normal
 
 export async function GET(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
   initDB();
   return NextResponse.json({ pillars: getContentPillars(getDb()) });
 }
 
 export async function POST(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
   initDB();
 
   const body = await req.json();
   const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!isValidPillarSlug(slug) || !name || name.length > 160) {
-    return NextResponse.json({ error: 'Slug atau nama pillar tidak valid' }, { status: 400 });
+    return NextResponse.json({ error: '主題代號或名稱不對' }, { status: 400 });
   }
   const existing = getDb().prepare('SELECT 1 FROM content_pillars WHERE slug = ?').get(slug);
-  if (existing) return NextResponse.json({ error: 'Slug pillar sudah digunakan' }, { status: 409 });
+  if (existing) return NextResponse.json({ error: '主題代號已經有人用了' }, { status: 409 });
 
   const pillars = getContentPillars(getDb());
   const position = pillars.length;
@@ -39,15 +39,15 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
   initDB();
 
   const body = await req.json();
   const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
-  if (!isValidPillarSlug(slug)) return NextResponse.json({ error: 'Slug pillar tidak valid' }, { status: 400 });
+  if (!isValidPillarSlug(slug)) return NextResponse.json({ error: '主題代號不對' }, { status: 400 });
   const current = getContentPillars(getDb()).find(pillar => pillar.slug === slug);
-  if (!current) return NextResponse.json({ error: 'Pillar tidak ditemukan' }, { status: 404 });
+  if (!current) return NextResponse.json({ error: '找不到這個主題' }, { status: 404 });
 
   const name = body.name === undefined ? current.name : typeof body.name === 'string' ? body.name.trim() : '';
   const enabled = body.enabled === undefined ? current.enabled : body.enabled;
@@ -58,10 +58,10 @@ export async function PATCH(req: NextRequest) {
   const position = body.position === undefined ? current.position : body.position;
 
   if (!name || name.length > 160 || typeof enabled !== 'boolean' || !Number.isInteger(weight) || weight < 0 || weight > 1000 || (locale !== 'id' && locale !== 'en') || !isValidPillarSourcePolicy(sourcePolicy) || typeof promoEligible !== 'boolean' || !Number.isInteger(position) || position < 0) {
-    return NextResponse.json({ error: 'Konfigurasi pillar tidak valid' }, { status: 400 });
+    return NextResponse.json({ error: '主題設定不對' }, { status: 400 });
   }
   if (!enabled && current.enabled && getContentPillars(getDb(), true).length <= 1) {
-    return NextResponse.json({ error: 'Minimal satu pillar harus tetap aktif' }, { status: 400 });
+    return NextResponse.json({ error: '至少要留一個主題啟用' }, { status: 400 });
   }
 
   getDb().prepare(`

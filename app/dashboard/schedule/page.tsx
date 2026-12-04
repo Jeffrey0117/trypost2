@@ -92,21 +92,21 @@ export default function SchedulePage() {
     try {
       const res = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'content_agent', enabled: !agent?.active }) });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || (locale === 'en' ? 'Failed to change agent status' : 'Gagal mengubah status agent'));
+      if (!res.ok) throw new Error(data.error || (locale === 'en' ? 'Failed to change agent status' : '無法切換 AI 寫手狀態'));
       setAgent(data);
       await fetchSlots();
     } catch (error) {
-      setAgentError(error instanceof Error ? error.message : (locale === 'en' ? 'Failed to change agent status' : 'Gagal mengubah status agent'));
+      setAgentError(error instanceof Error ? error.message : (locale === 'en' ? 'Failed to change agent status' : '無法切換 AI 寫手狀態'));
     } finally {
       setAgentChanging(false);
     }
   };
 
-  const formatTime = (value: number) => new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'id-ID', {
+  const formatTime = (value: number) => new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'zh-TW', {
     hour: '2-digit', minute: '2-digit', hour12: false, timeZone: settings.timezone || 'UTC',
   }).format(new Date(value));
 
-  const formatDateTime = (value: number) => new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'id-ID', {
+  const formatDateTime = (value: number) => new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'zh-TW', {
     day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
     hour12: false, timeZone: settings.timezone || 'UTC',
   }).format(new Date(value));
@@ -119,12 +119,12 @@ export default function SchedulePage() {
     github: 'GitHub',
     ai: 'AI Agent',
     umkm: 'UMKM',
-    security: 'Security',
+    security: '資安',
   };
 
   const renderPreview = (slot: Slot) => {
     if (!slot.content) {
-      if (slot.status === 'retrying') return <p className="mt-2 text-sm text-blue-700">{locale === 'en' ? 'Automatic retry' : 'Retry otomatis'} #{slot.retry_count || 1}{slot.retry_at ? ` · ${locale === 'en' ? 'next attempt' : 'mencoba lagi'} ${formatTime(slot.retry_at)}` : ''}</p>;
+      if (slot.status === 'retrying') return <p className="mt-2 text-sm text-blue-700">{locale === 'en' ? 'Automatic retry' : '自動重試'} #{slot.retry_count || 1}{slot.retry_at ? ` · ${locale === 'en' ? 'next attempt' : '下次嘗試'} ${formatTime(slot.retry_at)}` : ''}</p>;
       if (slot.last_error) return <p className="mt-2 text-sm text-red-700">{slot.last_error}</p>;
       if (settings.kill_switch === 'true') return <p className="mt-2 text-sm text-red-700">{ui('Content Agent and publishing are disabled by the kill switch.')}</p>;
       if (!agent?.active) return <p className="mt-2 text-sm text-amber-700">{ui('Content Agent is inactive.')}</p>;
@@ -134,10 +134,10 @@ export default function SchedulePage() {
     const replies = parseReplies(slot.replies);
     return (
       <details className="mt-3 rounded border bg-gray-50 p-3 text-sm">
-        <summary className="cursor-pointer font-medium">{locale === 'en' ? 'View ready content' : 'Lihat konten siap tayang'} · {labelForStatus(locale, slot.post_status || '')} · {slot.quality_status}</summary>
+        <summary className="cursor-pointer font-medium">{locale === 'en' ? 'View ready content' : '查看待發內容'} · {labelForStatus(locale, slot.post_status || '')} · {slot.quality_status}</summary>
         <p className="mt-3 whitespace-pre-wrap text-gray-800">{slot.content}</p>
-        {replies.length > 0 && <div className="mt-3 border-l-2 border-gray-300 pl-3 text-xs text-gray-600"><p className="font-medium">{locale === 'en' ? 'Thread replies' : 'Balasan thread'} ({replies.length})</p>{replies.map((reply, index) => <p key={index} className="mt-2 whitespace-pre-wrap">{reply}</p>)}</div>}
-        {slot.post_status === 'publish_unknown' && <p className="mt-3 text-xs text-amber-700">{locale === 'en' ? 'The root post may already be live; replies are not retried automatically to avoid duplicates.' : 'Root mungkin sudah terbit; balasan tidak diulang otomatis agar tidak menduplikasi post.'}</p>}
+        {replies.length > 0 && <div className="mt-3 border-l-2 border-gray-300 pl-3 text-xs text-gray-600"><p className="font-medium">{locale === 'en' ? 'Thread replies' : '串文回覆'} ({replies.length})</p>{replies.map((reply, index) => <p key={index} className="mt-2 whitespace-pre-wrap">{reply}</p>)}</div>}
+        {slot.post_status === 'publish_unknown' && <p className="mt-3 text-xs text-amber-700">{locale === 'en' ? 'The root post may already be live; replies are not retried automatically to avoid duplicates.' : '主貼文可能已發出；為避免重複，回覆不會自動重發。'}</p>}
       </details>
     );
   };
@@ -206,13 +206,13 @@ export default function SchedulePage() {
             </div>
             <p className="mt-1 text-sm text-gray-600">
               {agent?.phase === 'preparing' && agent.preparing
-                ? `Sedang membuat slot #${agent.preparing.id} · ${PILLAR_LABELS[agent.preparing.pillar as keyof typeof PILLAR_LABELS] || agent.preparing.pillar}`
-                : agent?.phase === 'blocked' ? 'Agent aktif, tetapi tertahan oleh kill switch.'
+                ? `正在產生第 #${agent.preparing.id} 則 · ${PILLAR_LABELS[agent.preparing.pillar as keyof typeof PILLAR_LABELS] || agent.preparing.pillar}`
+                : agent?.phase === 'blocked' ? 'AI 寫手已開啟，但被緊急停止擋住。'
                 : agent?.phase === 'queued' ? ui('Active, processing the queue serially.')
                 : agent?.phase === 'idle' ? ui('Active, all content is ready.')
                 : ui('Inactive: the agent does not start new content.')}
             </p>
-            <p className="mt-1 text-xs text-gray-500">{ui('Ready')} {agent?.ready ?? 0} · {locale === 'en' ? 'Queue' : 'Antrean'} {agent?.queued ?? 0}{agent?.latest ? ` · ${locale === 'en' ? 'Last activity' : 'Aktivitas terakhir'} ${formatDateTime(agent.latest.created_at)}` : ''}</p>
+            <p className="mt-1 text-xs text-gray-500">{ui('Ready')} {agent?.ready ?? 0} · {locale === 'en' ? 'Queue' : '排隊中'} {agent?.queued ?? 0}{agent?.latest ? ` · ${locale === 'en' ? 'Last activity' : '最後動作'} ${formatDateTime(agent.latest.created_at)}` : ''}</p>
             {agentError && <p role="alert" className="mt-2 text-sm text-red-600">{agentError}</p>}
           </div>
           <button
@@ -285,7 +285,7 @@ export default function SchedulePage() {
                 </div>
               ))}
             </div>
-            <nav className="flex items-center justify-between border-t p-3" aria-label="Pagination schedule">
+            <nav className="flex items-center justify-between border-t p-3" aria-label="排程分頁">
               <button type="button" onClick={() => setPage(Math.max(1, currentPage - 1))} disabled={currentPage === 1} className="rounded border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40">{ui('Previous')}</button>
               <span className="text-sm text-gray-600">{ui('Page {page} of {total}', { page: currentPage, total: totalPages })}</span>
               <button type="button" onClick={() => setPage(Math.min(totalPages, currentPage + 1))} disabled={currentPage === totalPages} className="rounded border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40">{ui('Next')}</button>

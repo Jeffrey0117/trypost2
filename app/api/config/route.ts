@@ -11,7 +11,7 @@ const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
 export async function GET(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
 
   initDB();
   const rows = getDb().prepare(
@@ -35,19 +35,19 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
 
   const raw = await req.text();
   if (new TextEncoder().encode(raw).byteLength > MAX_IMPORT_BYTES) {
-    return NextResponse.json({ error: 'File konfigurasi terlalu besar' }, { status: 413 });
+    return NextResponse.json({ error: '設定檔太大' }, { status: 413 });
   }
 
   let input: unknown;
   try {
     input = JSON.parse(raw);
   } catch {
-    return NextResponse.json({ error: 'JSON konfigurasi tidak valid' }, { status: 400 });
+    return NextResponse.json({ error: '設定檔 JSON 有誤' }, { status: 400 });
   }
   const result = validateConfigImport(input);
   if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 });

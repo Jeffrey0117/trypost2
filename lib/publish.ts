@@ -107,7 +107,7 @@ async function humanizeUnpublishedDraft(
     WHERE p.id = ?
   `).get(postId) as PublishMetadata | undefined;
   if (!metadata?.pillar || (metadata.post_type !== 'education' && metadata.post_type !== 'promotion')) {
-    return { text, replies, report: errorHumanizerReport('publish metadata tidak valid'), error: 'publish metadata tidak valid' };
+    return { text, replies, report: errorHumanizerReport('發文資料不對'), error: '發文資料不對' };
   }
 
   const postType = metadata.post_type;

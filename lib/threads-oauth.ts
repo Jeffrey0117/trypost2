@@ -39,7 +39,7 @@ export interface ThreadsTokenResult {
 
 export async function exchangeCodeForToken(code: string): Promise<ThreadsTokenResult | { error: string }> {
   const config = getThreadsAppConfig();
-  if (!config) return { error: 'Threads app credentials belum diatur' };
+  if (!config) return { error: '還沒設定 Threads App 金鑰' };
 
   const body = new URLSearchParams({
     client_id: config.appId,
@@ -64,7 +64,7 @@ export async function exchangeCodeForToken(code: string): Promise<ThreadsTokenRe
 
 export async function exchangeLongLivedToken(accessToken: string): Promise<ThreadsTokenResult | { error: string }> {
   const config = getThreadsAppConfig();
-  if (!config) return { error: 'Threads app credentials belum diatur' };
+  if (!config) return { error: '還沒設定 Threads App 金鑰' };
   const url = new URL(`${THREADS_API_BASE}/access_token`);
   url.searchParams.set('grant_type', 'th_exchange_token');
   url.searchParams.set('client_secret', config.appSecret);

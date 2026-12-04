@@ -7,21 +7,21 @@ const MAX_TEXT = 4000;
 
 export async function GET(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
   initDB();
   return NextResponse.json({ compositions: getContentCompositions(getDb()) });
 }
 
 export async function POST(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
   initDB();
   const body = await req.json();
   const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
   const name = typeof body.name === 'string' ? body.name.trim() : '';
-  if (!isValidCompositionSlug(slug) || !name || name.length > 160) return NextResponse.json({ error: 'Slug atau nama composition tidak valid' }, { status: 400 });
-  if (getDb().prepare('SELECT 1 FROM content_compositions WHERE slug = ?').get(slug)) return NextResponse.json({ error: 'Slug composition sudah digunakan' }, { status: 409 });
+  if (!isValidCompositionSlug(slug) || !name || name.length > 160) return NextResponse.json({ error: '寫法的代號或名稱不對' }, { status: 400 });
+  if (getDb().prepare('SELECT 1 FROM content_compositions WHERE slug = ?').get(slug)) return NextResponse.json({ error: '寫法代號已經有人用了' }, { status: 409 });
   const position = getContentCompositions(getDb()).length;
   getDb().prepare(`
     INSERT INTO content_compositions
@@ -44,14 +44,14 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
   initDB();
   const body = await req.json();
   const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
   const current = getContentCompositions(getDb()).find(composition => composition.slug === slug);
-  if (!isValidCompositionSlug(slug)) return NextResponse.json({ error: 'Slug composition tidak valid' }, { status: 400 });
-  if (!current) return NextResponse.json({ error: 'Composition tidak ditemukan' }, { status: 404 });
+  if (!isValidCompositionSlug(slug)) return NextResponse.json({ error: '寫法代號不對' }, { status: 400 });
+  if (!current) return NextResponse.json({ error: '找不到這個寫法' }, { status: 404 });
 
   const next = {
     name: body.name === undefined ? current.name : text(body.name),
@@ -69,7 +69,7 @@ export async function PATCH(req: NextRequest) {
     position: body.position === undefined ? current.position : body.position,
   };
   if (!next.name || next.name.length > 160 || typeof next.enabled !== 'boolean' || (next.locale !== 'id' && next.locale !== 'en') || !['any', 'education', 'promotion'].includes(next.post_type) || !Number.isInteger(next.max_length) || next.max_length < 1 || next.max_length > 500 || !['standalone', 'thread'].includes(next.mode) || !Number.isInteger(next.position) || next.position < 0 || [next.hook_rule, next.structure_rule, next.cta_rule, next.hashtag_policy, next.source_link_policy, next.prompt_text].some(value => value.length > MAX_TEXT)) {
-    return NextResponse.json({ error: 'Konfigurasi composition tidak valid' }, { status: 400 });
+    return NextResponse.json({ error: '寫法設定不對' }, { status: 400 });
   }
   getDb().prepare(`
     UPDATE content_compositions

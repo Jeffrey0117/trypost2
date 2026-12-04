@@ -24,20 +24,20 @@ function recordFailure(ip: string): void {
 
 export async function POST(req: NextRequest) {
   try {
-    if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+    if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
     initDB();
     initDefaultUser();
     const body = await req.json();
     const password = typeof body?.password === 'string' ? body.password : '';
-    if (!password || password.length > 1024) return NextResponse.json({ error: 'Kredensial tidak valid' }, { status: 401 });
+    if (!password || password.length > 1024) return NextResponse.json({ error: '密碼不對' }, { status: 401 });
     const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || 'unknown';
-    if (isRateLimited(ip)) { logAudit('login_rate_limited', `ip=${ip}`); return NextResponse.json({ error: 'Terlalu banyak percobaan. Coba lagi dalam 15 menit.' }, { status: 429 }); }
+    if (isRateLimited(ip)) { logAudit('login_rate_limited', `ip=${ip}`); return NextResponse.json({ error: '嘗試太多次，15 分鐘後再試' }, { status: 429 }); }
     const db = getDb();
     const admin = db.prepare('SELECT id, password_hash FROM admin_credentials WHERE id = 1').get() as { id: number; password_hash: string } | undefined;
     if (!admin || !verifyPassword(password, admin.password_hash)) {
       recordFailure(ip);
       logAudit('login_failed', `ip=${ip}`);
-      return NextResponse.json({ error: 'Kredensial tidak valid' }, { status: 401 });
+      return NextResponse.json({ error: '密碼不對' }, { status: 401 });
     }
     attempts.delete(ip);
     const response = NextResponse.json({ success: true });
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     return response;
   } catch (error) {
     logAudit('login_error', error instanceof Error ? error.message : 'unknown');
-    return NextResponse.json({ error: 'Login sementara tidak tersedia' }, { status: 500 });
+    return NextResponse.json({ error: '暫時無法登入' }, { status: 500 });
   }
 }
 

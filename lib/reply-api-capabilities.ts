@@ -142,7 +142,7 @@ export async function searchThreadsPosts(input: SearchInput): Promise<ThreadsApi
 
 export async function fetchThreadsConversation(rootThreadId: string): Promise<ThreadsApiResult<ThreadsPublicPost[]>> {
   const id = rootThreadId.trim();
-  if (!id) return { ok: false, error: { kind: 'api_error', error: 'Root conversation ID wajib diisi' } };
+  if (!id) return { ok: false, error: { kind: 'api_error', error: '要填原始對話 ID' } };
   const fields = `${THREADS_REPLY_FIELDS},root_post,replied_to,is_reply_owned_by_me`;
   const result = await requestThreadsJson<{ data?: unknown[] }>(`/${encodeURIComponent(id)}/conversation`, {
     fields,
@@ -163,7 +163,7 @@ export async function getReplyPublishingLimit(): Promise<ThreadsApiResult<ReplyQ
   const parsed = parseReplyQuota(row);
   return parsed ? { ok: true, data: parsed } : {
     ok: false,
-    error: { kind: 'api_error', error: 'Meta tidak mengembalikan reply_quota_usage/reply_config yang valid' },
+    error: { kind: 'api_error', error: 'Meta 沒有回傳有效的回覆額度資料' },
   };
 }
 
@@ -229,7 +229,7 @@ export async function fetchReplyMetrics(replyId: string): Promise<ThreadsApiResu
 
 export function createReplyContainerUrl(userId: string, accessToken: string, text: string, targetThreadId: string): URL {
   const targetId = targetThreadId.trim();
-  if (!targetId) throw new Error('reply_to_id wajib untuk publish reply');
+  if (!targetId) throw new Error('發回覆一定要有 reply_to_id');
   const url = new URL(`${THREADS_API_BASE}/${encodeURIComponent(userId)}/threads`);
   url.searchParams.set('media_type', 'TEXT');
   url.searchParams.set('text', text);

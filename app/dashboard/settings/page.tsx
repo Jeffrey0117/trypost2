@@ -1,8 +1,6 @@
 'use client';
 
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { ExternalLink, Globe2 } from 'lucide-react';
-import Image from 'next/image';
 import { useI18n } from '@/lib/i18n';
 import { translateUi } from '@/lib/ui-translations';
 
@@ -78,9 +76,9 @@ export default function SettingsPage() {
         body: JSON.stringify({ key, value }),
       });
       const data = await res.json();
-      return res.ok ? null : (data.error || (locale === 'en' ? 'Failed to save setting' : 'Gagal menyimpan setting'));
+      return res.ok ? null : (data.error || (locale === 'en' ? 'Failed to save setting' : '設定儲存失敗'));
     } catch {
-      return locale === 'en' ? 'Failed to save setting' : 'Gagal menyimpan setting';
+      return locale === 'en' ? 'Failed to save setting' : '設定儲存失敗';
     }
   };
 
@@ -105,7 +103,7 @@ export default function SettingsPage() {
     });
     if (!res.ok) {
       const data = await res.json();
-      setError(data.error || (locale === 'en' ? 'Failed to save pillar' : 'Gagal menyimpan pillar'));
+      setError(data.error || (locale === 'en' ? 'Failed to save pillar' : '主題儲存失敗'));
       fetchPillars();
     } else fetchPillars();
   };
@@ -118,7 +116,7 @@ export default function SettingsPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setError(data.error || (locale === 'en' ? 'Failed to add pillar' : 'Gagal menambah pillar'));
+      setError(data.error || (locale === 'en' ? 'Failed to add pillar' : '主題新增失敗'));
       return;
     }
     setNewPillar({ slug: '', name: '' });
@@ -135,7 +133,7 @@ export default function SettingsPage() {
     });
     if (!res.ok) {
       const data = await res.json();
-      setError(data.error || (locale === 'en' ? 'Failed to save composition' : 'Gagal menyimpan composition'));
+      setError(data.error || (locale === 'en' ? 'Failed to save composition' : '寫法儲存失敗'));
       fetchCompositions();
     }
   };
@@ -148,7 +146,7 @@ export default function SettingsPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setError(data.error || (locale === 'en' ? 'Failed to add composition' : 'Gagal menambah composition'));
+      setError(data.error || (locale === 'en' ? 'Failed to add composition' : '寫法新增失敗'));
       return;
     }
     setNewComposition({ slug: '', name: '' });
@@ -201,7 +199,7 @@ export default function SettingsPage() {
       return;
     }
     await fetchSettings();
-    setConfigStatus(`${ui('Import succeeded')}: ${data.settings} settings, ${data.sources} ${locale === 'en' ? 'sources' : 'source'}`);
+    setConfigStatus(`${ui('Import succeeded')}: ${data.settings} ${locale === 'en' ? 'settings' : '項設定'}, ${data.sources} ${locale === 'en' ? 'sources' : '個來源'}`);
   };
 
   const activeDays = settings.active_days ? JSON.parse(settings.active_days) : [1, 2, 3, 4, 5, 6, 0];
@@ -220,7 +218,7 @@ export default function SettingsPage() {
       setPillars(pillarsData.pillars || []);
       setCompositions(compositionsData.compositions || []);
       setLoading(false);
-    }).catch(() => { if (active) { setError(locale === 'en' ? 'Failed to load settings' : 'Gagal memuat settings'); setLoading(false); } });
+    }).catch(() => { if (active) { setError(locale === 'en' ? 'Failed to load settings' : '設定載入失敗'); setLoading(false); } });
     return () => { active = false; };
   }, [locale]);
 
@@ -229,42 +227,6 @@ export default function SettingsPage() {
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold mb-6">{ui('Settings')}</h1>
-
-      <section className="bg-white rounded-lg border p-6 mb-6" aria-labelledby="official-links-heading">
-        <h2 id="official-links-heading" className="font-semibold text-lg mb-4">{locale === 'en' ? 'Official links' : 'Link resmi'}</h2>
-        <div className="flex flex-wrap gap-3">
-          <a
-            href="https://github.com/yanstd888"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 bg-white text-gray-900 hover:bg-yellow-100"
-          >
-            <Image src="/brand/github.svg" alt="GitHub" width={20} height={20} />
-            <span>GitHub · YANSTD888</span>
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          </a>
-          <a
-            href="https://lynk.id/tokoyans"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 bg-white text-gray-900 hover:bg-yellow-100"
-          >
-            <Globe2 className="h-5 w-5" aria-hidden="true" />
-            <span>Website · TOKOYANS</span>
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          </a>
-          <a
-            href="https://yanstd.web.id"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 bg-white text-gray-900 hover:bg-yellow-100"
-          >
-            <Globe2 className="h-5 w-5" aria-hidden="true" />
-            <span>Website · YANSTD888</span>
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          </a>
-        </div>
-      </section>
 
       {error && <p role="alert" className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
@@ -299,7 +261,7 @@ export default function SettingsPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">{locale === 'en' ? 'Minimum post gap (minutes)' : 'Jarak minimum post (menit)'}</label>
+            <label className="block text-sm font-medium mb-1">{locale === 'en' ? 'Minimum post gap (minutes)' : '兩篇最短間隔（分鐘）'}</label>
             <input
               type="number" min="5" max="120"
               value={settings.minimum_post_gap_minutes || '20'}
@@ -317,12 +279,12 @@ export default function SettingsPage() {
             />
           </div>
         </div>
-        <p className="mt-3 text-sm text-gray-600">{locale === 'en' ? `Maximum ${capacity} root posts/day at least ${minimumGap} minutes apart.` : `Maksimum ${capacity} root post/hari dengan jarak minimal ${minimumGap} menit.`}</p>
+        <p className="mt-3 text-sm text-gray-600">{locale === 'en' ? `Maximum ${capacity} root posts/day at least ${minimumGap} minutes apart.` : `每天最多 ${capacity} 篇，每篇至少間隔 ${minimumGap} 分鐘。`}</p>
 
         <div className="mt-4">
           <label className="block text-sm font-medium mb-2">{ui('Active days')}</label>
           <div className="flex gap-2">
-            {[{n: 0, d: 'Sun'}, {n: 1, d: 'Mon'}, {n: 2, d: 'Tue'}, {n: 3, d: 'Wed'}, {n: 4, d: 'Thu'}, {n: 5, d: 'Fri'}, {n: 6, d: 'Sat'}].map((day) => (
+            {[{n: 0, d: '日'}, {n: 1, d: '一'}, {n: 2, d: '二'}, {n: 3, d: '三'}, {n: 4, d: '四'}, {n: 5, d: '五'}, {n: 6, d: '六'}].map((day) => (
               <button
                 key={day.n}
                 onClick={() => {
@@ -352,15 +314,15 @@ export default function SettingsPage() {
         <p className="mb-3 text-sm text-gray-600">{ui('Atur pillar aktif, bobot distribusi, urutan, kebijakan source, dan izin promo tanpa mengubah kode.')}</p>
         <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2 mb-4">
           <input
-            aria-label={locale === 'en' ? 'New pillar slug' : 'Slug pillar baru'}
-            placeholder={locale === 'en' ? 'new-slug' : 'slug-baru'}
+            aria-label={locale === 'en' ? 'New pillar slug' : '新主題代號'}
+            placeholder={locale === 'en' ? 'new-slug' : 'new-slug'}
             value={newPillar.slug}
             onChange={(e) => setNewPillar({ ...newPillar, slug: e.target.value })}
             className="px-3 py-2 border rounded"
           />
           <input
-            aria-label={locale === 'en' ? 'New pillar name' : 'Nama pillar baru'}
-            placeholder={locale === 'en' ? 'New pillar name' : 'Nama pillar baru'}
+            aria-label={locale === 'en' ? 'New pillar name' : '新主題名稱'}
+            placeholder={locale === 'en' ? 'New pillar name' : '新主題名稱'}
             value={newPillar.name}
             onChange={(e) => setNewPillar({ ...newPillar, name: e.target.value })}
             className="px-3 py-2 border rounded"
@@ -379,14 +341,14 @@ export default function SettingsPage() {
               </label>
               <label className="text-xs">{ui('Language')}
                 <select value={pillar.locale} onChange={(e) => updatePillar(pillar, { locale: e.target.value as ContentPillar['locale'] })} className="w-full border rounded px-2 py-1">
-                  <option value="id">ID</option>
-                  <option value="en">EN</option>
+                  <option value="id">印尼文</option>
+                  <option value="en">英文</option>
                 </select>
               </label>
               <label className="text-xs">{ui('Source')}
                 <select value={pillar.source_policy} onChange={(e) => updatePillar(pillar, { source_policy: e.target.value as ContentPillar['source_policy'] })} className="w-full border rounded px-2 py-1">
-                  <option value="any">Any HTTPS</option>
-                  <option value="github_repository">GitHub repo</option>
+                  <option value="any">任何 HTTPS 網址</option>
+                  <option value="github_repository">GitHub 專案</option>
                 </select>
               </label>
               <div className="flex flex-wrap gap-2 text-xs">
@@ -394,17 +356,17 @@ export default function SettingsPage() {
                 <label><input type="checkbox" checked={pillar.promo_eligible} onChange={(e) => updatePillar(pillar, { promo_eligible: e.target.checked })} /> {ui('Promo')}</label>
               </div>
               <div className="flex gap-1 justify-end">
-                <button type="button" aria-label={`Naikkan ${pillar.name}`} disabled={index === 0} onClick={() => movePillar(index, -1)} className="px-2 py-1 border rounded disabled:opacity-40">↑</button>
-                <button type="button" aria-label={`Turunkan ${pillar.name}`} disabled={index === pillars.length - 1} onClick={() => movePillar(index, 1)} className="px-2 py-1 border rounded disabled:opacity-40">↓</button>
+                <button type="button" aria-label={`上移 ${pillar.name}`} disabled={index === 0} onClick={() => movePillar(index, -1)} className="px-2 py-1 border rounded disabled:opacity-40">↑</button>
+                <button type="button" aria-label={`下移 ${pillar.name}`} disabled={index === pillars.length - 1} onClick={() => movePillar(index, 1)} className="px-2 py-1 border rounded disabled:opacity-40">↓</button>
               </div>
             </div>
           ))}
         </div>
 
-        <p className="mt-3 text-xs text-gray-500">{locale === 'en' ? 'Active pillar weights are automatically normalized to 100% after every add or edit.' : 'Bobot pillar aktif otomatis dinormalisasi menjadi total 100% setelah tambah atau edit.'}</p>
+        <p className="mt-3 text-xs text-gray-500">{locale === 'en' ? 'Active pillar weights are automatically normalized to 100% after every add or edit.' : '每次新增或修改後，啟用中主題的比重會自動換算成總和 100%。'}</p>
 
         <div className="mt-5">
-          <label className="block text-sm font-medium mb-1">{locale === 'en' ? 'Promo ratio (max 20%)' : 'Rasio promo (maks. 20%)'}</label>
+          <label className="block text-sm font-medium mb-1">{locale === 'en' ? 'Promo ratio (max 20%)' : '推銷文比例（最多 20%）'}</label>
           <input
             type="range" min="0" max="20"
             value={parseFloat(settings.promo_ratio || '0.2') * 100}
@@ -419,8 +381,8 @@ export default function SettingsPage() {
         <h2 className="font-semibold text-lg mb-4">{ui('Content Compositions')}</h2>
         <p className="mb-3 text-sm text-gray-600">{ui('Setiap composition mengatur hook, struktur, CTA, panjang, mode standalone/thread, hashtag, dan source-link.')}</p>
         <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2 mb-4">
-          <input aria-label={locale === 'en' ? 'New composition slug' : 'Slug composition baru'} placeholder={locale === 'en' ? 'new-composition' : 'composition-baru'} value={newComposition.slug} onChange={(e) => setNewComposition({ ...newComposition, slug: e.target.value })} className="px-3 py-2 border rounded" />
-          <input aria-label={locale === 'en' ? 'New composition name' : 'Nama composition baru'} placeholder={locale === 'en' ? 'New composition name' : 'Nama composition baru'} value={newComposition.name} onChange={(e) => setNewComposition({ ...newComposition, name: e.target.value })} className="px-3 py-2 border rounded" />
+          <input aria-label={locale === 'en' ? 'New composition slug' : '新寫法代號'} placeholder={locale === 'en' ? 'new-composition' : 'new-composition'} value={newComposition.slug} onChange={(e) => setNewComposition({ ...newComposition, slug: e.target.value })} className="px-3 py-2 border rounded" />
+          <input aria-label={locale === 'en' ? 'New composition name' : '新寫法名稱'} placeholder={locale === 'en' ? 'New composition name' : '新寫法名稱'} value={newComposition.name} onChange={(e) => setNewComposition({ ...newComposition, name: e.target.value })} className="px-3 py-2 border rounded" />
           <button type="button" onClick={addComposition} className="px-3 py-2 rounded bg-blue-600 text-white hover:bg-blue-700">{ui('Add')}</button>
         </div>
         <div className="space-y-3">
@@ -429,15 +391,15 @@ export default function SettingsPage() {
               <summary className="cursor-pointer font-medium">{composition.name} <span className="text-xs text-gray-500">({composition.slug})</span></summary>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mt-3">
                 <label className="text-xs">{ui('Name')}<input value={composition.name} onChange={(e) => updateComposition(composition, { name: e.target.value })} className="w-full border rounded px-2 py-1" /></label>
-                <label className="text-xs">{ui('Language')}<select value={composition.locale} onChange={(e) => updateComposition(composition, { locale: e.target.value as ContentComposition['locale'] })} className="w-full border rounded px-2 py-1"><option value="id">ID</option><option value="en">EN</option></select></label>
-                <label className="text-xs">{ui('Type')}<select value={composition.post_type} onChange={(e) => updateComposition(composition, { post_type: e.target.value as ContentComposition['post_type'] })} className="w-full border rounded px-2 py-1"><option value="any">Any</option><option value="education">Education</option><option value="promotion">Promotion</option></select></label>
+                <label className="text-xs">{ui('Language')}<select value={composition.locale} onChange={(e) => updateComposition(composition, { locale: e.target.value as ContentComposition['locale'] })} className="w-full border rounded px-2 py-1"><option value="id">印尼文</option><option value="en">英文</option></select></label>
+                <label className="text-xs">{ui('Type')}<select value={composition.post_type} onChange={(e) => updateComposition(composition, { post_type: e.target.value as ContentComposition['post_type'] })} className="w-full border rounded px-2 py-1"><option value="any">不限</option><option value="education">教學</option><option value="promotion">推銷</option></select></label>
                 <label className="text-xs">{ui('Length')}<input type="number" min="1" max="500" value={composition.max_length} onChange={(e) => updateComposition(composition, { max_length: Number(e.target.value) })} className="w-full border rounded px-2 py-1" /></label>
-                <label className="text-xs">{ui('Mode')}<select value={composition.mode} onChange={(e) => updateComposition(composition, { mode: e.target.value as ContentComposition['mode'] })} className="w-full border rounded px-2 py-1"><option value="standalone">Standalone</option><option value="thread">Thread</option></select></label>
+                <label className="text-xs">{ui('Mode')}<select value={composition.mode} onChange={(e) => updateComposition(composition, { mode: e.target.value as ContentComposition['mode'] })} className="w-full border rounded px-2 py-1"><option value="standalone">單篇</option><option value="thread">串文</option></select></label>
                 <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={composition.enabled} onChange={(e) => updateComposition(composition, { enabled: e.target.checked })} /> {ui('Active')}</label>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
                 {(['hook_rule', 'structure_rule', 'cta_rule', 'hashtag_policy', 'source_link_policy', 'prompt_text'] as const).map((field) => (
-                  <label key={field} className="text-xs">{field.replaceAll('_', ' ')}<textarea value={composition[field]} onChange={(e) => updateComposition(composition, { [field]: e.target.value })} rows={2} className="w-full border rounded px-2 py-1" /></label>
+                  <label key={field} className="text-xs">{({ hook_rule: '開頭規則', structure_rule: '結構規則', cta_rule: '行動呼籲規則', hashtag_policy: '標籤規則', source_link_policy: '來源連結規則', prompt_text: '提示詞' } as const)[field]}<textarea value={composition[field]} onChange={(e) => updateComposition(composition, { [field]: e.target.value })} rows={2} className="w-full border rounded px-2 py-1" /></label>
                 ))}
               </div>
             </details>
@@ -469,8 +431,7 @@ export default function SettingsPage() {
 
         <div className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <label className="text-sm">{ui('UI language')}<select value={settings.ui_locale || 'id'} onChange={(e) => handleUpdate('ui_locale', e.target.value)} className="mt-1 w-full border rounded px-2 py-1"><option value="id">{ui('Bahasa Indonesia')}</option><option value="en">{ui('English')}</option></select></label>
-            <label className="text-sm">{ui('Content language')}<select value={settings.content_locale || 'id'} onChange={(e) => handleUpdate('content_locale', e.target.value)} className="mt-1 w-full border rounded px-2 py-1"><option value="id">{ui('Bahasa Indonesia')}</option><option value="en">{ui('English')}</option></select></label>
+            <label className="text-sm">{ui('Content language')}<select value={settings.content_locale || 'id'} onChange={(e) => handleUpdate('content_locale', e.target.value)} className="mt-1 w-full border rounded px-2 py-1"><option value="id">印尼文</option><option value="en">英文</option></select></label>
 
           </div>
           <div className="flex items-center justify-between">
@@ -499,7 +460,7 @@ export default function SettingsPage() {
                   : 'bg-green-100 text-green-700'
               }`}
             >
-              {settings.kill_switch === 'true' ? `${ui('Kill Switch ON')} — ${locale === 'en' ? 'Disable' : 'Matikan'}` : `${ui('Kill Switch OFF')} — ${locale === 'en' ? 'Enable' : 'Nyalakan'}`}
+              {settings.kill_switch === 'true' ? `${ui('Kill Switch ON')} — ${locale === 'en' ? 'Disable' : '關閉'}` : `${ui('Kill Switch OFF')} — ${locale === 'en' ? 'Enable' : '開啟'}`}
             </button>
           </div>
 

@@ -9,7 +9,7 @@ const THREADS_API_BASE = 'https://graph.threads.net/v1.0';
 function encryptionKey(): string {
   const secret = process.env.TOKEN_ENCRYPTION_KEY;
   if (!secret || Buffer.byteLength(secret.slice(0, 32), 'utf8') !== 32) {
-    throw new Error('TOKEN_ENCRYPTION_KEY wajib ada dan minimal 32 byte.');
+    throw new Error('.env 一定要設 TOKEN_ENCRYPTION_KEY，至少 32 位元組。');
   }
   return secret.slice(0, 32);
 }
@@ -55,12 +55,12 @@ export function disconnectThreads(): void {
 export function getToken(service: string): { token: string; expiresAt?: number } | { error: string } {
   const db = getDb();
   const row = db.prepare('SELECT encrypted_token, expires_at FROM tokens WHERE service = ?').get(service) as { encrypted_token: string; expires_at: number | null } | undefined;
-  if (!row) return { error: 'Threads token belum tersimpan' };
+  if (!row) return { error: '還沒連 Threads' };
   try {
     return { token: decrypt(row.encrypted_token), expiresAt: row.expires_at ?? undefined };
   } catch {
     logAudit('token_decrypt_failed', `service=${service} key mismatch`);
-    return { error: 'Gagal dekrip token — TOKEN_ENCRYPTION_KEY berbeda dari saat token disimpan. Set TOKEN_ENCRYPTION_KEY di .env.local lalu hubungkan ulang.' };
+    return { error: '權杖解不開：TOKEN_ENCRYPTION_KEY 跟存的時候不一樣。改回原本的金鑰，或重新連線 Threads。' };
   }
 }
 
@@ -73,14 +73,14 @@ export function shouldRefreshThreadsToken(expiresAt?: number, now = Date.now()):
 export async function getFreshThreadsToken(): Promise<{ token: string; expiresAt?: number } | { error: string }> {
   const current = getToken('threads');
   if ('error' in current || !current.expiresAt) return current;
-  if (current.expiresAt <= Date.now()) return { error: 'Sesi Threads sudah kedaluwarsa. Hubungkan ulang.' };
+  if (current.expiresAt <= Date.now()) return { error: 'Threads 授權過期了，請重新連線。' };
   if (!shouldRefreshThreadsToken(current.expiresAt)) return current;
 
   const refreshed = await refreshLongLivedToken(current.token);
   if ('error' in refreshed || !refreshed.access_token || !refreshed.expires_in) {
-    const error = 'error' in refreshed ? refreshed.error : 'Respons refresh token Threads tidak valid';
+    const error = 'error' in refreshed ? refreshed.error : 'Threads 更新授權的回應有誤';
     logAudit('threads_token_refresh_failed', error);
-    return { error: `Sesi Threads perlu dihubungkan ulang: ${error}` };
+    return { error: `Threads 需要重新連線：${error}` };
   }
 
   const expiresAt = Date.now() + refreshed.expires_in * 1000;
@@ -119,7 +119,7 @@ async function getThreadsPublishingLimit(userId: string, accessToken: string): P
   const response = await fetch(url.toString());
   const data = await response.json();
   const limit = response.ok ? parseThreadsPublishingLimit(data) : null;
-  return limit || { error: data?.error?.message || 'Threads publishing limit tidak tersedia' };
+  return limit || { error: data?.error?.message || '查不到 Threads 發文額度' };
 }
 
 export function createThreadsContainerUrl(userId: string, accessToken: string, text: string, replyToId?: string, topicTag?: string): URL {
@@ -252,7 +252,7 @@ export type ThreadsReplyPublishResult =
 
 export async function postReplyToThreads(text: string, replyToId: string): Promise<ThreadsReplyPublishResult> {
   const targetId = replyToId.trim();
-  if (!targetId) return { error: 'reply_to_id wajib untuk publish reply', safeToRetry: false, ambiguous: false };
+  if (!targetId) return { error: '發回覆一定要有 reply_to_id', safeToRetry: false, ambiguous: false };
   const token = await getFreshThreadsToken();
   if ('error' in token) return { error: token.error, safeToRetry: true, ambiguous: false };
   try {

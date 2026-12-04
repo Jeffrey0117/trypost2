@@ -50,10 +50,10 @@ export default function DashboardPage() {
     { icon: BarChart3, label: ui('Posted'), value: posts.filter(p => p.status === 'posted').length.toString() },
     { icon: Settings, label: ui('Kill Switch'), value: settings.kill_switch === 'true' ? 'ON' : 'OFF' },
     { icon: Activity, label: ui('Mode'), value: settings.posting_mode === 'auto' ? ui('Auto-post') : ui('Draft (approval required)') },
-    { icon: BarChart3, label: ui('Total Views'), value: totalViews.toLocaleString(locale === 'en' ? 'en-US' : 'id-ID') },
+    { icon: BarChart3, label: ui('Total Views'), value: totalViews.toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW') },
   ];
 
-  const formatScheduleTime = (value: number) => new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'id-ID', {
+  const formatScheduleTime = (value: number) => new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'zh-TW', {
     hour: '2-digit', minute: '2-digit', hour12: false, timeZone: settings.timezone || 'UTC',
   }).format(new Date(value));
   const displaySlotStatus = (slot: ScheduleSlot) => slot.post_status === 'failed' || slot.quality_status === 'failed'
@@ -167,7 +167,7 @@ export default function DashboardPage() {
                 </p>
                 {post.posted_at && (
                   <p className="text-xs text-gray-400 mt-1">
-                    {ui('Posted')}: {new Date(post.posted_at).toLocaleString(locale === 'en' ? 'en-US' : 'id-ID')}
+                    {ui('Posted')}: {new Date(post.posted_at).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW')}
                   </p>
                 )}
               </div>

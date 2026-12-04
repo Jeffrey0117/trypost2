@@ -7,7 +7,7 @@ import { probeReplyCapabilities } from '@/lib/reply-api-capabilities';
 import { REPLY_SETTING_KEYS, validateReplyScheduleWindow, validateSettingValue } from '@/lib/settings-validation';
 
 export async function GET(req: NextRequest) {
-  if (!requireAuth(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!requireAuth(req)) return NextResponse.json({ error: '請先登入' }, { status: 401 });
   initDB();
   const settings = getAllSettings();
   const probe = new URL(req.url).searchParams.get('probe') === '1';
@@ -19,20 +19,20 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  if (!requireAuth(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!requireAuth(req)) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
   initDB();
   const body = await req.json() as { key?: unknown; value?: unknown; confirmAuto?: unknown };
   const key = String(body.key || '');
-  if (!REPLY_SETTING_KEYS.has(key)) return NextResponse.json({ error: 'Setting reply tidak didukung' }, { status: 400 });
+  if (!REPLY_SETTING_KEYS.has(key)) return NextResponse.json({ error: '不支援這個回覆設定' }, { status: 400 });
   if (key === 'reply_posting_mode' && body.value === 'auto' && body.confirmAuto !== true) {
-    return NextResponse.json({ error: 'Auto mode membutuhkan konfirmasi eksplisit operator' }, { status: 409 });
+    return NextResponse.json({ error: '自動模式要你明確確認才能開' }, { status: 409 });
   }
   if (key === 'reply_auto_mode_approved' && body.value === 'true' && body.confirmAuto !== true) {
-    return NextResponse.json({ error: 'Persetujuan auto mode tidak valid tanpa konfirmasi eksplisit' }, { status: 409 });
+    return NextResponse.json({ error: '沒有明確確認，不能核准自動模式' }, { status: 409 });
   }
   if (key === 'reply_agent_enabled' && body.value === 'true' && !getReplyTargets(getDb(), true).length) {
-    return NextResponse.json({ error: 'Tambahkan minimal satu target reply aktif dengan bobot positif terlebih dahulu' }, { status: 400 });
+    return NextResponse.json({ error: '先加至少一個啟用、比重大於 0 的回覆目標' }, { status: 400 });
   }
   const value = validateSettingValue(key, body.value);
   if (value instanceof Error) return NextResponse.json({ error: value.message }, { status: 400 });

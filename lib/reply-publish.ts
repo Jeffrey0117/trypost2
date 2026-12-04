@@ -18,11 +18,11 @@ export type ReplyPublishResult =
 
 export async function publishReplyCandidate(candidateId: number, auto = false): Promise<ReplyPublishResult> {
   const db = getDb();
-  if (getSetting('kill_switch') === 'true') return { kind: 'disabled', error: 'Global kill switch aktif' };
-  if (getSetting('reply_agent_enabled') !== 'true') return { kind: 'disabled', error: 'Reply Agent belum diaktifkan' };
+  if (getSetting('kill_switch') === 'true') return { kind: 'disabled', error: '急停中' };
+  if (getSetting('reply_agent_enabled') !== 'true') return { kind: 'disabled', error: '自動回覆還沒開' };
   const candidate = getReplyCandidate(candidateId, db);
   if (!candidate) return { kind: 'not_found' };
-  if (candidate.status === 'publish_unknown') return { kind: 'publish_unknown', error: 'Status publish tidak pasti; verifikasi manual diperlukan', id: candidate.reply_thread_id || undefined, url: candidate.reply_permalink || undefined };
+  if (candidate.status === 'publish_unknown') return { kind: 'publish_unknown', error: '不確定有沒有發出，請自己到 Threads 確認', id: candidate.reply_thread_id || undefined, url: candidate.reply_permalink || undefined };
   if (candidate.reply_thread_id || candidate.status === 'posted') return { kind: 'already_posted', id: candidate.reply_thread_id, url: candidate.reply_permalink };
   if (candidate.status === 'publishing') {
     if (isStalePublishing(candidate.publishing_started_at)) return markUnknown(candidateId, 'Stale publishing state requires manual verification');
@@ -38,7 +38,7 @@ export async function publishReplyCandidate(candidateId: number, auto = false): 
   const quota = await getReplyPublishingLimit();
   if (!quota.ok) {
     logAudit('reply_quota_paused', `candidate=${candidateId} reason=${quota.error.error}`);
-    return { kind: 'failed', error: `Official reply quota unavailable: ${quota.error.error}`, retryable: false };
+    return { kind: 'failed', error: `查不到官方回覆額度：${quota.error.error}`, retryable: false };
   }
   const limits = getReplyLimitSnapshot(db, { targetUsername: candidate.target_username, parentReplyThreadId: candidate.parent_reply_thread_id }, quota.data);
   if (limits.effectiveRemaining <= 0) {
@@ -54,7 +54,7 @@ export async function publishReplyCandidate(candidateId: number, auto = false): 
   if (claimed.changes !== 1) {
     const current = getReplyCandidate(candidateId, db);
     if (!current) return { kind: 'not_found' };
-    if (current.status === 'publish_unknown') return { kind: 'publish_unknown', error: 'Status publish tidak pasti; verifikasi manual diperlukan', id: current.reply_thread_id || undefined, url: current.reply_permalink || undefined };
+    if (current.status === 'publish_unknown') return { kind: 'publish_unknown', error: '不確定有沒有發出，請自己到 Threads 確認', id: current.reply_thread_id || undefined, url: current.reply_permalink || undefined };
     if (current.reply_thread_id || current.status === 'posted') return { kind: 'already_posted', id: current.reply_thread_id, url: current.reply_permalink };
     if (current.status === 'publishing') {
       if (isStalePublishing(current.publishing_started_at)) return markUnknown(candidateId, 'Stale publishing state requires manual verification');

@@ -14,7 +14,7 @@ type SourceRow = {
 
 export async function GET(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
   initDB();
   const db = getDb();
   const params = req.nextUrl.searchParams;
@@ -62,15 +62,15 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
   initDB();
   const db = getDb();
   const body = await req.json();
   if (body?.action === 'check') {
     const id = Number(body.id);
     const source = db.prepare('SELECT id, url FROM sources WHERE id = ?').get(id) as { id: number; url: string } | undefined;
-    if (!source) return NextResponse.json({ error: 'Source tidak ditemukan' }, { status: 404 });
+    if (!source) return NextResponse.json({ error: '找不到這個素材來源' }, { status: 404 });
     const health = await checkSource(source.url);
     const now = Date.now();
     db.prepare('INSERT INTO source_health (source_id, checked_at, status, http_status, content_bytes, error_kind) VALUES (?, ?, ?, ?, ?, ?)').run(source.id, now, health.status, health.httpStatus, health.bytes, health.error);
@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
   }
   if (body?.action === 'bulk_approve') {
     const ids = Array.isArray(body.ids) ? body.ids.filter((id: unknown): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0) : [];
-    if (!ids.length || typeof body.approved !== 'boolean') return NextResponse.json({ error: 'ids dan approved wajib diisi' }, { status: 400 });
+    if (!ids.length || typeof body.approved !== 'boolean') return NextResponse.json({ error: '要填 ids 和 approved' }, { status: 400 });
     const placeholders = ids.map(() => '?').join(',');
     const result = db.prepare(`UPDATE sources SET approved = ? WHERE id IN (${placeholders})`).run(body.approved ? 1 : 0, ...ids);
     logAudit('sources_bulk_approval_updated', `${ids.length} approved=${body.approved}`);
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
   }
   if (body?.action === 'bulk_check') {
     const ids = Array.isArray(body.ids) ? body.ids.filter((id: unknown): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0).slice(0, 100) : [];
-    if (!ids.length) return NextResponse.json({ error: 'ids wajib diisi' }, { status: 400 });
+    if (!ids.length) return NextResponse.json({ error: '要填 ids' }, { status: 400 });
     const results: Array<{ id: number; status: string; httpStatus: number | null; error: string | null }> = [];
     for (const id of ids) {
       const source = db.prepare('SELECT id, url FROM sources WHERE id = ?').get(id) as { id: number; url: string } | undefined;
@@ -104,20 +104,20 @@ export async function POST(req: NextRequest) {
   }
   if (body?.action === 'import') {
     const rawSources = body.sources;
-    if (!Array.isArray(rawSources) || rawSources.length > 10_000) return NextResponse.json({ error: 'sources tidak valid atau terlalu besar' }, { status: 400 });
+    if (!Array.isArray(rawSources) || rawSources.length > 10_000) return NextResponse.json({ error: '素材來源資料不對或太大' }, { status: 400 });
     const seen = new Set<string>();
     const errors: Array<{ index: number; error: string }> = [];
     const sources: Array<{ name: string; url: string; pillar: string; source_type: string; approved: boolean }> = [];
     rawSources.forEach((raw: unknown, index: number) => {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { errors.push({ index, error: 'format tidak valid' }); return; }
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { errors.push({ index, error: '格式不對' }); return; }
       const value = raw as Record<string, unknown>;
       const name = typeof value.name === 'string' ? value.name.trim() : '';
       const url = typeof value.url === 'string' ? value.url.trim() : '';
       const pillar = typeof value.pillar === 'string' ? value.pillar.trim() : '';
       const sourceType = typeof value.source_type === 'string' ? value.source_type.trim() : 'manual';
       const approved = typeof value.approved === 'boolean' ? value.approved : Boolean(value.approved);
-      if (!name || name.length > 160 || !isSafeSourceUrl(url) || !isValidPillarSlug(pillar) || !getContentPillar(pillar, db) || !sourceType || sourceType.length > 80) { errors.push({ index, error: 'name, url, pillar, atau source_type tidak valid' }); return; }
-      if (seen.has(url)) { errors.push({ index, error: `URL duplikat dalam import: ${url}` }); return; }
+      if (!name || name.length > 160 || !isSafeSourceUrl(url) || !isValidPillarSlug(pillar) || !getContentPillar(pillar, db) || !sourceType || sourceType.length > 80) { errors.push({ index, error: '名稱、網址、主題或來源類型不對' }); return; }
+      if (seen.has(url)) { errors.push({ index, error: `匯入資料裡有重複網址：${url}` }); return; }
       seen.add(url);
       sources.push({ name, url, pillar, source_type: sourceType, approved });
     });
@@ -140,12 +140,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ dry_run: false, valid: sources.length, imported, errors: [] });
     } catch (error) {
       db.exec('ROLLBACK');
-      return NextResponse.json({ error: error instanceof Error ? error.message : 'Import gagal' }, { status: 500 });
+      return NextResponse.json({ error: error instanceof Error ? error.message : '匯入失敗' }, { status: 500 });
     }
   }
   const { name, url, pillar, source_type, approved } = body;
   if (typeof name !== 'string' || name.length === 0 || name.length > 160 || typeof pillar !== 'string' || !isValidPillarSlug(pillar) || !getContentPillar(pillar, db) || !isSafeSourceUrl(url)) {
-    return NextResponse.json({ error: 'name, url, pillar required' }, { status: 400 });
+    return NextResponse.json({ error: '名稱、網址、主題都要填' }, { status: 400 });
   }
   const now = Date.now();
   const result = db.prepare('INSERT INTO sources (name, url, pillar, source_type, last_checked, approved, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?)').run(name.trim(), url, pillar, typeof source_type === 'string' ? source_type.slice(0, 40) : 'manual', approved ? 1 : 0, now);
@@ -155,14 +155,14 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
   const id = Number(req.nextUrl.searchParams.get('id'));
-  if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: 'ID source tidak valid' }, { status: 400 });
+  if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: '素材來源 ID 不對' }, { status: 400 });
   initDB();
   const db = getDb();
   const result = db.prepare('DELETE FROM sources WHERE id = ?').run(id);
-  if (!result.changes) return NextResponse.json({ error: 'Source tidak ditemukan' }, { status: 404 });
+  if (!result.changes) return NextResponse.json({ error: '找不到這個素材來源' }, { status: 404 });
   db.prepare('DELETE FROM source_health WHERE source_id = ?').run(id);
   logAudit('source_deleted', String(id));
   return NextResponse.json({ success: true });

@@ -74,41 +74,41 @@ export function validateSettingValue(key: string, raw: unknown): string | Error 
   if (key === 'posts_per_day') return integerInRange(value, 1, MAX_POSTS_PER_DAY, `Posts per day harus 1–${MAX_POSTS_PER_DAY}`);
   if (key === 'active_hours_start') return integerInRange(value, 0, 22, 'Jam mulai harus 0–22');
   if (key === 'active_hours_end') return integerInRange(value, 1, 23, 'Jam selesai harus 1–23');
-  if (key === 'timezone') return isValidScheduleTimeZone(value) ? value : new Error('Timezone tidak valid');
+  if (key === 'timezone') return isValidScheduleTimeZone(value) ? value : new Error('時區不對');
   if (key === 'active_days') {
     try {
       const rawDays: unknown = JSON.parse(value);
-      if (!Array.isArray(rawDays)) return new Error('Format hari aktif tidak valid');
+      if (!Array.isArray(rawDays)) return new Error('發文日期格式不對');
       const days = [...new Set(rawDays.filter((day): day is number => typeof day === 'number' && Number.isInteger(day) && day >= 0 && day <= 6))];
-      return days.length > 0 ? JSON.stringify(days) : new Error('Pilih minimal satu hari aktif');
+      return days.length > 0 ? JSON.stringify(days) : new Error('至少選一天');
     } catch {
-      return new Error('Format hari aktif tidak valid');
+      return new Error('發文日期格式不對');
     }
   }
   if (key === 'pillar_weights') {
     try {
       const weights = JSON.parse(value) as unknown;
-      if (!weights || typeof weights !== 'object' || Array.isArray(weights)) return new Error('Bobot pilar tidak valid');
+      if (!weights || typeof weights !== 'object' || Array.isArray(weights)) return new Error('主題比重不對');
       const entries = Object.entries(weights);
       if (!entries.length || entries.some(([, weight]) => !Number.isFinite(Number(weight)) || Number(weight) < 0) || entries.every(([, weight]) => Number(weight) === 0)) {
-        return new Error('Bobot pilar tidak valid');
+        return new Error('主題比重不對');
       }
       return JSON.stringify(weights);
     } catch {
-      return new Error('Bobot pilar tidak valid');
+      return new Error('主題比重不對');
     }
   }
   if (key === 'promo_ratio') {
     const ratio = Number(value);
-    return Number.isFinite(ratio) && ratio >= 0 && ratio <= 0.2 ? String(ratio) : new Error('Promo ratio maksimal 20%');
+    return Number.isFinite(ratio) && ratio >= 0 && ratio <= 0.2 ? String(ratio) : new Error('推廣比例最多 20%');
   }
   if (key === 'minimum_post_gap_minutes') return integerInRange(value, MIN_SCHEDULE_GAP_MINUTES, MAX_MINIMUM_POST_GAP_MINUTES, `Jarak minimum harus ${MIN_SCHEDULE_GAP_MINUTES}–${MAX_MINIMUM_POST_GAP_MINUTES} menit`);
-  if (key === 'reply_agent_enabled' || key === 'reply_auto_mode_approved') return value === 'true' || value === 'false' ? value : new Error('Reply agent switch tidak valid');
-  if (key === 'reply_posting_mode') return value === 'approval' || value === 'auto' ? value : new Error('Reply posting mode tidak valid');
+  if (key === 'reply_agent_enabled' || key === 'reply_auto_mode_approved') return value === 'true' || value === 'false' ? value : new Error('自動回覆開關設定不對');
+  if (key === 'reply_posting_mode') return value === 'approval' || value === 'auto' ? value : new Error('回覆發送方式不對');
   if (key === 'reply_daily_max') return integerInRange(value, 0, 1000, 'Maksimum reply/hari harus 0–1000');
   if (key === 'reply_unique_accounts_daily_max') return integerInRange(value, 0, 1000, 'Maksimum akun unik/hari harus 0–1000');
   if (key === 'reply_per_account_daily_max') return integerInRange(value, 0, 100, 'Maksimum reply per akun harus 0–100');
-  if (key === 'reply_account_policy') return ['once', 'continuations_only'].includes(value) ? value : new Error('Kebijakan akun reply tidak valid');
+  if (key === 'reply_account_policy') return ['once', 'continuations_only'].includes(value) ? value : new Error('回覆帳號規則不對');
   if (key === 'reply_min_gap_minutes') return integerInRange(value, 1, 1440, 'Jarak reply harus 1–1440 menit');
   if (key === 'reply_active_hours_start') return integerInRange(value, 0, 22, 'Jam mulai reply harus 0–22');
   if (key === 'reply_active_hours_end') return integerInRange(value, 1, 23, 'Jam selesai reply harus 1–23');
@@ -116,11 +116,11 @@ export function validateSettingValue(key: string, raw: unknown): string | Error 
   if (key === 'reply_discovery_interval_minutes') return integerInRange(value, 5, 1440, 'Interval discovery harus 5–1440 menit');
   if (key === 'reply_max_post_age_hours') return integerInRange(value, 1, 720, 'Umur post maksimum harus 1–720 jam');
   if (key === 'reply_relevance_threshold' || key === 'reply_auto_score_threshold') return integerInRange(value, 0, 100, 'Threshold relevance harus 0–100');
-  if (key === 'reply_language_mode') return ['match_target', 'id', 'en'].includes(value) ? value : new Error('Mode bahasa reply tidak valid');
-  if (key === 'ui_locale' || key === 'content_locale') return value === 'id' || value === 'en' ? value : new Error('Locale tidak valid');
-  if (key === 'posting_mode') return value === 'approval' || value === 'auto' ? value : new Error('Posting mode tidak valid');
-  if (key === 'kill_switch') return value === 'true' || value === 'false' ? value : new Error('Kill switch tidak valid');
-  return value.length > 0 && value.length <= 200 ? value : new Error('Nilai setting tidak valid');
+  if (key === 'reply_language_mode') return ['match_target', 'id', 'en'].includes(value) ? value : new Error('回覆語言設定不對');
+  if (key === 'ui_locale' || key === 'content_locale') return value === 'id' || value === 'en' ? value : new Error('語言不對');
+  if (key === 'posting_mode') return value === 'approval' || value === 'auto' ? value : new Error('發文方式不對');
+  if (key === 'kill_switch') return value === 'true' || value === 'false' ? value : new Error('急停設定不對');
+  return value.length > 0 && value.length <= 200 ? value : new Error('設定值不對');
 }
 
 export function validateScheduleWindow(key: string, value: string, settings: Readonly<Record<string, string>>): string | null {
@@ -146,11 +146,11 @@ export function validateReplyScheduleWindow(key: string, value: string, settings
 function validateActiveDays(value: string, emptyMessage: string): string | Error {
   try {
     const rawDays: unknown = JSON.parse(value);
-    if (!Array.isArray(rawDays)) return new Error('Format hari aktif tidak valid');
+    if (!Array.isArray(rawDays)) return new Error('發文日期格式不對');
     const days = [...new Set(rawDays.filter((day): day is number => typeof day === 'number' && Number.isInteger(day) && day >= 0 && day <= 6))];
     return days.length > 0 ? JSON.stringify(days) : new Error(emptyMessage);
   } catch {
-    return new Error('Format hari aktif tidak valid');
+    return new Error('發文日期格式不對');
   }
 }
 

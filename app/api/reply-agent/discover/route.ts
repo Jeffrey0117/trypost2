@@ -5,8 +5,8 @@ import { discoverReplyPosts } from '@/lib/reply-discovery';
 import { runReplyDiscoveryCycle } from '@/lib/reply-agent';
 
 export async function POST(req: NextRequest) {
-  if (!requireAuth(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!requireSameOrigin(req)) return NextResponse.json({ error: 'Permintaan tidak valid' }, { status: 403 });
+  if (!requireAuth(req)) return NextResponse.json({ error: '請先登入' }, { status: 401 });
+  if (!requireSameOrigin(req)) return NextResponse.json({ error: '請求格式不對' }, { status: 403 });
   initDB();
   const body = await req.json().catch(() => ({})) as { preview?: unknown; maxTargets?: unknown };
   if (body.preview === true) {

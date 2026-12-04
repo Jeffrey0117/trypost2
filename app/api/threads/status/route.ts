@@ -4,7 +4,7 @@ import { getFreshThreadsToken } from '@/lib/threads-api';
 
 export async function GET(req: NextRequest) {
   const session = requireAuth(req);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
 
   const token = await getFreshThreadsToken();
   if ('error' in token) {

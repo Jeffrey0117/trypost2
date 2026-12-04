@@ -8,7 +8,7 @@ const TOKEN_NAME = 'auth-token';
 
 function jwtSecret(): string {
   const secret = process.env.JWT_SECRET;
-  if (!secret) throw new Error('JWT_SECRET belum diset. Isi di .env.local sebelum menjalankan server.');
+  if (!secret) throw new Error('還沒設定 JWT_SECRET，先在 .env 填好再啟動。');
   return secret;
 }
 
@@ -67,7 +67,7 @@ export function initDefaultUser() {
   const existing = db.prepare('SELECT id FROM admin_credentials WHERE id = 1').get() as { id: number } | undefined;
   if (existing) return;
   const password = process.env.ADMIN_PASSWORD;
-  if (!password || password.length < 16) throw new Error('ADMIN_PASSWORD wajib ada di env, password minimal 16 karakter.');
+  if (!password || password.length < 16) throw new Error('.env 一定要設 ADMIN_PASSWORD，至少 16 個字元。');
   db.prepare('INSERT INTO admin_credentials (id, password_hash) VALUES (1, ?)').run(hashPassword(password));
   logAudit('admin_credential_initialized', 'single admin password initialized');
 }

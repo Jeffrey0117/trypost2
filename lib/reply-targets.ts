@@ -60,25 +60,25 @@ export function getReplyTarget(id: number, db: DatabaseSync = getDb()): ReplyTar
 }
 
 export function validateReplyTargetInput(input: ReplyTargetInput, db: DatabaseSync = getDb(), existingId?: number): { target: Omit<ReplyTarget, 'id' | 'created_at' | 'updated_at' | 'last_scanned_at'> } | { error: string } {
-  if (!TARGET_TYPES.has(input.target_type)) return { error: 'Jenis target tidak valid' };
+  if (!TARGET_TYPES.has(input.target_type)) return { error: '目標類型不對' };
   const label = String(input.label || '').trim();
-  if (!label || label.length > 160) return { error: 'Label target wajib 1–160 karakter' };
+  if (!label || label.length > 160) return { error: '目標名稱要 1 到 160 字' };
   const weight = Number(input.weight ?? 1);
-  if (!Number.isInteger(weight) || weight < 0 || weight > 1000) return { error: 'Bobot target harus bilangan bulat 0–1000' };
-  if (input.enabled !== false && weight <= 0) return { error: 'Target aktif harus memiliki bobot lebih besar dari 0' };
+  if (!Number.isInteger(weight) || weight < 0 || weight > 1000) return { error: '比重要是 0 到 1000 的整數' };
+  if (input.enabled !== false && weight <= 0) return { error: '啟用的目標比重要大於 0' };
 
   let value = input.value == null ? null : String(input.value).trim();
   if (input.target_type === 'account') {
     const username = normalizeReplyUsername(value || '');
-    if (!username || !USERNAME_PATTERN.test(username)) return { error: 'Username target tidak valid; gunakan username Threads tanpa URL' };
+    if (!username || !USERNAME_PATTERN.test(username)) return { error: '帳號不對，請填 Threads 帳號名稱，不要貼網址' };
     const duplicate = db.prepare("SELECT id FROM reply_targets WHERE target_type = 'account' AND lower(value) = lower(?) AND enabled = 1 AND id <> ? LIMIT 1")
       .get(username, existingId || 0);
-    if (duplicate) return { error: 'Username account target sudah terdaftar' };
+    if (duplicate) return { error: '這個帳號已經加過了' };
     value = username;
   } else if (input.target_type === 'keyword' || input.target_type === 'topic') {
-    if (!value || value.length > 160 || /https?:\/\//i.test(value)) return { error: 'Keyword/topic harus berupa teks, bukan URL' };
+    if (!value || value.length > 160 || /https?:\/\//i.test(value)) return { error: '關鍵字／主題要填文字，不能是網址' };
   } else if (input.target_type === 'community_bundle') {
-    if (!value || value.length > 160) return { error: 'Nama custom community bundle wajib 1–160 karakter' };
+    if (!value || value.length > 160) return { error: '群組名稱要 1 到 160 字' };
   } else {
     value = null;
   }
@@ -86,9 +86,9 @@ export function validateReplyTargetInput(input: ReplyTargetInput, db: DatabaseSy
   const config = normalizeTargetConfig(input.config);
   if ('error' in config) return config;
   if (input.target_type === 'community_bundle' && !config.value.accounts?.length && !config.value.keywords?.length && !config.value.topics?.length) {
-    return { error: 'Custom community bundle harus punya minimal satu account, keyword, atau topic' };
+    return { error: '自訂群組至少要有一個帳號、關鍵字或主題' };
   }
-  if (config.value.accounts?.some(account => !USERNAME_PATTERN.test(account))) return { error: 'Account dalam bundle tidak valid' };
+  if (config.value.accounts?.some(account => !USERNAME_PATTERN.test(account))) return { error: '群組裡的帳號不對' };
   return { target: { target_type: input.target_type, label, value, config: config.value, enabled: input.enabled !== false, weight } };
 }
 
@@ -105,7 +105,7 @@ export function addReplyTarget(input: ReplyTargetInput, db: DatabaseSync = getDb
 
 export function updateReplyTarget(id: number, input: Partial<ReplyTargetInput>, db: DatabaseSync = getDb()): ReplyTarget | { error: string } {
   const current = getReplyTarget(id, db);
-  if (!current) return { error: 'Target tidak ditemukan' };
+  if (!current) return { error: '找不到這個目標' };
   const checked = validateReplyTargetInput({
     target_type: input.target_type || current.target_type,
     label: input.label ?? current.label,
@@ -115,7 +115,7 @@ export function updateReplyTarget(id: number, input: Partial<ReplyTargetInput>, 
     weight: input.weight === undefined ? current.weight : input.weight,
   }, db, id);
   if ('error' in checked) return checked;
-  if (checked.target.enabled && checked.target.weight <= 0) return { error: 'Target aktif harus memiliki bobot lebih besar dari 0' };
+  if (checked.target.enabled && checked.target.weight <= 0) return { error: '啟用的目標比重要大於 0' };
   const now = Date.now();
   db.prepare(`
     UPDATE reply_targets
@@ -162,15 +162,15 @@ export function selectReplyTargetsForDiscovery(targets: ReplyTarget[], maxTarget
 function normalizeTargetConfig(value: ReplyTargetConfig | string | null | undefined): { value: ReplyTargetConfig } | { error: string } {
   let raw: unknown = value || {};
   if (typeof value === 'string') {
-    try { raw = JSON.parse(value); } catch { return { error: 'config target harus JSON valid' }; }
+    try { raw = JSON.parse(value); } catch { return { error: '目標設定要是正確的 JSON' }; }
   }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: 'config target harus object JSON' };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: '目標設定要是 JSON 物件' };
   const object = raw as Record<string, unknown>;
   const list = (key: string, max: number): string[] | undefined => {
     if (object[key] === undefined) return undefined;
-    if (!Array.isArray(object[key])) throw new Error(`${key} harus array`);
+    if (!Array.isArray(object[key])) throw new Error(`${key} 要是陣列`);
     const items = [...new Set(object[key].filter((item): item is string => typeof item === 'string').map(item => item.trim()).filter(Boolean))];
-    if (items.length > max || items.some(item => item.length > 160)) throw new Error(`${key} tidak valid`);
+    if (items.length > max || items.some(item => item.length > 160)) throw new Error(`${key} 不對`);
     return items;
   };
   try {
@@ -178,15 +178,15 @@ function normalizeTargetConfig(value: ReplyTargetConfig | string | null | undefi
     const config: ReplyTargetConfig = {
       includeTerms: list('includeTerms', 30),
       excludeTerms: list('excludeTerms', 30),
-      language: object.language === undefined ? undefined : ['match_target', 'id', 'en'].includes(String(object.language)) ? object.language as ReplyLanguageMode : (() => { throw new Error('language tidak valid'); })(),
-      searchType: object.searchType === undefined ? undefined : object.searchType === 'TOP' || object.searchType === 'RECENT' ? object.searchType : (() => { throw new Error('searchType tidak valid'); })(),
+      language: object.language === undefined ? undefined : ['match_target', 'id', 'en'].includes(String(object.language)) ? object.language as ReplyLanguageMode : (() => { throw new Error('語言不對'); })(),
+      searchType: object.searchType === undefined ? undefined : object.searchType === 'TOP' || object.searchType === 'RECENT' ? object.searchType : (() => { throw new Error('搜尋類型不對'); })(),
       accounts,
       keywords: list('keywords', 30),
       topics: list('topics', 30),
     };
     return { value: config };
   } catch (error: unknown) {
-    return { error: error instanceof Error ? error.message : 'config target tidak valid' };
+    return { error: error instanceof Error ? error.message : '目標設定不對' };
   }
 }
 
