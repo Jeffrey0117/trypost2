@@ -122,6 +122,47 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .brutal-main .post-link, .brutal-main button.post-link { border: 0 !important; background: none !important; padding: 0; color: var(--muted) !important; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); cursor: pointer; }
 .brutal-main .post-link:hover { color: var(--ink) !important; background: none !important; }
 
+/* ---------- images ---------- */
+.compose-images { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.compose-thumb { position: relative; width: 84px; height: 84px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--hover); }
+.compose-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.compose-thumb--small { width: 56px; height: 56px; }
+.compose-thumb--loading { display: grid; place-items: center; color: var(--muted); }
+.brutal-main .compose-thumb button { position: absolute; top: 4px; right: 4px; display: grid; width: 20px; height: 20px; padding: 0; place-items: center; border: 0 !important; border-radius: 999px !important; background: rgba(0,0,0,0.6) !important; color: #fff !important; }
+
+/* ---------- when (AutoReel picker) ---------- */
+.compose-when { border-top: 1px solid var(--line); padding-top: 1rem; }
+.compose-segment { display: inline-flex; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 8px; }
+.brutal-main .compose-segment button { border: 0 !important; border-radius: 0 !important; padding: 0.4rem 1.1rem; font-size: 0.875rem; color: var(--muted) !important; background: var(--card) !important; }
+.brutal-main .compose-segment button.is-on { background: var(--ink) !important; color: #fff !important; }
+.when-picker { margin-top: 0.75rem; max-width: 30rem; }
+.when-picker__bumps { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.brutal-main .when-picker__bumps button { padding: 0.25rem 0.65rem; font-size: 0.8rem; }
+.brutal-main .when-picker__bumps .when-picker__reset { margin-left: auto; }
+.when-picker__hint { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ---------- calendar (AutoReel 排程月曆) ---------- */
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-head { padding: 4px 0; text-align: center; font-size: 0.7rem; font-weight: 600; color: var(--faint); }
+.cal-cell { min-height: 76px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; font-size: 11px; cursor: pointer; overflow: hidden; }
+.cal-cell:hover { background: #fafaf9; border-color: var(--line-strong); }
+.cal-cell--today { background: #f0f0ee; border-color: var(--ink); }
+.cal-cell--empty { border-color: transparent; cursor: default; }
+.cal-cell--empty:hover { background: none; border-color: transparent; }
+.cal-day { margin-bottom: 2px; font-weight: 500; color: var(--muted); }
+.cal-cell--today .cal-day { font-weight: 700; color: var(--ink); }
+.cal-item { display: flex; align-items: center; gap: 2px; margin-bottom: 2px; padding: 1px 4px; border-radius: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: var(--hover); color: var(--muted); cursor: default; }
+.cal-item__icon { width: 10px; height: 10px; flex-shrink: 0; }
+.cal-item--posted { background: #dcfce7; color: #166534; }
+.cal-item--failed, .cal-item--unknown { background: #fee2e2; color: #b42318; }
+.cal-item--publishing { background: #e0e7ff; color: #3730a3; }
+.brutal-main .cal-more { display: block; width: 100%; padding: 1px 4px; border: 0 !important; border-radius: 3px !important; background: var(--hover) !important; color: var(--muted) !important; font-size: 10px; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 0.7rem; color: var(--faint); }
+.cal-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; vertical-align: middle; background: var(--hover); }
+.cal-legend i.cal-item--posted { background: #dcfce7; }
+.cal-legend i.cal-item--failed { background: #fee2e2; }
+@media (max-width: 767px) { .cal-cell { min-height: 50px; } .cal-item { font-size: 9px; } }
+
 /* ---------- login ---------- */
 .brutal-login { min-height: 100dvh; padding: 1.5rem; background: var(--bg); }
 .brutal-login__panel { border: 1px solid var(--line); border-radius: 14px; background: var(--card); }

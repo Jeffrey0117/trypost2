@@ -5,6 +5,7 @@ import fs from 'fs';
 const dataDir = process.env.THREADS_DATA_DIR || path.join(process.cwd(), 'data');
 const dbPath = path.join(dataDir, 'app.db');
 fs.mkdirSync(dataDir, { recursive: true });
+export const DATA_DIR = dataDir;
 
 let db: DatabaseSync;
 let isInitialized = false;
@@ -427,7 +428,14 @@ function initPublishingTables(d: DatabaseSync): void {
       posted_at INTEGER
     );
     CREATE INDEX IF NOT EXISTS idx_scheduled_posts_due ON scheduled_posts(status, scheduled_at);
+    CREATE TABLE IF NOT EXISTS media (
+      name TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
   `);
+  const postCols = d.prepare("SELECT name FROM pragma_table_info('scheduled_posts')").all() as { name: string }[];
+  if (!postCols.some(c => c.name === 'media')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN media TEXT NOT NULL DEFAULT '[]'");
 }
 
 // The upstream project shipped sample topics, writing styles and auto-generated slots. They are not the owner's data.

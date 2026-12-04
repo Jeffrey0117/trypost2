@@ -1,5 +1,6 @@
 import { getDb, getSetting, logAudit } from './db';
 import { getAccountToken } from './accounts';
+import { publicImageUrl } from './media';
 
 const THREADS_API_BASE = 'https://graph.threads.net/v1.0';
 export const MAX_POST_LENGTH = 500;
@@ -12,6 +13,7 @@ export interface ScheduledPost {
   account_id: number;
   username: string | null;
   text: string;
+  media: string[];
   scheduled_at: number;
   status: ScheduledPostStatus;
   threads_url: string | null;
@@ -20,11 +22,11 @@ export interface ScheduledPost {
   posted_at: number | null;
 }
 
-export function validatePostInput(input: { accountId: unknown; text: unknown; scheduledAt: unknown }): { accountId: number; text: string; scheduledAt: number | null } | { error: string } {
+export function validatePostInput(input: { accountId: unknown; text: unknown; scheduledAt: unknown; hasMedia?: boolean }): { accountId: number; text: string; scheduledAt: number | null } | { error: string } {
   const accountId = Number(input.accountId);
   if (!Number.isInteger(accountId) || accountId <= 0) return { error: '請選一個帳號' };
-  if (typeof input.text !== 'string' || !input.text.trim()) return { error: '內容不能空白' };
-  const text = input.text.trim();
+  const text = typeof input.text === 'string' ? input.text.trim() : '';
+  if (!text && !input.hasMedia) return { error: '內容不能空白' };
   if ([...text].length > MAX_POST_LENGTH) return { error: `Threads 一篇最多 ${MAX_POST_LENGTH} 字` };
   if (input.scheduledAt === null || input.scheduledAt === undefined || input.scheduledAt === '') return { accountId, text, scheduledAt: null };
   const scheduledAt = Number(input.scheduledAt);
@@ -36,23 +38,38 @@ export function validatePostInput(input: { accountId: unknown; text: unknown; sc
 // Every function taking ownerId only touches posts whose account belongs to that owner.
 const OWNED = 'account_id IN (SELECT id FROM threads_accounts WHERE owner_id = ?)';
 
-export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number): number {
+export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number, media: string[] = []): number {
   const db = getDb();
   const owned = db.prepare('SELECT 1 FROM threads_accounts WHERE id = ? AND owner_id = ?').get(accountId, ownerId);
   if (!owned) throw new Error('找不到這個帳號');
-  const result = db.prepare('INSERT INTO scheduled_posts (account_id, text, scheduled_at, status, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(accountId, text, scheduledAt, 'scheduled', Date.now());
+  const result = db.prepare('INSERT INTO scheduled_posts (account_id, text, media, scheduled_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(accountId, text, JSON.stringify(media), scheduledAt, 'scheduled', Date.now());
   return Number(result.lastInsertRowid);
 }
 
 export function listScheduledPosts(ownerId: string, limit = 200): ScheduledPost[] {
-  return getDb().prepare(`
-    SELECT p.id, p.account_id, a.username, p.text, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
+  const rows = getDb().prepare(`
+    SELECT p.id, p.account_id, a.username, p.text, p.media, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
     FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
     WHERE p.status <> 'cancelled' AND a.owner_id = ?
     ORDER BY CASE WHEN p.status IN ('scheduled', 'publishing') THEN 0 ELSE 1 END, p.scheduled_at DESC
     LIMIT ?
-  `).all(ownerId, limit) as unknown as ScheduledPost[];
+  `).all(ownerId, limit) as unknown as (Omit<ScheduledPost, 'media'> & { media: string })[];
+  return rows.map(row => ({ ...row, media: parseMedia(row.media) }));
+}
+
+function parseMedia(value: string | null): string[] {
+  try {
+    const parsed = JSON.parse(value || '[]');
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function ownedPostHasMedia(ownerId: string, id: number): boolean {
+  const row = getDb().prepare(`SELECT media FROM scheduled_posts WHERE id = ? AND ${OWNED}`).get(id, ownerId) as { media: string } | undefined;
+  return Boolean(row && parseMedia(row.media).length);
 }
 
 export function getOwnedPosts(ownerId: string, ids: number[]): { id: number; status: string; error: string | null; threads_url: string | null }[] {
@@ -86,19 +103,67 @@ function apiError(data: Record<string, unknown>, fallback: string): string {
 
 type PublishOutcome = { posted: true; threadsId: string; url: string } | { posted: false; error: string; uncertain: boolean };
 
-async function publishText(accountId: number, text: string): Promise<PublishOutcome> {
+const CONTAINER_POLL_MS = 3000;
+const CONTAINER_TIMEOUT_MS = 90_000;
+
+async function createContainer(userId: string, token: string, params: Record<string, string>): Promise<{ id: string } | { error: string }> {
+  const url = new URL(`${THREADS_API_BASE}/${userId}/threads`);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  url.searchParams.set('access_token', token);
+  const created = await threadsCall(url, 'POST');
+  if (!created.ok || typeof created.data.id !== 'string') return { error: apiError(created.data, '建立貼文失敗') };
+  return { id: created.data.id };
+}
+
+/** Image containers are processed asynchronously by Meta; publishing before FINISHED fails. */
+async function waitUntilReady(containerId: string, token: string): Promise<string | null> {
+  const deadline = Date.now() + CONTAINER_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const url = new URL(`${THREADS_API_BASE}/${containerId}`);
+    url.searchParams.set('fields', 'status,error_message');
+    url.searchParams.set('access_token', token);
+    const { data } = await threadsCall(url, 'GET');
+    if (data.status === 'FINISHED') return null;
+    if (data.status === 'ERROR' || data.status === 'EXPIRED') return `Threads 處理圖片失敗：${String(data.error_message || data.status)}`;
+    await new Promise(resolve => setTimeout(resolve, CONTAINER_POLL_MS));
+  }
+  return 'Threads 處理圖片太久，請稍後重新發';
+}
+
+async function buildContainer(userId: string, token: string, text: string, media: string[]): Promise<{ id: string } | { error: string }> {
+  const caption: Record<string, string> = text ? { text } : {};
+  if (media.length === 0) return createContainer(userId, token, { media_type: 'TEXT', ...caption });
+  if (media.length === 1) {
+    const single = await createContainer(userId, token, { media_type: 'IMAGE', image_url: publicImageUrl(media[0]), ...caption });
+    if ('error' in single) return single;
+    const problem = await waitUntilReady(single.id, token);
+    return problem ? { error: problem } : single;
+  }
+  const children: string[] = [];
+  for (const name of media) {
+    const child = await createContainer(userId, token, { media_type: 'IMAGE', image_url: publicImageUrl(name), is_carousel_item: 'true' });
+    if ('error' in child) return child;
+    children.push(child.id);
+  }
+  for (const id of children) {
+    const problem = await waitUntilReady(id, token);
+    if (problem) return { error: problem };
+  }
+  const carousel = await createContainer(userId, token, { media_type: 'CAROUSEL', children: children.join(','), ...caption });
+  if ('error' in carousel) return carousel;
+  const problem = await waitUntilReady(carousel.id, token);
+  return problem ? { error: problem } : carousel;
+}
+
+async function publishPost(accountId: number, text: string, media: string[]): Promise<PublishOutcome> {
   const account = await getAccountToken(accountId);
   if ('error' in account) return { posted: false, error: account.error, uncertain: false };
 
-  const container = new URL(`${THREADS_API_BASE}/${account.threadsUserId}/threads`);
-  container.searchParams.set('media_type', 'TEXT');
-  container.searchParams.set('text', text);
-  container.searchParams.set('access_token', account.token);
-  const created = await threadsCall(container, 'POST');
-  if (!created.ok || typeof created.data.id !== 'string') return { posted: false, error: apiError(created.data, '建立貼文失敗'), uncertain: false };
+  const created = await buildContainer(account.threadsUserId, account.token, text, media);
+  if ('error' in created) return { posted: false, error: created.error, uncertain: false };
 
   const publish = new URL(`${THREADS_API_BASE}/${account.threadsUserId}/threads_publish`);
-  publish.searchParams.set('creation_id', created.data.id);
+  publish.searchParams.set('creation_id', created.id);
   publish.searchParams.set('access_token', account.token);
   let published: { ok: boolean; data: Record<string, unknown> };
   try {
@@ -126,11 +191,11 @@ async function publishOne(id: number): Promise<void> {
   const db = getDb();
   const claimed = db.prepare("UPDATE scheduled_posts SET status = 'publishing', attempted_at = ? WHERE id = ? AND status = 'scheduled'").run(Date.now(), id);
   if (claimed.changes === 0) return;
-  const row = db.prepare('SELECT account_id, text FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; text: string };
+  const row = db.prepare('SELECT account_id, text, media FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; text: string; media: string };
 
   let outcome: PublishOutcome;
   try {
-    outcome = await publishText(row.account_id, row.text);
+    outcome = await publishPost(row.account_id, row.text, parseMedia(row.media));
   } catch (error) {
     outcome = { posted: false, error: error instanceof Error ? error.message : '發文時出錯', uncertain: false };
   }

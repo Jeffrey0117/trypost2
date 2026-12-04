@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { initDB } from '@/lib/db';
 import { requireSameOrigin, requireUser, type Session } from '@/lib/auth';
 import { listAccounts } from '@/lib/accounts';
-import { cancelScheduledPost, createScheduledPost, getOwnedPosts, listScheduledPosts, publishDuePosts, updateScheduledPost, validatePostInput } from '@/lib/manual-posts';
+import { cancelScheduledPost, createScheduledPost, getOwnedPosts, listScheduledPosts, ownedPostHasMedia, publishDuePosts, updateScheduledPost, validatePostInput } from '@/lib/manual-posts';
+import { validateOwnedMedia } from '@/lib/media';
 
 function guard(req: NextRequest, write: boolean): Session | NextResponse {
   const session = requireUser(req);
@@ -18,24 +19,26 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ posts: listScheduledPosts(session.sub), accounts: listAccounts(session.sub) });
 }
 
-/** Body: { accountIds: number[], text, scheduledAt: epoch ms | null (null = post now) } */
+/** Body: { accountIds: number[], text, media?: string[] (uploaded names), scheduledAt: epoch ms | null (null = post now) } */
 export async function POST(req: NextRequest) {
   const session = guard(req, true);
   if (session instanceof NextResponse) return session;
-  const body = await req.json().catch(() => null) as { accountIds?: unknown; text?: unknown; scheduledAt?: unknown } | null;
+  const body = await req.json().catch(() => null) as { accountIds?: unknown; text?: unknown; media?: unknown; scheduledAt?: unknown } | null;
+  const media = validateOwnedMedia(session.sub, body?.media);
+  if (!media) return NextResponse.json({ error: '圖片不對，請重新上傳' }, { status: 400 });
   const accountIds = Array.isArray(body?.accountIds) ? body.accountIds : [];
   if (accountIds.length === 0 || accountIds.length > 20) return NextResponse.json({ error: '至少選一個帳號' }, { status: 400 });
 
   const inputs = [];
   for (const accountId of accountIds) {
-    const input = validatePostInput({ accountId, text: body?.text, scheduledAt: body?.scheduledAt });
+    const input = validatePostInput({ accountId, text: body?.text, scheduledAt: body?.scheduledAt, hasMedia: media.length > 0 });
     if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
     inputs.push(input);
   }
   const created: number[] = [];
   for (const input of inputs) {
     try {
-      created.push(createScheduledPost(session.sub, input.accountId, input.text, input.scheduledAt ?? Date.now()));
+      created.push(createScheduledPost(session.sub, input.accountId, input.text, input.scheduledAt ?? Date.now(), media));
     } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : '建立失敗' }, { status: 400 });
     }
@@ -53,7 +56,7 @@ export async function PATCH(req: NextRequest) {
   const body = await req.json().catch(() => null) as { id?: unknown; text?: unknown; scheduledAt?: unknown } | null;
   const id = Number(body?.id);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: '貼文編號不對' }, { status: 400 });
-  const input = validatePostInput({ accountId: 1, text: body?.text, scheduledAt: body?.scheduledAt });
+  const input = validatePostInput({ accountId: 1, text: body?.text, scheduledAt: body?.scheduledAt, hasMedia: ownedPostHasMedia(session.sub, id) });
   if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
   if (!updateScheduledPost(session.sub, id, input.text, input.scheduledAt ?? Date.now())) return NextResponse.json({ error: '這篇已經發出或不存在' }, { status: 409 });
   if (input.scheduledAt === null) await publishDuePosts(id);
