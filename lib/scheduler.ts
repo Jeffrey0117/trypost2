@@ -10,6 +10,7 @@ import { cancelActiveHermesAgent } from './hermes';
 import { getContentPillar, getContentPillars } from './content-pillars';
 import { runReplyAgentCycle } from './reply-agent';
 import { publishDuePosts } from './manual-posts';
+import { refreshExpiringTokens } from './accounts';
 
 interface LocalDate {
   year: number;
@@ -102,6 +103,9 @@ export function startScheduler() {
   // Posts the owner writes and schedules by hand: checked every minute.
   cronJobs.push(cron.schedule('* * * * *', () => { void publishDuePosts(); }, { timezone: config.timezone }));
   void publishDuePosts();
+  // Keeps tokens alive for accounts that have not posted in a while.
+  cronJobs.push(cron.schedule('17 4 * * *', () => { void refreshExpiringTokens(); }, { timezone: config.timezone }));
+  void refreshExpiringTokens();
   if (!aiPipelineEnabled()) {
     logAudit('scheduler_started', `timezone=${config.timezone} ai_pipeline=off`);
     return;

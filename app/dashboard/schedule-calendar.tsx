@@ -68,7 +68,7 @@ export function ScheduleCalendar({ posts, onPickDay }: { posts: CalendarPost[]; 
           <div key={cell.key} className={`cal-cell ${cell.isToday ? 'cal-cell--today' : ''}`} onClick={() => pick(cell.date)} title="點一下排這天">
             <div className="cal-day">{cell.date.getDate()}</div>
             {(expanded === cell.key ? cell.items : cell.items.slice(0, PER_DAY)).map(item => (
-              <div key={item.id} className={`cal-item cal-item--${item.status}`} title={`@${item.username || ''} ${item.text}`} onClick={e => e.stopPropagation()}>
+              <div key={item.id} className={`cal-item cal-item--${item.status === 'scheduled' && item.scheduled_at <= Date.now() + 5_000 ? 'publishing' : item.status}`} title={`@${item.username || ''} ${item.text}`} onClick={e => e.stopPropagation()}>
                 {clock(item.posted_at || item.scheduled_at)} {item.media.length > 0 && <ImageIcon className="cal-item__icon" />}{item.text || '（圖片）'}
               </div>
             ))}

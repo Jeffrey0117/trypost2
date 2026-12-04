@@ -1,0 +1,162 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ImagePlus, Loader2, X } from 'lucide-react';
+import { useDashboard, PLATFORM_NAME, type Account, type ComposerRequest, type Platform } from './dashboard-context';
+import { ChannelAvatar } from './channel-avatar';
+import { PostPreview } from './post-preview';
+import { WhenPicker, toLocalInput } from './when-picker';
+
+// TryPost's composer: full screen, channels on top, editor on the left, live preview on the right.
+// Mirrors PLATFORM_LIMITS on the server; the server re-checks.
+const LIMITS: Record<Platform, { maxText: number; maxImages: number; needsImage: boolean }> = {
+  threads: { maxText: 500, maxImages: 20, needsImage: false },
+  instagram: { maxText: 2200, maxImages: 10, needsImage: true },
+};
+const DEFAULT_LEAD_MIN = 5;
+
+export function ComposerDialog() {
+  const { composer, accounts } = useDashboard();
+  if (!composer || !accounts) return null;
+  return <Composer key={composer.nonce} request={composer} accounts={accounts} />;
+}
+
+function Composer({ request, accounts }: { request: ComposerRequest; accounts: Account[] }) {
+  const { closeComposer, reload, setNotice } = useDashboard();
+  const [selected, setSelected] = useState<number[]>(request.accountIds.length ? request.accountIds : accounts.length === 1 ? [accounts[0].id] : []);
+  const [text, setText] = useState('');
+  const [images, setImages] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(0);
+  const [scheduled, setScheduled] = useState(request.at !== null);
+  const [when, setWhen] = useState(request.at !== null ? toLocalInput(request.at) : '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
+
+  const chosen = accounts.filter(a => selected.includes(a.id));
+  const limits = (chosen.length ? chosen : [{ platform: 'threads' as Platform }]).map(a => LIMITS[a.platform]);
+  const maxText = Math.min(...limits.map(l => l.maxText));
+  const maxImages = Math.min(...limits.map(l => l.maxImages));
+  const needsImage = chosen.some(a => LIMITS[a.platform].needsImage) && images.length === 0;
+  const length = [...text].length;
+  const dirty = text.trim().length > 0 || images.length > 0;
+
+  const close = useCallback(() => { if (!dirty || confirm('還沒送出，確定關掉？')) closeComposer(); }, [dirty, closeComposer]);
+
+  useEffect(() => {
+    editor.current?.focus();
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = ''; };
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [close]);
+
+  const toggle = (id: number) => setSelected(current => current.includes(id) ? current.filter(v => v !== id) : [...current, id]);
+
+  const upload = async (files: File[]) => {
+    const room = maxImages - images.length;
+    if (files.length > room) setError(`一篇最多 ${maxImages} 張圖`);
+    for (const file of files.slice(0, Math.max(room, 0))) {
+      setUploading(n => n + 1);
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch('/api/media', { method: 'POST', body: form }).catch(() => null);
+      const data = res ? await res.json().catch(() => ({})) : {};
+      setUploading(n => n - 1);
+      if (!res?.ok || !data.name) { setError(data.error || '圖片上傳失敗'); continue; }
+      setImages(current => [...current, data.name as string]);
+    }
+  };
+
+  const onPaste = (event: React.ClipboardEvent) => {
+    const files = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'));
+    if (files.length) { event.preventDefault(); void upload(files); }
+  };
+
+  const setMode = (next: boolean) => {
+    setScheduled(next);
+    if (next && !when) setWhen(toLocalInput(Date.now() + DEFAULT_LEAD_MIN * 60_000));
+  };
+
+  const submit = async () => {
+    setError('');
+    const scheduledAt = scheduled && when ? new Date(when).getTime() : null;
+    setBusy(true);
+    const res = await fetch('/api/compose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountIds: selected, text, media: images, scheduledAt }) });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) { setError(data.error || '送出失敗'); return; }
+    void reload();
+    setNotice(scheduledAt ? '已排程' : '');
+    closeComposer();
+  };
+
+  const canSubmit = selected.length > 0 && dirty && !needsImage && images.length <= maxImages && length <= maxText && !busy && uploading === 0 && (!scheduled || Boolean(when));
+  const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖' : images.length > maxImages ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '';
+
+  return (
+    <div className="composer brutal-main" role="dialog" aria-modal="true" aria-label="新貼文">
+      <header className="composer__head">
+        <button type="button" className="composer__close" aria-label="關閉" onClick={close}><X className="h-4 w-4" /></button>
+        <h2>新貼文</h2>
+        <div className="composer__actions">
+          <div className="compose-segment" role="group" aria-label="發文時間">
+            <button type="button" aria-pressed={!scheduled} onClick={() => setMode(false)} className={!scheduled ? 'is-on' : ''}>立即發</button>
+            <button type="button" aria-pressed={scheduled} onClick={() => setMode(true)} className={scheduled ? 'is-on' : ''}>排程</button>
+          </div>
+          <button type="button" disabled={!canSubmit} onClick={() => void submit()} className="flex items-center gap-2 bg-black px-5 py-2 text-sm">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}{scheduled ? '排程' : '立即發出'}
+          </button>
+        </div>
+      </header>
+
+      <div className="composer__body">
+        <section className="composer__edit">
+          <div className="composer__channels" aria-label="發到哪些帳號">
+            {accounts.map(account => (
+              <button key={account.id} type="button" onClick={() => toggle(account.id)} aria-pressed={selected.includes(account.id)}
+                title={`${PLATFORM_NAME[account.platform]} @${account.username}`} className={`composer-channel ${selected.includes(account.id) ? 'is-on' : ''}`}>
+                <ChannelAvatar username={account.username} platform={account.platform} size={36} />
+              </button>
+            ))}
+            <span className="composer__channels-hint">{chosen.length ? chosen.map(a => `@${a.username}`).join('、') : '點頭像選帳號'}</span>
+          </div>
+
+          <div className="composer__card">
+            <textarea ref={editor} value={text} onChange={e => setText(e.target.value)} onPaste={onPaste} placeholder="想說什麼？（可以直接貼上圖片）" aria-label="貼文內容" className="composer__text" />
+            {(images.length > 0 || uploading > 0) && (
+              <div className="compose-images px-3 pb-3">
+                {images.map(name => (
+                  <div key={name} className="compose-thumb">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/api/media/${name}`} alt="" />
+                    <button type="button" aria-label="移除這張圖" onClick={() => setImages(current => current.filter(n => n !== name))}><X className="h-3 w-3" /></button>
+                  </div>
+                ))}
+                {uploading > 0 && <div className="compose-thumb compose-thumb--loading"><Loader2 className="h-4 w-4 animate-spin" /></div>}
+              </div>
+            )}
+            <div className="composer__toolbar">
+              <button type="button" onClick={() => fileInput.current?.click()} disabled={images.length >= maxImages} className="flex items-center gap-1.5 px-3 py-1.5 text-sm">
+                <ImagePlus className="h-4 w-4" />圖片{images.length > 0 && ` ${images.length}/${maxImages}`}
+              </button>
+              <input ref={fileInput} type="file" accept="image/jpeg,image/png" multiple hidden onChange={e => { void upload([...(e.target.files || [])]); e.target.value = ''; }} />
+              <span className={`ml-auto text-xs ${length > maxText ? 'text-red-700' : 'text-gray-500'}`}>{length} / {maxText}</span>
+            </div>
+          </div>
+
+          {scheduled && <WhenPicker value={when} onChange={setWhen} defaultLeadMin={DEFAULT_LEAD_MIN} />}
+          {(error || problem) && <p role="alert" className={`text-sm ${error ? 'text-red-700' : 'text-gray-500'}`}>{error || problem}</p>}
+        </section>
+
+        <aside className="composer__preview" aria-label="預覽">
+          <PostPreview accounts={chosen} text={text} images={images} />
+        </aside>
+      </div>
+    </div>
+  );
+}

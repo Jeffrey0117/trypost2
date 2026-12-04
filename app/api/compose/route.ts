@@ -13,6 +13,13 @@ function guard(req: NextRequest, write: boolean): Session | NextResponse {
   return session;
 }
 
+/** Images can take Meta 10s+ to process; answer right away and let the page watch the status. */
+function publishInBackground(ids: number[]): void {
+  void (async () => {
+    for (const id of ids) await publishDuePosts(id).catch(() => undefined);
+  })();
+}
+
 export async function GET(req: NextRequest) {
   const session = guard(req, false);
   if (session instanceof NextResponse) return session;
@@ -47,7 +54,7 @@ export async function POST(req: NextRequest) {
     }
   }
   if (inputs[0].scheduledAt === null) {
-    for (const id of created) await publishDuePosts(id);
+    publishInBackground(created);
   }
   return NextResponse.json({ success: true, posts: getOwnedPosts(session.sub, created) });
 }
@@ -64,7 +71,7 @@ export async function PATCH(req: NextRequest) {
   const input = validatePostInput({ accountId: 1, text: body?.text, scheduledAt: body?.scheduledAt, ...info });
   if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
   if (!updateScheduledPost(session.sub, id, input.text, input.scheduledAt ?? Date.now())) return NextResponse.json({ error: '這篇已經發出或不存在' }, { status: 409 });
-  if (input.scheduledAt === null) await publishDuePosts(id);
+  if (input.scheduledAt === null) publishInBackground([id]);
   return NextResponse.json({ success: true });
 }
 

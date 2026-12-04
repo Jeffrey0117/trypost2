@@ -2,16 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { PenLine, Users, LogOut } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { BookOpen, CalendarDays, LogOut, Plus, Settings } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/lib/i18n';
+import { DashboardProvider, PLATFORM_NAME, useDashboard } from './dashboard-context';
+import { ChannelAvatar, PlatformMark } from './channel-avatar';
+import { ComposerDialog } from './composer-dialog';
 
-// The upstream AI-pipeline pages (sources, AI drafts, auto slots, reply agent) still exist by URL but are off and hidden.
-const menuItems = [
-  { icon: PenLine, label: '發文', href: '/dashboard' },
-  { icon: Users, label: '帳號', href: '/dashboard/credentials' },
-] as const;
-
+// TryPost layout: big "new post" button, the posts view, then every connected channel (click to filter, + to connect).
+// The upstream AI-pipeline pages still exist by URL but are off and hidden.
 type SettingsState = { kill_switch?: string; isAdmin?: boolean };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -31,13 +30,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     })();
   }, [router]);
 
-  return <I18nProvider locale="id" onLocaleChange={noop}><DashboardShell settings={settings}>{children}</DashboardShell></I18nProvider>;
+  return (
+    <I18nProvider locale="id" onLocaleChange={noop}>
+      <DashboardProvider>
+        <DashboardShell settings={settings}>{children}</DashboardShell>
+        <ComposerDialog />
+      </DashboardProvider>
+    </I18nProvider>
+  );
 }
 
 function DashboardShell({ children, settings }: { children: React.ReactNode; settings: SettingsState }) {
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useI18n();
+  const { accounts, posts, channel, setChannel, openComposer } = useDashboard();
   const [killSwitchOverride, setKillSwitchOverride] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const killSwitch = killSwitchOverride ?? settings.kill_switch === 'true';
@@ -55,28 +62,84 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
     router.push('/login?logout=1');
   };
 
+  const pending = (accountId?: number) => posts.filter(p => p.status === 'scheduled' && (accountId === undefined || p.account_id === accountId)).length;
+  const pickChannel = (id: number | null) => {
+    setChannel(id);
+    if (pathname !== '/dashboard') router.push('/dashboard');
+  };
+  const onPosts = pathname === '/dashboard';
+
   return (
     <div className="brutal-app flex min-h-[100dvh] overflow-hidden">
       <aside className="brutal-sidebar flex shrink-0 flex-col">
         <div className="px-5 pb-3 pt-5">
-          <Link href="/dashboard" className="brutal-brand"><span className="brutal-brand__name">{t.appName}</span></Link>
+          <Link href="/dashboard" onClick={() => setChannel(null)} className="brutal-brand"><span className="brutal-brand__name">{t.appName}</span></Link>
         </div>
-        <nav className="flex-1 px-3" aria-label="後台選單">
-          {menuItems.map((item) => {
-            const isActive = pathname === item.href;
-            return <Link key={item.href} href={item.href} className={`brutal-nav-link flex items-center gap-3 px-3 py-2 text-sm ${isActive ? 'brutal-nav-link--active' : ''}`}><item.icon className="h-4 w-4" strokeWidth={2} />{item.label}</Link>;
-          })}
+        <div className="px-3 pb-3">
+          <button type="button" className="sidebar-new" onClick={() => openComposer()} disabled={!accounts?.length}><Plus className="h-4 w-4" />新增貼文</button>
+        </div>
+        <nav className="px-3" aria-label="後台選單">
+          <button type="button" onClick={() => pickChannel(null)} className={`brutal-nav-link sidebar-row ${onPosts && channel === null ? 'brutal-nav-link--active' : ''}`}>
+            <CalendarDays className="h-4 w-4" strokeWidth={2} />貼文
+            {pending() > 0 && <span className="sidebar-count">{pending()}</span>}
+          </button>
         </nav>
+
+        <ChannelsHeader />
+        <ul className="sidebar-channels flex-1 px-3" aria-label="頻道">
+          {accounts?.map(account => (
+            <li key={account.id}>
+              <button type="button" onClick={() => pickChannel(channel === account.id ? null : account.id)} title={`${PLATFORM_NAME[account.platform]} @${account.username}`}
+                className={`brutal-nav-link sidebar-row ${onPosts && channel === account.id ? 'brutal-nav-link--active' : ''}`}>
+                <ChannelAvatar username={account.username} platform={account.platform} size={26} />
+                <span className="sidebar-channel__name">{account.username}</span>
+                {pending(account.id) > 0 && <span className="sidebar-count">{pending(account.id)}</span>}
+              </button>
+            </li>
+          ))}
+          {accounts?.length === 0 && <li className="px-3 py-2 text-xs" style={{ color: 'var(--faint)' }}>按上面的 + 連帳號</li>}
+        </ul>
+
         <div className="brutal-sidebar__foot p-3">
           {settings.isAdmin && (
             <button onClick={toggleKillSwitch} disabled={loading} className={`brutal-kill ${killSwitch ? 'brutal-kill--on' : ''}`}>
               <span className="brutal-kill__dot" aria-hidden="true" />{killSwitch ? '急停中，點一下恢復' : '自動發文中'}
             </button>
           )}
+          <Link href="/dashboard/help" className={`brutal-logout ${pathname === '/dashboard/help' ? 'is-active' : ''}`}><BookOpen className="h-4 w-4" strokeWidth={2} />說明</Link>
           <button onClick={logout} className="brutal-logout"><LogOut className="h-4 w-4" strokeWidth={2} />{t.logout}</button>
         </div>
       </aside>
       <main className="brutal-main flex-1 overflow-auto">{children}</main>
+    </div>
+  );
+}
+
+function ChannelsHeader() {
+  const { accounts } = useDashboard();
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!menu.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  return (
+    <div className="sidebar-channels__head">
+      <span>頻道{accounts?.length ? ` · ${accounts.length}` : ''}</span>
+      <div className="sidebar-channels__actions" ref={menu}>
+        <Link href="/dashboard/credentials" aria-label="管理頻道" title="管理頻道"><Settings className="h-3.5 w-3.5" /></Link>
+        <button type="button" aria-label="連新帳號" title="連新帳號" aria-expanded={open} onClick={() => setOpen(v => !v)}><Plus className="h-3.5 w-3.5" /></button>
+        {open && (
+          <div className="sidebar-menu" role="menu">
+            <a role="menuitem" href="/api/auth/threads/connect"><PlatformMark platform="threads" size={16} />連 Threads</a>
+            <a role="menuitem" href="/api/auth/instagram/connect"><PlatformMark platform="instagram" size={16} />連 Instagram</a>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

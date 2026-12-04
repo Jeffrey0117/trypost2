@@ -1,24 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { ComposeForm, type AccountOption } from './compose-form';
+import { Plus } from 'lucide-react';
+import { isSending, useDashboard, PLATFORM_NAME, type Post, type PostStatus } from './dashboard-context';
+import { ChannelAvatar } from './channel-avatar';
 import { ScheduleCalendar } from './schedule-calendar';
 
-interface PostRow {
-  id: number;
-  username: string | null;
-  platform: 'threads' | 'instagram' | null;
-  text: string;
-  media: string[];
-  scheduled_at: number;
-  status: 'scheduled' | 'publishing' | 'posted' | 'failed' | 'unknown';
-  threads_url: string | null;
-  error: string | null;
-  posted_at: number | null;
-}
-
-const STATUS: Record<PostRow['status'], { label: string; tone: string }> = {
+const STATUS: Record<PostStatus, { label: string; tone: string }> = {
   scheduled: { label: '排程中', tone: 'bg-gray-100' },
   publishing: { label: '發送中', tone: 'bg-gray-100' },
   posted: { label: '已發出', tone: 'bg-green-100' },
@@ -28,75 +17,85 @@ const STATUS: Record<PostRow['status'], { label: string; tone: string }> = {
 
 const formatTime = (ms: number) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
 
-export default function ComposePage() {
-  const [accounts, setAccounts] = useState<AccountOption[] | null>(null);
-  const [posts, setPosts] = useState<PostRow[]>([]);
-  const [notice, setNotice] = useState('');
-  const [pickedAt, setPickedAt] = useState<{ at: number; nonce: number } | null>(null);
+export default function PostsPage() {
+  const { accounts, posts, reload, channel, setChannel, openComposer, notice, setNotice } = useDashboard();
+  const [view, setView] = useState<'calendar' | 'list'>('calendar');
 
-  const load = useCallback(async () => {
-    const res = await fetch('/api/compose');
-    if (!res.ok) return;
-    const data = await res.json();
-    setAccounts([...(data.accounts || [])]);
-    setPosts([...(data.posts || [])]);
-  }, []);
-
-  useEffect(() => {
-    const first = setTimeout(() => { void load(); }, 0);
-    const timer = setInterval(() => { void load(); }, 30_000);
-    return () => { clearTimeout(first); clearInterval(timer); };
-  }, [load]);
-
-  const act = async (method: 'DELETE' | 'PATCH', post: PostRow) => {
+  const act = async (method: 'DELETE' | 'PATCH', post: Post) => {
     const res = method === 'DELETE'
       ? await fetch(`/api/compose?id=${post.id}`, { method })
       : await fetch('/api/compose', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, text: post.text, scheduledAt: null }) });
     const data = await res.json().catch(() => ({}));
     setNotice(res.ok ? '' : data.error || '操作失敗');
-    void load();
+    void reload();
   };
 
   if (accounts === null) return <div className="p-6 text-gray-500">載入中…</div>;
+  if (accounts.length === 0) {
+    return (
+      <div className="p-6">
+        <h1>貼文</h1>
+        <section className="bg-white p-5 text-sm">還沒有連任何帳號。按左邊「頻道」旁的 +，或<Link href="/dashboard/credentials" className="text-blue-600">到這裡連帳號</Link>。</section>
+      </div>
+    );
+  }
 
-  const upcoming = posts.filter(p => p.status === 'scheduled' || p.status === 'publishing').sort((a, b) => a.scheduled_at - b.scheduled_at);
-  const history = posts.filter(p => !upcoming.includes(p));
+  const current = accounts.find(a => a.id === channel) ?? null;
+  const shown = current ? posts.filter(p => p.account_id === current.id) : posts;
+  const upcoming = shown.filter(p => p.status === 'scheduled' || p.status === 'publishing').sort((a, b) => a.scheduled_at - b.scheduled_at);
+  const history = shown.filter(p => !upcoming.includes(p));
+  const sendingCount = shown.filter(isSending).length;
+  const failedCount = shown.filter(p => p.status === 'failed' || p.status === 'unknown').length;
 
   return (
     <div className="p-6">
-      <h1>發文</h1>
-      {accounts.length === 0 ? (
-        <section className="bg-white p-5 text-sm">
-          還沒有連 Threads 帳號。<Link href="/dashboard/credentials" className="text-blue-600">去連帳號 →</Link>
-        </section>
-      ) : (
-        <ComposeForm accounts={accounts} pickedAt={pickedAt} onDone={message => { setNotice(message); void load(); }} />
+      <div className="posts-head">
+        {current ? (
+          <h1 className="posts-head__title"><ChannelAvatar username={current.username} platform={current.platform} size={32} />@{current.username}<span>{PLATFORM_NAME[current.platform]}</span></h1>
+        ) : <h1 className="posts-head__title">貼文</h1>}
+        {current && <button type="button" className="post-link text-xs" onClick={() => setChannel(null)}>看全部頻道</button>}
+        <div className="posts-head__right">
+          <div className="compose-segment" role="tablist" aria-label="檢視方式">
+            <button type="button" role="tab" aria-selected={view === 'calendar'} className={view === 'calendar' ? 'is-on' : ''} onClick={() => setView('calendar')}>月曆</button>
+            <button type="button" role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'is-on' : ''} onClick={() => setView('list')}>清單</button>
+          </div>
+          <button type="button" className="flex items-center gap-1.5 bg-black px-4 py-2 text-sm" onClick={() => openComposer()}><Plus className="h-4 w-4" />新增貼文</button>
+        </div>
+      </div>
+      {(notice || sendingCount > 0 || failedCount > 0) && (
+        <div className="posts-status">
+          {sendingCount > 0 && <span>發送中 {sendingCount} 篇，好了會變綠色</span>}
+          {sendingCount === 0 && notice && <span>{notice}</span>}
+          {failedCount > 0 && <button type="button" className="post-link posts-status__fail" onClick={() => setView('list')}>{failedCount} 篇失敗，點這裡看原因</button>}
+        </div>
       )}
-      {notice && <p className="mt-3 text-sm text-gray-600">{notice}</p>}
 
-      <h2 className="mb-3 mt-8">排程月曆</h2>
-      <ScheduleCalendar posts={posts} onPickDay={at => setPickedAt({ at, nonce: Date.now() })} />
-
-      <h2 className="mb-3 mt-8">排程中 <span className="text-gray-400">{upcoming.length || ''}</span></h2>
-      <PostList posts={upcoming} empty="沒有排程中的貼文" onAction={act} />
-
-      <h2 className="mb-3 mt-8">紀錄</h2>
-      <PostList posts={history} empty="還沒有發過" onAction={act} />
+      {view === 'calendar' ? (
+        <ScheduleCalendar posts={shown} onPickDay={at => openComposer(at)} />
+      ) : (
+        <>
+          <h2 className="mb-3">排程中 <span className="text-gray-400">{upcoming.length || ''}</span></h2>
+          <PostList posts={upcoming} empty="沒有排程中的貼文" onAction={act} />
+          <h2 className="mb-3 mt-8">紀錄</h2>
+          <PostList posts={history} empty="還沒有發過" onAction={act} />
+        </>
+      )}
     </div>
   );
 }
 
-function PostList({ posts, empty, onAction }: { posts: PostRow[]; empty: string; onAction: (method: 'DELETE' | 'PATCH', post: PostRow) => void }) {
+function PostList({ posts, empty, onAction }: { posts: Post[]; empty: string; onAction: (method: 'DELETE' | 'PATCH', post: Post) => void }) {
   if (posts.length === 0) return <p className="text-sm text-gray-400">{empty}</p>;
   return (
     <div className="bg-white">
       {posts.map(post => (
         <div key={post.id} className="post-row">
           <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-            <span>{post.platform === 'instagram' ? 'IG' : 'Threads'} @{post.username || '已移除的帳號'}</span>
+            {post.platform && <ChannelAvatar username={post.username || '?'} platform={post.platform} size={22} />}
+            <span>@{post.username || '已移除的帳號'}</span>
             <span>·</span>
             <span>{formatTime(post.posted_at || post.scheduled_at)}</span>
-            <span className={`ml-auto px-2 py-0.5 text-xs ${STATUS[post.status].tone}`}>{STATUS[post.status].label}</span>
+            <span className={`ml-auto px-2 py-0.5 text-xs ${STATUS[post.status].tone}`}>{isSending(post) ? '發送中' : STATUS[post.status].label}</span>
           </div>
           {post.text && <p className="mt-2 whitespace-pre-wrap text-sm">{post.text}</p>}
           {post.media.length > 0 && (

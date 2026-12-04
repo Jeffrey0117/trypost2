@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { InviteLinks } from '../invite-links';
 
 type Platform = 'threads' | 'instagram';
 interface Account { id: number; platform: Platform; username: string; expires_at: number | null }
@@ -69,6 +70,7 @@ function AccountsContent() {
         {configured.threads && <a href="/api/auth/threads/connect" className="inline-block bg-black px-4 py-2 text-sm">新增 Threads 帳號</a>}
         {configured.instagram && <a href="/api/auth/instagram/connect" className="inline-block bg-black px-4 py-2 text-sm">新增 Instagram 帳號</a>}
       </div>
+      <div className="mt-6"><p className="mb-2 text-sm font-semibold">新帳號先接受測試邀請（另開視窗，用那個帳號登入）</p><InviteLinks /></div>
       <p className="mt-3 text-xs text-gray-500">會跳到該平台登入。要加第二個帳號，先在同一個瀏覽器把那邊切到另一個帳號再按。Instagram 要是專業帳號（商業或創作者）。</p>
       {!configured.threads && <p className="mt-2 text-sm text-red-700">.env 還沒填 THREADS_APP_ID 和 THREADS_APP_SECRET。</p>}
       {!configured.instagram && <p className="mt-2 text-sm text-red-700">.env 還沒填 INSTAGRAM_APP_ID 和 INSTAGRAM_APP_SECRET，Instagram 先不能連。</p>}

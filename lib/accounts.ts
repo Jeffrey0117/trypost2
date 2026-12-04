@@ -84,3 +84,14 @@ export async function getAccountToken(id: number): Promise<AccountToken | { erro
     .run(encrypt(refreshed.access_token), expiresAt, Date.now(), id);
   return { token: refreshed.access_token, ...base };
 }
+
+/**
+ * Tokens only got refreshed when a post went out, so an account left idle for 60 days expired.
+ * Run daily: renews every token that is inside the refresh window.
+ */
+export async function refreshExpiringTokens(): Promise<void> {
+  const rows = getDb().prepare('SELECT id, expires_at FROM threads_accounts WHERE expires_at IS NOT NULL AND expires_at > ?').all(Date.now()) as { id: number; expires_at: number }[];
+  for (const row of rows) {
+    if (shouldRefreshThreadsToken(row.expires_at)) await getAccountToken(row.id);
+  }
+}
