@@ -3,12 +3,17 @@ import { initDB } from '@/lib/db';
 import { requireSameOrigin, requireUser } from '@/lib/auth';
 import { listAccounts, removeAccount } from '@/lib/accounts';
 import { getThreadsAppConfig } from '@/lib/threads-oauth';
+import { getInstagramAppConfig, instagramRedirectUri } from '@/lib/instagram-oauth';
 
 export async function GET(req: NextRequest) {
   const session = requireUser(req);
   if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
   initDB();
-  return NextResponse.json({ accounts: listAccounts(session.sub), appConfigured: getThreadsAppConfig() !== null });
+  return NextResponse.json({
+    accounts: listAccounts(session.sub),
+    configured: { threads: getThreadsAppConfig() !== null, instagram: getInstagramAppConfig() !== null },
+    instagramRedirectUri: instagramRedirectUri(),
+  });
 }
 
 export async function DELETE(req: NextRequest) {

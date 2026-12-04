@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Threads 排程",
-  description: "Threads 排程發文後台",
+  title: "排程發文",
+  description: "Threads / Instagram 排程發文",
 };
 
 interface LayoutProps {

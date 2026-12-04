@@ -27,7 +27,7 @@ type Messages = {
 
 const messages: Record<AppLocale, Messages> = {
   id: {
-    appName: 'Threads 排程', dashboard: '總覽', content: '貼文', replies: '自動回覆', schedule: '排程', sources: '素材來源', settings: '設定', language: '語言', github: 'GitHub', website: '網站', killSwitch: '急停', killSwitchOn: '停止自動發文', killSwitchOff: '恢復自動發文', logout: '登出', login: '登入', password: '密碼', signIn: '登入', invalidLogin: '密碼不對',
+    appName: '排程發文', dashboard: '總覽', content: '貼文', replies: '自動回覆', schedule: '排程', sources: '素材來源', settings: '設定', language: '語言', github: 'GitHub', website: '網站', killSwitch: '急停', killSwitchOn: '停止自動發文', killSwitchOff: '恢復自動發文', logout: '登出', login: '登入', password: '密碼', signIn: '登入', invalidLogin: '密碼不對',
   },
   en: {
     appName: 'Threads Auto Poster', dashboard: 'Dashboard', content: 'Content', replies: 'Reply Agent', schedule: 'Schedule', sources: 'Sources', settings: 'Settings', language: 'Language', github: 'GitHub', website: 'Website', killSwitch: 'Kill switch', killSwitchOn: 'Disable auto-post', killSwitchOff: 'Enable auto-post', logout: 'Log out', login: 'Log in', password: 'Password', signIn: 'Sign in', invalidLogin: 'Invalid password',

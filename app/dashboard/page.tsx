@@ -8,6 +8,7 @@ import { ScheduleCalendar } from './schedule-calendar';
 interface PostRow {
   id: number;
   username: string | null;
+  platform: 'threads' | 'instagram' | null;
   text: string;
   media: string[];
   scheduled_at: number;
@@ -92,7 +93,7 @@ function PostList({ posts, empty, onAction }: { posts: PostRow[]; empty: string;
       {posts.map(post => (
         <div key={post.id} className="post-row">
           <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-            <span>@{post.username || '已移除的帳號'}</span>
+            <span>{post.platform === 'instagram' ? 'IG' : 'Threads'} @{post.username || '已移除的帳號'}</span>
             <span>·</span>
             <span>{formatTime(post.posted_at || post.scheduled_at)}</span>
             <span className={`ml-auto px-2 py-0.5 text-xs ${STATUS[post.status].tone}`}>{STATUS[post.status].label}</span>

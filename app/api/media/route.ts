@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
   const form = await req.formData().catch(() => null);
   const file = form?.get('file');
   if (!file || typeof file === 'string') return NextResponse.json({ error: '沒收到圖片' }, { status: 400 });
-  const result = saveImage(session.sub, Buffer.from(await file.arrayBuffer()));
+  const result = await saveImage(session.sub, Buffer.from(await file.arrayBuffer()));
   if ('error' in result) return NextResponse.json(result, { status: 400 });
   return NextResponse.json(result);
 }

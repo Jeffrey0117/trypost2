@@ -1,0 +1,148 @@
+import { getAccountToken, type AccountToken } from './accounts';
+import { INSTAGRAM_GRAPH } from './instagram-oauth';
+import { instagramSafeImage, publicImageUrl } from './media';
+
+// Both platforms publish the same way: create container(s) → wait until Meta has processed them → publish → read permalink.
+const THREADS_GRAPH = 'https://graph.threads.net/v1.0';
+const CONTAINER_POLL_MS = Number(process.env.PUBLISH_POLL_MS || 3000);
+const CONTAINER_TIMEOUT_MS = 90_000;
+
+export type PublishOutcome = { posted: true; threadsId: string; url: string } | { posted: false; error: string; uncertain: boolean };
+type Result = { id: string } | { error: string };
+
+interface Platform {
+  label: string;
+  graph: string;
+  createPath: string;
+  publishPath: string;
+  statusFields: string;
+  readStatus: (data: Record<string, unknown>) => string | undefined;
+  fallbackUrl: (account: AccountToken, id: string) => string;
+}
+
+const THREADS: Platform = {
+  label: 'Threads',
+  graph: THREADS_GRAPH,
+  createPath: 'threads',
+  publishPath: 'threads_publish',
+  statusFields: 'status,error_message',
+  readStatus: data => data.status as string | undefined,
+  fallbackUrl: (account, id) => `https://www.threads.net/@${account.username}/post/${id}`,
+};
+
+const INSTAGRAM: Platform = {
+  label: 'Instagram',
+  graph: INSTAGRAM_GRAPH,
+  createPath: 'media',
+  publishPath: 'media_publish',
+  statusFields: 'status_code,status',
+  readStatus: data => data.status_code as string | undefined,
+  fallbackUrl: account => `https://www.instagram.com/${account.username}/`,
+};
+
+async function graphCall(url: URL, method: 'GET' | 'POST'): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+  const res = await fetch(url.toString(), { method });
+  const data = await res.json().catch(() => ({})) as Record<string, unknown>;
+  return { ok: res.ok, data };
+}
+
+function apiError(data: Record<string, unknown>, fallback: string): string {
+  const err = data.error as { message?: string; error_user_msg?: string } | undefined;
+  return err?.error_user_msg || err?.message || fallback;
+}
+
+async function createContainer(p: Platform, account: AccountToken, params: Record<string, string>): Promise<Result> {
+  const url = new URL(`${p.graph}/${account.userId}/${p.createPath}`);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  url.searchParams.set('access_token', account.token);
+  const created = await graphCall(url, 'POST');
+  if (!created.ok || typeof created.data.id !== 'string') return { error: apiError(created.data, `${p.label} 建立貼文失敗`) };
+  return { id: created.data.id };
+}
+
+/** Image containers are processed asynchronously; publishing before FINISHED fails. */
+async function waitUntilReady(p: Platform, containerId: string, token: string): Promise<string | null> {
+  const deadline = Date.now() + CONTAINER_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const url = new URL(`${p.graph}/${containerId}`);
+    url.searchParams.set('fields', p.statusFields);
+    url.searchParams.set('access_token', token);
+    const { data } = await graphCall(url, 'GET');
+    const status = p.readStatus(data);
+    if (status === 'FINISHED') return null;
+    if (status === 'ERROR' || status === 'EXPIRED') return `${p.label} 處理圖片失敗：${String(data.error_message || data.status || status)}`;
+    await new Promise(resolve => setTimeout(resolve, CONTAINER_POLL_MS));
+  }
+  return `${p.label} 處理圖片太久，請稍後重新發`;
+}
+
+async function createReady(p: Platform, account: AccountToken, params: Record<string, string>): Promise<Result> {
+  const created = await createContainer(p, account, params);
+  if ('error' in created) return created;
+  const problem = await waitUntilReady(p, created.id, account.token);
+  return problem ? { error: problem } : created;
+}
+
+async function carousel(p: Platform, account: AccountToken, imageUrls: string[], caption: Record<string, string>): Promise<Result> {
+  const children: string[] = [];
+  for (const imageUrl of imageUrls) {
+    const child = await createReady(p, account, { media_type: 'IMAGE', image_url: imageUrl, is_carousel_item: 'true' });
+    if ('error' in child) return child;
+    children.push(child.id);
+  }
+  return createReady(p, account, { media_type: 'CAROUSEL', children: children.join(','), ...caption });
+}
+
+async function threadsContainer(account: AccountToken, text: string, media: string[]): Promise<Result> {
+  const caption: Record<string, string> = text ? { text } : {};
+  if (media.length === 0) return createContainer(THREADS, account, { media_type: 'TEXT', ...caption });
+  const urls = media.map(publicImageUrl);
+  if (urls.length === 1) return createReady(THREADS, account, { media_type: 'IMAGE', image_url: urls[0], ...caption });
+  return carousel(THREADS, account, urls, caption);
+}
+
+async function instagramContainer(account: AccountToken, text: string, media: string[]): Promise<Result> {
+  if (media.length === 0) return { error: 'Instagram 一定要有圖片' };
+  const caption: Record<string, string> = text ? { caption: text } : {};
+  const urls: string[] = [];
+  for (const name of media) urls.push(publicImageUrl(await instagramSafeImage(name)));
+  if (urls.length === 1) return createReady(INSTAGRAM, account, { image_url: urls[0], ...caption });
+  return carousel(INSTAGRAM, account, urls, caption);
+}
+
+async function publishContainer(p: Platform, account: AccountToken, creationId: string): Promise<PublishOutcome> {
+  const publish = new URL(`${p.graph}/${account.userId}/${p.publishPath}`);
+  publish.searchParams.set('creation_id', creationId);
+  publish.searchParams.set('access_token', account.token);
+  let published: { ok: boolean; data: Record<string, unknown> };
+  try {
+    published = await graphCall(publish, 'POST');
+  } catch (error) {
+    // Meta may have accepted the publish before the connection dropped; never resend blindly.
+    return { posted: false, error: error instanceof Error ? error.message : '連線中斷', uncertain: true };
+  }
+  if (!published.ok || typeof published.data.id !== 'string') return { posted: false, error: apiError(published.data, `${p.label} 發佈失敗`), uncertain: false };
+
+  const postId = published.data.id;
+  const fallbackUrl = p.fallbackUrl(account, postId);
+  try {
+    const verify = new URL(`${p.graph}/${postId}`);
+    verify.searchParams.set('fields', 'permalink');
+    verify.searchParams.set('access_token', account.token);
+    const read = await graphCall(verify, 'GET');
+    return { posted: true, threadsId: postId, url: typeof read.data.permalink === 'string' ? read.data.permalink : fallbackUrl };
+  } catch {
+    return { posted: true, threadsId: postId, url: fallbackUrl };
+  }
+}
+
+export async function publishPost(accountId: number, text: string, media: string[]): Promise<PublishOutcome> {
+  const account = await getAccountToken(accountId);
+  if ('error' in account) return { posted: false, error: account.error, uncertain: false };
+  const p = account.platform === 'instagram' ? INSTAGRAM : THREADS;
+  const created = account.platform === 'instagram'
+    ? await instagramContainer(account, text, media)
+    : await threadsContainer(account, text, media);
+  if ('error' in created) return { posted: false, error: created.error, uncertain: false };
+  return publishContainer(p, account, created.id);
+}

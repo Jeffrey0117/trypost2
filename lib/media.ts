@@ -1,38 +1,77 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
 import { DATA_DIR, getDb } from './db';
 
-// Threads fetches images by URL, so uploads are served publicly under unguessable names.
-// Threads accepts JPEG and PNG up to 8 MB; a carousel holds at most 20 items.
+// Threads and Instagram fetch images by URL, so uploads are served publicly under unguessable names.
+// Everything is stored as JPEG: Instagram publishes JPEG only, Threads takes it too.
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_IMAGES = 20;
 const MEDIA_DIR = path.join(DATA_DIR, 'media');
 const NAME_PATTERN = /^[a-f0-9]{32}\.(jpg|png)$/;
+const SERVE_PATTERN = /^[a-f0-9]{32}(-ig)?\.(jpg|png)$/;
+const MAX_EDGE = 2160;
+// Instagram feed images must sit between 4:5 (portrait) and 1.91:1 (landscape).
+const IG_MIN_RATIO = 4 / 5;
+const IG_MAX_RATIO = 1.91;
 
-function detectType(bytes: Buffer): 'jpg' | 'png' | null {
-  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
-  if (bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
-  return null;
+function looksLikeImage(bytes: Buffer): boolean {
+  const jpg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const png = bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  return jpg || png;
 }
 
-export function saveImage(ownerId: string, bytes: Buffer): { name: string } | { error: string } {
+export async function saveImage(ownerId: string, bytes: Buffer): Promise<{ name: string } | { error: string }> {
   if (bytes.length === 0) return { error: '檔案是空的' };
   if (bytes.length > MAX_IMAGE_BYTES) return { error: '圖片最大 8MB' };
-  const ext = detectType(bytes);
-  if (!ext) return { error: 'Threads 只收 JPG 或 PNG' };
-  const name = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
+  if (!looksLikeImage(bytes)) return { error: '只收 JPG 或 PNG' };
+  let jpeg: Buffer;
+  try {
+    jpeg = await sharp(bytes).rotate().resize({ width: MAX_EDGE, height: MAX_EDGE, fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
+  } catch {
+    return { error: '這張圖讀不出來，換一張試試' };
+  }
+  const name = `${crypto.randomBytes(16).toString('hex')}.jpg`;
   fs.mkdirSync(MEDIA_DIR, { recursive: true });
-  fs.writeFileSync(path.join(MEDIA_DIR, name), bytes);
+  fs.writeFileSync(path.join(MEDIA_DIR, name), jpeg);
   getDb().prepare('INSERT INTO media (name, owner_id, created_at) VALUES (?, ?, ?)').run(name, ownerId, Date.now());
   return { name };
 }
 
 export function readImage(name: string): { bytes: Buffer; type: string } | null {
-  if (!NAME_PATTERN.test(name)) return null;
+  if (!SERVE_PATTERN.test(name)) return null;
   const file = path.join(MEDIA_DIR, name);
   if (!fs.existsSync(file)) return null;
   return { bytes: fs.readFileSync(file), type: name.endsWith('.png') ? 'image/png' : 'image/jpeg' };
+}
+
+/**
+ * Instagram rejects images outside 4:5..1.91:1 (a phone screenshot is 9:16).
+ * Returns a name Instagram accepts: the original when it fits, otherwise a copy padded with white.
+ */
+export async function instagramSafeImage(name: string): Promise<string> {
+  if (!NAME_PATTERN.test(name)) throw new Error('圖片名稱不對');
+  const source = path.join(MEDIA_DIR, name);
+  const image = sharp(fs.readFileSync(source));
+  const { width = 0, height = 0 } = await image.metadata();
+  const ratio = width / height;
+  const isJpeg = name.endsWith('.jpg');
+  if (isJpeg && ratio >= IG_MIN_RATIO && ratio <= IG_MAX_RATIO) return name;
+
+  const padded = `${name.slice(0, 32)}-ig.jpg`;
+  const target = path.join(MEDIA_DIR, padded);
+  if (fs.existsSync(target)) return padded;
+  const canvasW = ratio < IG_MIN_RATIO ? Math.round(height * IG_MIN_RATIO) : width;
+  const canvasH = ratio > IG_MAX_RATIO ? Math.round(width / IG_MAX_RATIO) : height;
+  const left = Math.floor((canvasW - width) / 2);
+  const top = Math.floor((canvasH - height) / 2);
+  const out = await image.flatten({ background: '#ffffff' })
+    .extend({ left, right: canvasW - width - left, top, bottom: canvasH - height - top, background: '#ffffff' })
+    .jpeg({ quality: 90 }).toBuffer();
+  fs.writeFileSync(target, out);
+  return padded;
 }
 
 /** Accepts only names this owner uploaded; returns null when any is foreign or malformed. */
@@ -47,6 +86,6 @@ export function validateOwnedMedia(ownerId: string, value: unknown): string[] | 
 
 export function publicImageUrl(name: string): string {
   const origin = (process.env.APP_PUBLIC_URL || process.env.NEXTAUTH_URL || '').replace(/\/$/, '');
-  if (!origin) throw new Error('APP_PUBLIC_URL 沒設定，Threads 抓不到圖片');
+  if (!origin) throw new Error('APP_PUBLIC_URL 沒設定，抓不到圖片');
   return `${origin}/api/media/${name}`;
 }

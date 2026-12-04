@@ -3,22 +3,25 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 
-interface Account { id: number; username: string; expires_at: number | null }
+type Platform = 'threads' | 'instagram';
+interface Account { id: number; platform: Platform; username: string; expires_at: number | null }
 
+const NAMES: Record<Platform, string> = { threads: 'Threads', instagram: 'Instagram' };
 const formatDate = (ms: number) => new Intl.DateTimeFormat('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' }).format(new Date(ms));
 
-function oauthMessage(error: string | null): string {
+function oauthMessage(error: string | null, platform: Platform): string {
   if (!error) return '';
-  if (error === 'invalid_state') return '連線逾時或被打斷，再按一次「新增帳號」。';
-  if (error === 'access_denied') return '你在 Threads 那邊按了取消。';
-  return `Threads 回傳錯誤：${error}`;
+  const name = NAMES[platform];
+  if (error === 'invalid_state') return '連線逾時或被打斷，再按一次。';
+  if (error === 'access_denied' || error === 'user_denied') return `你在 ${name} 那邊按了取消。`;
+  return `${name} 回傳錯誤：${error}`;
 }
 
 function AccountsContent() {
   const params = useSearchParams();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [appConfigured, setAppConfigured] = useState(true);
-  const [error, setError] = useState(oauthMessage(params.get('oauth_error')));
+  const [configured, setConfigured] = useState<Record<Platform, boolean>>({ threads: true, instagram: true });
+  const [error, setError] = useState(oauthMessage(params.get('oauth_error'), params.get('platform') === 'instagram' ? 'instagram' : 'threads'));
   const justConnected = params.get('oauth_success') === '1';
 
   const load = useCallback(async () => {
@@ -26,13 +29,13 @@ function AccountsContent() {
     if (!res.ok) return;
     const data = await res.json();
     setAccounts([...(data.accounts || [])]);
-    setAppConfigured(Boolean(data.appConfigured));
+    setConfigured({ threads: Boolean(data.configured?.threads), instagram: Boolean(data.configured?.instagram) });
   }, []);
 
   useEffect(() => { const t = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t); }, [load]);
 
   const remove = async (account: Account) => {
-    if (!confirm(`移除 @${account.username}？這個帳號排程中的貼文會一起取消。`)) return;
+    if (!confirm(`移除 ${NAMES[account.platform]} @${account.username}？這個帳號排程中的貼文會一起取消。`)) return;
     const res = await fetch(`/api/accounts?id=${account.id}`, { method: 'DELETE' });
     if (!res.ok) setError((await res.json().catch(() => ({}))).error || '移除失敗');
     void load();
@@ -50,6 +53,7 @@ function AccountsContent() {
         {accounts.length === 0 && <p className="post-row text-sm text-gray-500">還沒有連任何帳號。</p>}
         {accounts.map(account => (
           <div key={account.id} className="post-row flex items-center gap-3">
+            <span className="platform-tag">{NAMES[account.platform]}</span>
             <div>
               <p className="text-sm font-semibold">@{account.username}</p>
               <p className="text-xs text-gray-500">
@@ -61,14 +65,13 @@ function AccountsContent() {
         ))}
       </section>
 
-      {appConfigured ? (
-        <div className="mt-4">
-          <a href="/api/auth/threads/connect" className="inline-block bg-black px-4 py-2 text-sm">新增帳號</a>
-          <p className="mt-3 text-xs text-gray-500">會跳到 Threads 登入。要加第二個帳號，先在同一個瀏覽器把 Threads 切到那個帳號再按。</p>
-        </div>
-      ) : (
-        <p className="mt-4 text-sm text-red-700">.env 還沒填 THREADS_APP_ID 和 THREADS_APP_SECRET。</p>
-      )}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {configured.threads && <a href="/api/auth/threads/connect" className="inline-block bg-black px-4 py-2 text-sm">新增 Threads 帳號</a>}
+        {configured.instagram && <a href="/api/auth/instagram/connect" className="inline-block bg-black px-4 py-2 text-sm">新增 Instagram 帳號</a>}
+      </div>
+      <p className="mt-3 text-xs text-gray-500">會跳到該平台登入。要加第二個帳號，先在同一個瀏覽器把那邊切到另一個帳號再按。Instagram 要是專業帳號（商業或創作者）。</p>
+      {!configured.threads && <p className="mt-2 text-sm text-red-700">.env 還沒填 THREADS_APP_ID 和 THREADS_APP_SECRET。</p>}
+      {!configured.instagram && <p className="mt-2 text-sm text-red-700">.env 還沒填 INSTAGRAM_APP_ID 和 INSTAGRAM_APP_SECRET，Instagram 先不能連。</p>}
     </div>
   );
 }

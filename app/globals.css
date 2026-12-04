@@ -189,3 +189,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* ---------- accounts by platform ---------- */
+.compose-accounts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.compose-accounts + .compose-accounts { margin-top: 0.5rem; }
+.compose-accounts__label { width: 4.5rem; font-size: 0.75rem; color: var(--faint); }
+.platform-tag { display: inline-block; min-width: 4.5rem; font-size: 0.75rem; color: var(--faint); }

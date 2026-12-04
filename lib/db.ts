@@ -406,13 +406,14 @@ function initPublishingTables(d: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS threads_accounts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       owner_id TEXT NOT NULL,
+      platform TEXT NOT NULL DEFAULT 'threads',
       threads_user_id TEXT NOT NULL,
       username TEXT NOT NULL,
       encrypted_token TEXT NOT NULL,
       expires_at INTEGER,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
-      UNIQUE(owner_id, threads_user_id)
+      UNIQUE(owner_id, platform, threads_user_id)
     );
     CREATE TABLE IF NOT EXISTS scheduled_posts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -434,8 +435,41 @@ function initPublishingTables(d: DatabaseSync): void {
       created_at INTEGER NOT NULL
     );
   `);
+  migrateAccountsAddPlatform(d);
   const postCols = d.prepare("SELECT name FROM pragma_table_info('scheduled_posts')").all() as { name: string }[];
   if (!postCols.some(c => c.name === 'media')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN media TEXT NOT NULL DEFAULT '[]'");
+}
+
+// threads_accounts now also holds Instagram accounts (threads_user_id = the platform's user id).
+// The uniqueness key must include the platform, which SQLite can only change by rebuilding the table; ids are kept.
+function migrateAccountsAddPlatform(d: DatabaseSync): void {
+  const cols = d.prepare("SELECT name FROM pragma_table_info('threads_accounts')").all() as { name: string }[];
+  if (cols.some(c => c.name === 'platform')) return;
+  d.exec('BEGIN');
+  try {
+    d.exec(`
+    CREATE TABLE threads_accounts_v3 (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      platform TEXT NOT NULL DEFAULT 'threads',
+      threads_user_id TEXT NOT NULL,
+      username TEXT NOT NULL,
+      encrypted_token TEXT NOT NULL,
+      expires_at INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      UNIQUE(owner_id, platform, threads_user_id)
+    );
+    INSERT INTO threads_accounts_v3 (id, owner_id, platform, threads_user_id, username, encrypted_token, expires_at, created_at, updated_at)
+      SELECT id, owner_id, 'threads', threads_user_id, username, encrypted_token, expires_at, created_at, updated_at FROM threads_accounts;
+    DROP TABLE threads_accounts;
+    ALTER TABLE threads_accounts_v3 RENAME TO threads_accounts;
+  `);
+    d.exec('COMMIT');
+  } catch (error) {
+    d.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 // The upstream project shipped sample topics, writing styles and auto-generated slots. They are not the owner's data.
