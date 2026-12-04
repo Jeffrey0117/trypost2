@@ -1,43 +1,50 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import Script from 'next/script';
+import { Loader2 } from 'lucide-react';
+import { exchangeSession, LETMEUSE_SDK_URL, waitForLetMeUse } from '@/lib/letmeuse-client';
+
+const APP_ID = process.env.NEXT_PUBLIC_LETMEUSE_APP_ID;
 
 export default function LoginPage() {
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const [state, setState] = useState<'checking' | 'idle' | 'signing-in' | 'error'>('checking');
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-    const res = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
-    if (res.ok) router.push('/dashboard');
-    else setError(res.status === 429 ? '嘗試太多次，稍後再試' : '密碼不對');
-    setLoading(false);
-  };
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+    let cancelled = false;
+    void waitForLetMeUse().then(async sdk => {
+      if (cancelled) return;
+      if (!sdk) { setState('error'); return; }
+      const enter = async () => {
+        setState('signing-in');
+        if (await exchangeSession(sdk)) router.replace('/dashboard');
+        else setState('idle');
+      };
+      // Coming from "登出": end the LetMeUse session too, otherwise this page would sign straight back in.
+      if (new URLSearchParams(window.location.search).has('logout') && sdk.user) sdk.logout();
+      unsubscribe = sdk.onAuthChange(user => { if (user) void enter(); });
+      if (sdk.user) await enter(); else setState('idle');
+    });
+    return () => { cancelled = true; unsubscribe?.(); };
+  }, [router]);
 
   return (
     <main className="brutal-login flex items-center justify-center">
+      <Script src={LETMEUSE_SDK_URL} data-app-id={APP_ID} data-style="minimal" data-theme="light" data-accent="#1c1c1e" data-locale="zh" data-mode="modal" strategy="afterInteractive" />
       <section className="brutal-login__panel w-full max-w-sm p-8">
         <h1 className="brutal-login__title text-xl">Threads 排程</h1>
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div>
-            <label htmlFor="password" className="mb-2 block text-sm">密碼</label>
-            <div className="brutal-password-field">
-              <input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-3 py-2.5 pr-12" maxLength={1024} required />
-              <button type="button" className="brutal-password-toggle" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? '隱藏密碼' : '顯示密碼'} aria-pressed={showPassword}>
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
-          {error && <p role="alert" aria-live="assertive" className="text-sm text-red-700">{error}</p>}
-          <button type="submit" disabled={loading} className="flex w-full items-center justify-center gap-2 py-2.5">{loading && <Loader2 className="h-4 w-4 animate-spin" />}登入</button>
-        </form>
+        <div className="mt-6">
+          {state === 'error' ? (
+            <p role="alert" className="text-sm text-red-700">登入服務載入失敗，重新整理再試一次。</p>
+          ) : (
+            <button type="submit" disabled={state !== 'idle'} onClick={() => window.letmeuse?.login()} className="flex w-full items-center justify-center gap-2 py-2.5">
+              {state !== 'idle' && <Loader2 className="h-4 w-4 animate-spin" />}{state === 'idle' ? '登入' : '登入中…'}
+            </button>
+          )}
+        </div>
       </section>
     </main>
   );

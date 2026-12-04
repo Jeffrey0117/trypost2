@@ -31,23 +31,42 @@ export function verifyPassword(password: string, hash: string): boolean {
   return bcrypt.compareSync(password, hash);
 }
 
-export function createToken(adminId = '1'): string {
-  return jwt.sign({ sub: adminId, role: 'admin' }, jwtSecret(), { expiresIn: '8h' });
+// Session v2: sub is the LetMeUse user id. Sessions from the old shared-password login (no v) are rejected.
+const SESSION_VERSION = 2;
+export type Role = 'admin' | 'user';
+export type Session = { sub: string; role: Role };
+
+export function createToken(sub: string, role: Role): string {
+  return jwt.sign({ sub, role, v: SESSION_VERSION }, jwtSecret(), { algorithm: 'HS256', expiresIn: '8h' });
 }
 
-export function verifyToken(token: string): { sub: string; role: 'admin' } | null {
+export function verifyToken(token: string): Session | null {
   try {
-    const payload = jwt.verify(token, jwtSecret()) as { sub?: string; role?: string };
-    return payload.sub && payload.role === 'admin' ? { sub: payload.sub, role: 'admin' } : null;
+    const payload = jwt.verify(token, jwtSecret(), { algorithms: ['HS256'] }) as { sub?: unknown; role?: unknown; v?: unknown };
+    if (payload.v !== SESSION_VERSION || typeof payload.sub !== 'string' || !payload.sub) return null;
+    if (payload.role !== 'admin' && payload.role !== 'user') return null;
+    return { sub: payload.sub, role: payload.role };
   } catch {
     return null;
   }
 }
 
-export function requireAuth(req: NextRequest) {
+/** Admins only: the operator, decided by LetMeUse role "admin" or TRYPOST_ADMIN_USERS (LetMeUse user ids). */
+export function isAdminIdentity(sub: string, lmuRole: unknown): boolean {
+  const ids = (process.env.TRYPOST_ADMIN_USERS || '').split(',').map(s => s.trim()).filter(Boolean);
+  return lmuRole === 'admin' || ids.includes(sub);
+}
+
+/** Any signed-in person. Data must still be scoped to session.sub. */
+export function requireUser(req: NextRequest): Session | null {
   const token = req.cookies.get(TOKEN_NAME)?.value;
-  if (!token) return null;
-  return verifyToken(token);
+  return token ? verifyToken(token) : null;
+}
+
+/** Operator-only routes (global switches and the hidden upstream AI pages). */
+export function requireAuth(req: NextRequest): Session | null {
+  const session = requireUser(req);
+  return session?.role === 'admin' ? session : null;
 }
 
 export async function getSession() {

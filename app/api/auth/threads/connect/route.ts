@@ -1,12 +1,12 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAuth } from '@/lib/auth';
+import { requireUser } from '@/lib/auth';
 import { buildAuthorizeUrl, getThreadsAppConfig } from '@/lib/threads-oauth';
 
 const OAUTH_STATE_COOKIE = 'threads-oauth-state';
 
 export async function GET(req: NextRequest) {
-  if (!requireAuth(req)) {
+  if (!requireUser(req)) {
     return NextResponse.json({ error: '請先登入' }, { status: 401 });
   }
 

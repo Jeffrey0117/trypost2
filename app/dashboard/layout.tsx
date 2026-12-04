@@ -12,15 +12,24 @@ const menuItems = [
   { icon: Users, label: '帳號', href: '/dashboard/credentials' },
 ] as const;
 
-type SettingsState = { kill_switch?: string };
+type SettingsState = { kill_switch?: string; isAdmin?: boolean };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<SettingsState>({});
   const noop = useCallback(() => undefined, []);
+  const router = useRouter();
 
   useEffect(() => {
-    fetch('/api/settings').then(r => r.json()).then(data => setSettings({ ...(data.settings || {}) })).catch(() => undefined);
-  }, []);
+    void (async () => {
+      const me = await fetch('/api/auth').catch(() => null);
+      if (!me || me.status === 401) { router.replace('/login'); return; }
+      const { role } = await me.json();
+      if (role !== 'admin') return;
+      // The emergency stop is global (it pauses everyone's posts), so only the operator sees it.
+      const data = await fetch('/api/settings').then(r => r.json()).catch(() => ({}));
+      setSettings({ ...(data.settings || {}), isAdmin: true });
+    })();
+  }, [router]);
 
   return <I18nProvider locale="id" onLocaleChange={noop}><DashboardShell settings={settings}>{children}</DashboardShell></I18nProvider>;
 }
@@ -42,8 +51,8 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
   };
 
   const logout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    router.push('/login');
+    await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    router.push('/login?logout=1');
   };
 
   return (
@@ -59,9 +68,11 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
           })}
         </nav>
         <div className="brutal-sidebar__foot p-3">
-          <button onClick={toggleKillSwitch} disabled={loading} className={`brutal-kill ${killSwitch ? 'brutal-kill--on' : ''}`}>
-            <span className="brutal-kill__dot" aria-hidden="true" />{killSwitch ? '急停中，點一下恢復' : '自動發文中'}
-          </button>
+          {settings.isAdmin && (
+            <button onClick={toggleKillSwitch} disabled={loading} className={`brutal-kill ${killSwitch ? 'brutal-kill--on' : ''}`}>
+              <span className="brutal-kill__dot" aria-hidden="true" />{killSwitch ? '急停中，點一下恢復' : '自動發文中'}
+            </button>
+          )}
           <button onClick={logout} className="brutal-logout"><LogOut className="h-4 w-4" strokeWidth={2} />{t.logout}</button>
         </div>
       </aside>

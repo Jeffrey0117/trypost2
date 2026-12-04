@@ -33,34 +33,43 @@ export function validatePostInput(input: { accountId: unknown; text: unknown; sc
   return { accountId, text, scheduledAt };
 }
 
-export function createScheduledPost(accountId: number, text: string, scheduledAt: number): number {
+// Every function taking ownerId only touches posts whose account belongs to that owner.
+const OWNED = 'account_id IN (SELECT id FROM threads_accounts WHERE owner_id = ?)';
+
+export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number): number {
   const db = getDb();
-  const exists = db.prepare('SELECT 1 FROM threads_accounts WHERE id = ?').get(accountId);
-  if (!exists) throw new Error('找不到這個帳號');
+  const owned = db.prepare('SELECT 1 FROM threads_accounts WHERE id = ? AND owner_id = ?').get(accountId, ownerId);
+  if (!owned) throw new Error('找不到這個帳號');
   const result = db.prepare('INSERT INTO scheduled_posts (account_id, text, scheduled_at, status, created_at) VALUES (?, ?, ?, ?, ?)')
     .run(accountId, text, scheduledAt, 'scheduled', Date.now());
   return Number(result.lastInsertRowid);
 }
 
-export function listScheduledPosts(limit = 200): ScheduledPost[] {
+export function listScheduledPosts(ownerId: string, limit = 200): ScheduledPost[] {
   return getDb().prepare(`
     SELECT p.id, p.account_id, a.username, p.text, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
-    FROM scheduled_posts p LEFT JOIN threads_accounts a ON a.id = p.account_id
-    WHERE p.status <> 'cancelled'
+    FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
+    WHERE p.status <> 'cancelled' AND a.owner_id = ?
     ORDER BY CASE WHEN p.status IN ('scheduled', 'publishing') THEN 0 ELSE 1 END, p.scheduled_at DESC
     LIMIT ?
-  `).all(limit) as unknown as ScheduledPost[];
+  `).all(ownerId, limit) as unknown as ScheduledPost[];
+}
+
+export function getOwnedPosts(ownerId: string, ids: number[]): { id: number; status: string; error: string | null; threads_url: string | null }[] {
+  if (ids.length === 0) return [];
+  return getDb().prepare(`SELECT id, status, error, threads_url FROM scheduled_posts WHERE id IN (${ids.map(() => '?').join(',')}) AND ${OWNED}`)
+    .all(...ids, ownerId) as unknown as { id: number; status: string; error: string | null; threads_url: string | null }[];
 }
 
 /** Removes a post that has not gone out. Posted ones stay as history. */
-export function cancelScheduledPost(id: number): boolean {
-  const result = getDb().prepare("UPDATE scheduled_posts SET status = 'cancelled' WHERE id = ? AND status IN ('scheduled', 'failed')").run(id);
+export function cancelScheduledPost(ownerId: string, id: number): boolean {
+  const result = getDb().prepare(`UPDATE scheduled_posts SET status = 'cancelled' WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`).run(id, ownerId);
   return result.changes > 0;
 }
 
-export function updateScheduledPost(id: number, text: string, scheduledAt: number): boolean {
-  const result = getDb().prepare("UPDATE scheduled_posts SET text = ?, scheduled_at = ?, status = 'scheduled', error = NULL WHERE id = ? AND status IN ('scheduled', 'failed')")
-    .run(text, scheduledAt, id);
+export function updateScheduledPost(ownerId: string, id: number, text: string, scheduledAt: number): boolean {
+  const result = getDb().prepare(`UPDATE scheduled_posts SET text = ?, scheduled_at = ?, status = 'scheduled', error = NULL WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`)
+    .run(text, scheduledAt, id, ownerId);
   return result.changes > 0;
 }
 

@@ -1,8 +1,8 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { exchangeCodeForToken, exchangeLongLivedToken } from '@/lib/threads-oauth';
-import { initDB, logAudit, setSetting } from '@/lib/db';
-import { saveToken } from '@/lib/threads-api';
+import { initDB, logAudit } from '@/lib/db';
+import { requireUser } from '@/lib/auth';
 import { upsertAccount } from '@/lib/accounts';
 
 const OAUTH_STATE_COOKIE = 'threads-oauth-state';
@@ -37,6 +37,8 @@ export async function GET(req: NextRequest) {
   const dashboard = '/dashboard/credentials';
 
   initDB();
+  const session = requireUser(req);
+  if (!session) return redirectDashboard(req, '/login');
   if (!validState(req.cookies.get(OAUTH_STATE_COOKIE)?.value, state ?? undefined)) {
     logAudit('threads_oauth_state_invalid', 'callback rejected');
     return redirectDashboard(req, `${dashboard}?oauth_error=invalid_state`);
@@ -62,16 +64,13 @@ export async function GET(req: NextRequest) {
   }
 
   const expiresAt = Date.now() + tokenRes.expires_in * 1000;
-  saveToken('threads', tokenRes.access_token, expiresAt);
-
   try {
     const meUrl = new URL('https://graph.threads.net/v1.0/me');
     meUrl.searchParams.set('fields', 'id,username');
     meUrl.searchParams.set('access_token', tokenRes.access_token);
     const meData = await (await fetch(meUrl.toString())).json() as { id?: string; username?: string };
     if (!meData.id || !meData.username) throw new Error('讀不到 Threads 帳號資料');
-    setSetting('threads_username', meData.username);
-    upsertAccount({ threadsUserId: meData.id, username: meData.username, token: tokenRes.access_token, expiresAt });
+    upsertAccount(session.sub, { threadsUserId: meData.id, username: meData.username, token: tokenRes.access_token, expiresAt });
   } catch (err) {
     const message = err instanceof Error ? err.message : '讀不到 Threads 帳號資料';
     logAudit('threads_oauth_error', message);

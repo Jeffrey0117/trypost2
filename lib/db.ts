@@ -394,15 +394,24 @@ export function initDB() {
 }
 
 function initPublishingTables(d: DatabaseSync): void {
+  // v1 of threads_accounts had no owner. It never held data in production; rebuild it when empty.
+  const cols = d.prepare("SELECT name FROM pragma_table_info('threads_accounts')").all() as { name: string }[];
+  if (cols.length && !cols.some(c => c.name === 'owner_id')) {
+    const rows = (d.prepare('SELECT count(*) c FROM threads_accounts').get() as { c: number }).c;
+    if (rows > 0) throw new Error('threads_accounts 有舊資料沒有 owner_id，需要手動搬移');
+    d.exec('DROP TABLE threads_accounts');
+  }
   d.exec(`
     CREATE TABLE IF NOT EXISTS threads_accounts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      threads_user_id TEXT NOT NULL UNIQUE,
+      owner_id TEXT NOT NULL,
+      threads_user_id TEXT NOT NULL,
       username TEXT NOT NULL,
       encrypted_token TEXT NOT NULL,
       expires_at INTEGER,
       created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
+      updated_at INTEGER NOT NULL,
+      UNIQUE(owner_id, threads_user_id)
     );
     CREATE TABLE IF NOT EXISTS scheduled_posts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
