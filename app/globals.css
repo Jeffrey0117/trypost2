@@ -285,3 +285,25 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .help ul { list-style: disc; }
 .help a:not(.invite-link) { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .help__note { margin: 0.6rem 0 0; font-size: 0.8rem; color: var(--muted); }
+
+/* ---------- sidebar platform tabs ---------- */
+.sidebar-tabs { display: flex; gap: 4px; margin: 0 0.75rem 0.5rem; padding: 3px; border-radius: 8px; background: var(--hover); }
+.sidebar-tabs button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.3rem 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 0.8rem; cursor: pointer; }
+.sidebar-tabs button.is-on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+.sidebar-tabs span { color: var(--faint); font-size: 0.7rem; font-weight: 400; }
+
+/* ---------- accounts hub ---------- */
+.accounts-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
+.accounts-bar__right { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-left: auto; }
+.brutal-main .accounts-tab { display: inline-flex; align-items: center; gap: 0.4rem; }
+.accounts-tab span { font-size: 0.75rem; opacity: 0.6; }
+.account-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1rem; }
+.account-card { display: flex; flex-direction: column; gap: 0.6rem; padding: 1rem 1.1rem; }
+.account-card__head { display: flex; align-items: center; gap: 0.75rem; }
+.account-card__name { margin: 0; font-weight: 600; }
+.account-card__label { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); }
+.account-card__label span { color: var(--faint); }
+.account-card__actions { display: flex; gap: 1rem; font-size: 0.8rem; }
+.brutal-main a.post-link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+.brutal-main .account-card__remove { margin-left: auto; }
+.brutal-main .account-card__remove:hover { color: #b42318 !important; }

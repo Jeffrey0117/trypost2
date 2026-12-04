@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, CalendarDays, LogOut, Plus, Settings } from 'lucide-react';
+import { BookOpen, CalendarDays, LogOut, Plus, Users } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/lib/i18n';
-import { DashboardProvider, PLATFORM_NAME, useDashboard } from './dashboard-context';
+import { DashboardProvider, PLATFORM_NAME, useDashboard, type Platform } from './dashboard-context';
 import { ChannelAvatar, PlatformMark } from './channel-avatar';
 import { ComposerDialog } from './composer-dialog';
 
@@ -68,6 +68,9 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
     if (pathname !== '/dashboard') router.push('/dashboard');
   };
   const onPosts = pathname === '/dashboard';
+  // Show one network at a time; follow the selected channel's network.
+  const [tabChoice, setTab] = useState<Platform>('threads');
+  const tab = accounts?.find(a => a.id === channel)?.platform ?? tabChoice;
 
   return (
     <div className="brutal-app flex min-h-[100dvh] overflow-hidden">
@@ -83,11 +86,21 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
             <CalendarDays className="h-4 w-4" strokeWidth={2} />貼文
             {pending() > 0 && <span className="sidebar-count">{pending()}</span>}
           </button>
+          <Link href="/dashboard/credentials" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/credentials' ? 'brutal-nav-link--active' : ''}`}>
+            <Users className="h-4 w-4" strokeWidth={2} />帳號
+          </Link>
         </nav>
 
         <ChannelsHeader />
+        <div className="sidebar-tabs" role="tablist" aria-label="平台">
+          {(['threads', 'instagram'] as Platform[]).map(p => (
+            <button key={p} type="button" role="tab" aria-selected={tab === p} className={tab === p ? 'is-on' : ''} onClick={() => setTab(p)}>
+              <PlatformMark platform={p} size={13} />{p === 'threads' ? 'Threads' : 'IG'}<span>{accounts?.filter(a => a.platform === p).length ?? 0}</span>
+            </button>
+          ))}
+        </div>
         <ul className="sidebar-channels flex-1 px-3" aria-label="頻道">
-          {accounts?.map(account => (
+          {accounts?.filter(a => a.platform === tab).map(account => (
             <li key={account.id}>
               <button type="button" onClick={() => pickChannel(channel === account.id ? null : account.id)} title={`${PLATFORM_NAME[account.platform]} @${account.username}`}
                 className={`brutal-nav-link sidebar-row ${onPosts && channel === account.id ? 'brutal-nav-link--active' : ''}`}>
@@ -97,7 +110,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
               </button>
             </li>
           ))}
-          {accounts?.length === 0 && <li className="px-3 py-2 text-xs" style={{ color: 'var(--faint)' }}>按上面的 + 連帳號</li>}
+          {accounts && !accounts.some(a => a.platform === tab) && <li className="px-3 py-2 text-xs" style={{ color: 'var(--faint)' }}>還沒有 {PLATFORM_NAME[tab]} 帳號，按上面的 +</li>}
         </ul>
 
         <div className="brutal-sidebar__foot p-3">
@@ -131,7 +144,6 @@ function ChannelsHeader() {
     <div className="sidebar-channels__head">
       <span>頻道{accounts?.length ? ` · ${accounts.length}` : ''}</span>
       <div className="sidebar-channels__actions" ref={menu}>
-        <Link href="/dashboard/credentials" aria-label="管理頻道" title="管理頻道"><Settings className="h-3.5 w-3.5" /></Link>
         <button type="button" aria-label="連新帳號" title="連新帳號" aria-expanded={open} onClick={() => setOpen(v => !v)}><Plus className="h-3.5 w-3.5" /></button>
         {open && (
           <div className="sidebar-menu" role="menu">

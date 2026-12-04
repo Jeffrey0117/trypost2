@@ -436,6 +436,8 @@ function initPublishingTables(d: DatabaseSync): void {
     );
   `);
   migrateAccountsAddPlatform(d);
+  const accountCols = d.prepare("SELECT name FROM pragma_table_info('threads_accounts')").all() as { name: string }[];
+  if (!accountCols.some(c => c.name === 'persona')) d.exec("ALTER TABLE threads_accounts ADD COLUMN persona TEXT NOT NULL DEFAULT ''");
   const postCols = d.prepare("SELECT name FROM pragma_table_info('scheduled_posts')").all() as { name: string }[];
   if (!postCols.some(c => c.name === 'media')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN media TEXT NOT NULL DEFAULT '[]'");
 }

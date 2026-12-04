@@ -14,12 +14,15 @@ export interface ThreadsAccount {
   platform: Platform;
   threads_user_id: string;
   username: string;
+  /** The owner's own note: who this account is, its tone, what it posts. */
+  persona: string;
   expires_at: number | null;
   created_at: number;
   updated_at: number;
 }
 
-const PUBLIC_COLUMNS = 'id, platform, threads_user_id, username, expires_at, created_at, updated_at';
+const PUBLIC_COLUMNS = 'id, platform, threads_user_id, username, persona, expires_at, created_at, updated_at';
+export const MAX_PERSONA_LENGTH = 2000;
 
 export function upsertAccount(ownerId: string, input: { platform?: Platform; threadsUserId: string; username: string; token: string; expiresAt: number | null }): ThreadsAccount {
   const db = getDb();
@@ -39,6 +42,11 @@ export function upsertAccount(ownerId: string, input: { platform?: Platform; thr
 export function listAccounts(ownerId: string): ThreadsAccount[] {
   return getDb().prepare(`SELECT ${PUBLIC_COLUMNS} FROM threads_accounts WHERE owner_id = ? ORDER BY platform DESC, created_at`)
     .all(ownerId) as unknown as ThreadsAccount[];
+}
+
+export function setPersona(ownerId: string, id: number, persona: string): boolean {
+  const result = getDb().prepare('UPDATE threads_accounts SET persona = ?, updated_at = ? WHERE id = ? AND owner_id = ?').run(persona, Date.now(), id, ownerId);
+  return result.changes > 0;
 }
 
 export function ownsAccount(ownerId: string, accountId: number): boolean {
