@@ -1,0 +1,159 @@
+import { getDb, getSetting, logAudit } from './db';
+import { getAccountToken } from './accounts';
+
+const THREADS_API_BASE = 'https://graph.threads.net/v1.0';
+export const MAX_POST_LENGTH = 500;
+const STALE_PUBLISHING_MS = 10 * 60 * 1000;
+
+export type ScheduledPostStatus = 'scheduled' | 'publishing' | 'posted' | 'failed' | 'unknown' | 'cancelled';
+
+export interface ScheduledPost {
+  id: number;
+  account_id: number;
+  username: string | null;
+  text: string;
+  scheduled_at: number;
+  status: ScheduledPostStatus;
+  threads_url: string | null;
+  error: string | null;
+  created_at: number;
+  posted_at: number | null;
+}
+
+export function validatePostInput(input: { accountId: unknown; text: unknown; scheduledAt: unknown }): { accountId: number; text: string; scheduledAt: number | null } | { error: string } {
+  const accountId = Number(input.accountId);
+  if (!Number.isInteger(accountId) || accountId <= 0) return { error: '請選一個帳號' };
+  if (typeof input.text !== 'string' || !input.text.trim()) return { error: '內容不能空白' };
+  const text = input.text.trim();
+  if ([...text].length > MAX_POST_LENGTH) return { error: `Threads 一篇最多 ${MAX_POST_LENGTH} 字` };
+  if (input.scheduledAt === null || input.scheduledAt === undefined || input.scheduledAt === '') return { accountId, text, scheduledAt: null };
+  const scheduledAt = Number(input.scheduledAt);
+  if (!Number.isFinite(scheduledAt)) return { error: '時間格式不對' };
+  if (scheduledAt < Date.now() - 60_000) return { error: '排程時間已經過了' };
+  return { accountId, text, scheduledAt };
+}
+
+export function createScheduledPost(accountId: number, text: string, scheduledAt: number): number {
+  const db = getDb();
+  const exists = db.prepare('SELECT 1 FROM threads_accounts WHERE id = ?').get(accountId);
+  if (!exists) throw new Error('找不到這個帳號');
+  const result = db.prepare('INSERT INTO scheduled_posts (account_id, text, scheduled_at, status, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(accountId, text, scheduledAt, 'scheduled', Date.now());
+  return Number(result.lastInsertRowid);
+}
+
+export function listScheduledPosts(limit = 200): ScheduledPost[] {
+  return getDb().prepare(`
+    SELECT p.id, p.account_id, a.username, p.text, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
+    FROM scheduled_posts p LEFT JOIN threads_accounts a ON a.id = p.account_id
+    WHERE p.status <> 'cancelled'
+    ORDER BY CASE WHEN p.status IN ('scheduled', 'publishing') THEN 0 ELSE 1 END, p.scheduled_at DESC
+    LIMIT ?
+  `).all(limit) as unknown as ScheduledPost[];
+}
+
+/** Removes a post that has not gone out. Posted ones stay as history. */
+export function cancelScheduledPost(id: number): boolean {
+  const result = getDb().prepare("UPDATE scheduled_posts SET status = 'cancelled' WHERE id = ? AND status IN ('scheduled', 'failed')").run(id);
+  return result.changes > 0;
+}
+
+export function updateScheduledPost(id: number, text: string, scheduledAt: number): boolean {
+  const result = getDb().prepare("UPDATE scheduled_posts SET text = ?, scheduled_at = ?, status = 'scheduled', error = NULL WHERE id = ? AND status IN ('scheduled', 'failed')")
+    .run(text, scheduledAt, id);
+  return result.changes > 0;
+}
+
+async function threadsCall(url: URL, method: 'GET' | 'POST'): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+  const res = await fetch(url.toString(), { method });
+  const data = await res.json().catch(() => ({})) as Record<string, unknown>;
+  return { ok: res.ok, data };
+}
+
+function apiError(data: Record<string, unknown>, fallback: string): string {
+  const err = data.error as { message?: string } | undefined;
+  return err?.message || fallback;
+}
+
+type PublishOutcome = { posted: true; threadsId: string; url: string } | { posted: false; error: string; uncertain: boolean };
+
+async function publishText(accountId: number, text: string): Promise<PublishOutcome> {
+  const account = await getAccountToken(accountId);
+  if ('error' in account) return { posted: false, error: account.error, uncertain: false };
+
+  const container = new URL(`${THREADS_API_BASE}/${account.threadsUserId}/threads`);
+  container.searchParams.set('media_type', 'TEXT');
+  container.searchParams.set('text', text);
+  container.searchParams.set('access_token', account.token);
+  const created = await threadsCall(container, 'POST');
+  if (!created.ok || typeof created.data.id !== 'string') return { posted: false, error: apiError(created.data, '建立貼文失敗'), uncertain: false };
+
+  const publish = new URL(`${THREADS_API_BASE}/${account.threadsUserId}/threads_publish`);
+  publish.searchParams.set('creation_id', created.data.id);
+  publish.searchParams.set('access_token', account.token);
+  let published: { ok: boolean; data: Record<string, unknown> };
+  try {
+    published = await threadsCall(publish, 'POST');
+  } catch (error) {
+    // Meta may have accepted the publish before the connection dropped; never resend blindly.
+    return { posted: false, error: error instanceof Error ? error.message : '連線中斷', uncertain: true };
+  }
+  if (!published.ok || typeof published.data.id !== 'string') return { posted: false, error: apiError(published.data, '發佈失敗'), uncertain: false };
+
+  const threadsId = published.data.id;
+  const fallbackUrl = `https://www.threads.net/@${account.username}/post/${threadsId}`;
+  try {
+    const verify = new URL(`${THREADS_API_BASE}/${threadsId}`);
+    verify.searchParams.set('fields', 'permalink');
+    verify.searchParams.set('access_token', account.token);
+    const read = await threadsCall(verify, 'GET');
+    return { posted: true, threadsId, url: typeof read.data.permalink === 'string' ? read.data.permalink : fallbackUrl };
+  } catch {
+    return { posted: true, threadsId, url: fallbackUrl };
+  }
+}
+
+async function publishOne(id: number): Promise<void> {
+  const db = getDb();
+  const claimed = db.prepare("UPDATE scheduled_posts SET status = 'publishing', attempted_at = ? WHERE id = ? AND status = 'scheduled'").run(Date.now(), id);
+  if (claimed.changes === 0) return;
+  const row = db.prepare('SELECT account_id, text FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; text: string };
+
+  let outcome: PublishOutcome;
+  try {
+    outcome = await publishText(row.account_id, row.text);
+  } catch (error) {
+    outcome = { posted: false, error: error instanceof Error ? error.message : '發文時出錯', uncertain: false };
+  }
+
+  if (outcome.posted) {
+    db.prepare("UPDATE scheduled_posts SET status = 'posted', threads_id = ?, threads_url = ?, posted_at = ?, error = NULL WHERE id = ?")
+      .run(outcome.threadsId, outcome.url, Date.now(), id);
+    logAudit('manual_post_published', `id=${id}`);
+    return;
+  }
+  const status = outcome.uncertain ? 'unknown' : 'failed';
+  db.prepare('UPDATE scheduled_posts SET status = ?, error = ? WHERE id = ?').run(status, outcome.error, id);
+  logAudit('manual_post_failed', `id=${id} ${status}`);
+}
+
+let running = false;
+
+/** Publishes every scheduled post that is due. Safe to call often; one pass at a time. */
+export async function publishDuePosts(onlyId?: number): Promise<void> {
+  if (running && onlyId === undefined) return;
+  if (getSetting('kill_switch') === 'true') return;
+  running = onlyId === undefined ? true : running;
+  try {
+    const db = getDb();
+    // A crash mid-publish leaves the row in 'publishing'; we cannot know if it went out, so flag it instead of resending.
+    db.prepare("UPDATE scheduled_posts SET status = 'unknown', error = '發文中途中斷，請到 Threads 確認有沒有發出' WHERE status = 'publishing' AND attempted_at < ?")
+      .run(Date.now() - STALE_PUBLISHING_MS);
+    const due = onlyId !== undefined
+      ? db.prepare("SELECT id FROM scheduled_posts WHERE id = ? AND status = 'scheduled'").all(onlyId) as { id: number }[]
+      : db.prepare("SELECT id FROM scheduled_posts WHERE status = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at LIMIT 20").all(Date.now()) as { id: number }[];
+    for (const { id } of due) await publishOne(id);
+  } finally {
+    if (onlyId === undefined) running = false;
+  }
+}

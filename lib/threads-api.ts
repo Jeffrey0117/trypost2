@@ -14,7 +14,7 @@ function encryptionKey(): string {
   return secret.slice(0, 32);
 }
 
-function encrypt(text: string): string {
+export function encrypt(text: string): string {
   const iv = crypto.randomBytes(16);
   const cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(encryptionKey()), iv);
   let encrypted = cipher.update(text, 'utf8', 'hex');
@@ -22,7 +22,7 @@ function encrypt(text: string): string {
   return iv.toString('hex') + ':' + encrypted;
 }
 
-function decrypt(text: string): string {
+export function decrypt(text: string): string {
   const parts = text.split(':');
   const iv = Buffer.from(parts[0], 'hex');
   const encrypted = parts[1];

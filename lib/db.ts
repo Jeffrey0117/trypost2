@@ -1,8 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import fs from 'fs';
-import { seedDefaultContentPillars } from './content-pillars';
-import { seedDefaultContentCompositions } from './content-compositions';
 
 const dataDir = process.env.THREADS_DATA_DIR || path.join(process.cwd(), 'data');
 const dbPath = path.join(dataDir, 'app.db');
@@ -390,9 +388,45 @@ export function initDB() {
   for (const [key, value] of defaultSettings) {
     insertStmt.run(key, value);
   }
-  seedDefaultContentPillars(d);
-  seedDefaultContentCompositions(d);
+  initPublishingTables(d);
+  purgeDemoDataOnce(d);
   isInitialized = true;
+}
+
+function initPublishingTables(d: DatabaseSync): void {
+  d.exec(`
+    CREATE TABLE IF NOT EXISTS threads_accounts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      threads_user_id TEXT NOT NULL UNIQUE,
+      username TEXT NOT NULL,
+      encrypted_token TEXT NOT NULL,
+      expires_at INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS scheduled_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      account_id INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      scheduled_at INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'scheduled',
+      threads_id TEXT,
+      threads_url TEXT,
+      error TEXT,
+      attempted_at INTEGER,
+      created_at INTEGER NOT NULL,
+      posted_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_scheduled_posts_due ON scheduled_posts(status, scheduled_at);
+  `);
+}
+
+// The upstream project shipped sample topics, writing styles and auto-generated slots. They are not the owner's data.
+function purgeDemoDataOnce(d: DatabaseSync): void {
+  const done = d.prepare("SELECT value FROM settings WHERE key = 'demo_data_purged'").get() as { value: string } | undefined;
+  if (done) return;
+  d.exec("DELETE FROM content_pillars; DELETE FROM content_compositions; DELETE FROM schedule WHERE NOT EXISTS (SELECT 1 FROM posts WHERE posts.schedule_id = schedule.id);");
+  d.prepare("INSERT INTO settings (key, value) VALUES ('demo_data_purged', '1')").run();
 }
 
 export function getSetting(key: string): string | null {

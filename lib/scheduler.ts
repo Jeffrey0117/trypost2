@@ -9,6 +9,7 @@ import { pruneExpiredSourceSnapshots } from './source-context';
 import { cancelActiveHermesAgent } from './hermes';
 import { getContentPillar, getContentPillars } from './content-pillars';
 import { runReplyAgentCycle } from './reply-agent';
+import { publishDuePosts } from './manual-posts';
 
 interface LocalDate {
   year: number;
@@ -98,6 +99,13 @@ export function startScheduler() {
 
   const config = getScheduleConfig();
   const schedulerDb = getDb();
+  // Posts the owner writes and schedules by hand: checked every minute.
+  cronJobs.push(cron.schedule('* * * * *', () => { void publishDuePosts(); }, { timezone: config.timezone }));
+  void publishDuePosts();
+  if (!aiPipelineEnabled()) {
+    logAudit('scheduler_started', `timezone=${config.timezone} ai_pipeline=off`);
+    return;
+  }
   schedulerDb.exec('CREATE TABLE IF NOT EXISTS scheduler_locks (name TEXT PRIMARY KEY, locked_at INTEGER NOT NULL)');
   recoverStalePreparations(schedulerDb);
   cronJobs.push(cron.schedule('0 * * * *', () => recomputeAndSchedule(), { timezone: config.timezone }));
@@ -134,9 +142,15 @@ export function stopScheduler() {
   logAudit('scheduler_stopped', 'Scheduler stopped');
 }
 
+/** The upstream AI auto-writing pipeline (sources → AI drafts → auto slots). Off unless explicitly enabled. */
+export function aiPipelineEnabled(): boolean {
+  return getSetting('ai_pipeline_enabled') === 'true';
+}
+
 export function refreshSchedule() {
   clearSlotTimers();
   clearContentPreparationTimer();
+  if (!aiPipelineEnabled()) return;
   const removed = getDb().prepare("DELETE FROM schedule WHERE status = 'pending' AND slot_time > ? AND NOT EXISTS (SELECT 1 FROM posts WHERE posts.schedule_id = schedule.id AND posts.status <> 'quality_failed')").run(Date.now());
   // Refreshing settings must rebuild future slots even while safe mode is active; only arming/publishing stays disabled.
   ensureFutureSlots(getScheduleConfig());

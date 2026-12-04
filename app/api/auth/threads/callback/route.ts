@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { exchangeCodeForToken, exchangeLongLivedToken } from '@/lib/threads-oauth';
 import { initDB, logAudit, setSetting } from '@/lib/db';
 import { saveToken } from '@/lib/threads-api';
+import { upsertAccount } from '@/lib/accounts';
 
 const OAUTH_STATE_COOKIE = 'threads-oauth-state';
 
@@ -63,14 +64,19 @@ export async function GET(req: NextRequest) {
   const expiresAt = Date.now() + tokenRes.expires_in * 1000;
   saveToken('threads', tokenRes.access_token, expiresAt);
 
-  // Ambil username dari API
   try {
-    const meRes = await fetch(
-      `https://graph.threads.net/v1.0/me?fields=id,username&access_token=${tokenRes.access_token}`
-    );
-    const meData = await meRes.json();
-    if (meData.username) setSetting('threads_username', meData.username);
-  } catch {}
+    const meUrl = new URL('https://graph.threads.net/v1.0/me');
+    meUrl.searchParams.set('fields', 'id,username');
+    meUrl.searchParams.set('access_token', tokenRes.access_token);
+    const meData = await (await fetch(meUrl.toString())).json() as { id?: string; username?: string };
+    if (!meData.id || !meData.username) throw new Error('讀不到 Threads 帳號資料');
+    setSetting('threads_username', meData.username);
+    upsertAccount({ threadsUserId: meData.id, username: meData.username, token: tokenRes.access_token, expiresAt });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '讀不到 Threads 帳號資料';
+    logAudit('threads_oauth_error', message);
+    return redirectDashboard(req, `${dashboard}?oauth_error=${encodeURIComponent(message)}`);
+  }
 
   logAudit('threads_oauth_success', `token saved, expires_in=${tokenRes.expires_in ?? 'n/a'}`);
   return redirectDashboard(req, `${dashboard}?oauth_success=1`);

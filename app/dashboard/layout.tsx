@@ -2,19 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Calendar, FileText, Settings, Shield, BarChart3, LogOut, ExternalLink, MessageCircle } from 'lucide-react';
+import { PenLine, Users, LogOut } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { I18nProvider, useI18n } from '@/lib/i18n';
 
+// The upstream AI-pipeline pages (sources, AI drafts, auto slots, reply agent) still exist by URL but are off and hidden.
 const menuItems = [
-  { icon: LayoutDashboard, label: '總覽', href: '/dashboard' },
-  { icon: FileText, label: '貼文', href: '/dashboard/posts' },
-  { icon: Calendar, label: '排程', href: '/dashboard/schedule' },
-  { icon: BarChart3, label: '成效', href: '/dashboard/analytics' },
-  { icon: MessageCircle, label: '自動回覆', href: '/dashboard/replies' },
-  { icon: Shield, label: '帳號連線', href: '/dashboard/credentials' },
-  { icon: ExternalLink, label: '素材來源', href: '/dashboard/sources' },
-  { icon: Settings, label: '設定', href: '/dashboard/settings' },
+  { icon: PenLine, label: '發文', href: '/dashboard' },
+  { icon: Users, label: '帳號', href: '/dashboard/credentials' },
 ] as const;
 
 type SettingsState = { kill_switch?: string };

@@ -1,272 +1,78 @@
 'use client';
 
-import { useCallback, useEffect, useState, Suspense } from 'react';
-import { Save, Eye, EyeOff, Link2, Unlink, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useI18n } from '@/lib/i18n';
-import { translateUi } from '@/lib/ui-translations';
 
-interface Credential {
-  id: string;
-  service: string;
-  expires_at: number | null;
-  updated_at: number;
+interface Account { id: number; username: string; expires_at: number | null }
+
+const formatDate = (ms: number) => new Intl.DateTimeFormat('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' }).format(new Date(ms));
+
+function oauthMessage(error: string | null): string {
+  if (!error) return '';
+  if (error === 'invalid_state') return '連線逾時或被打斷，再按一次「新增帳號」。';
+  if (error === 'access_denied') return '你在 Threads 那邊按了取消。';
+  return `Threads 回傳錯誤：${error}`;
 }
 
-export default function CredentialsPage() {
-  return (
-    <Suspense fallback={<div className="p-6">載入中…</div>}>
-      <CredentialsInner />
-    </Suspense>
-  );
-}
+function AccountsContent() {
+  const params = useSearchParams();
+  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [appConfigured, setAppConfigured] = useState(true);
+  const [error, setError] = useState(oauthMessage(params.get('oauth_error')));
+  const justConnected = params.get('oauth_success') === '1';
 
-function CredentialsInner() {
-  const { locale } = useI18n();
-  const ui = (key: string, vars?: Record<string, string | number>) => translateUi(locale, key, vars);
-  const searchParams = useSearchParams();
-  const [showToken, setShowToken] = useState(false);
-  const [token, setToken] = useState('');
-  const [threadsUsername, setThreadsUsername] = useState('');
-  const [expiresAt, setExpiresAt] = useState('');
-  const [credentials, setCredentials] = useState<Credential[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState<{ connected: boolean; username?: string; error?: string; expiresAt?: number; requiresReconnect?: boolean } | null>(null);
-  const [checking, setChecking] = useState(true);
-  const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-
-  const fetchCredentials = useCallback(async () => {
-    const res = await fetch('/api/credentials');
+  const load = useCallback(async () => {
+    const res = await fetch('/api/accounts');
+    if (!res.ok) return;
     const data = await res.json();
-    setCredentials(data.credentials || []);
-    setThreadsUsername(data.settings?.threads_username || '');
+    setAccounts([...(data.accounts || [])]);
+    setAppConfigured(Boolean(data.appConfigured));
   }, []);
 
-  const handleSaveToken = async () => {
-    setSaving(true);
-    const expires = expiresAt ? new Date(expiresAt).getTime() : undefined;
-    await fetch('/api/credentials', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        service: 'threads',
-        token,
-        expiresAt: expires,
-        username: threadsUsername,
-      }),
-    });
-    setSaving(false);
-    setShowToken(false);
-    setToken('');
-    fetchCredentials();
-    fetchStatus();
-    setBanner({ type: 'success', message: 'Token 已儲存。' });
+  useEffect(() => { const t = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t); }, [load]);
+
+  const remove = async (account: Account) => {
+    if (!confirm(`移除 @${account.username}？這個帳號排程中的貼文會一起取消。`)) return;
+    const res = await fetch(`/api/accounts?id=${account.id}`, { method: 'DELETE' });
+    if (!res.ok) setError((await res.json().catch(() => ({}))).error || '移除失敗');
+    void load();
   };
 
-  const fetchStatus = useCallback(async () => {
-    try {
-      const res = await fetch('/api/threads/status');
-      const data = await res.json();
-      setStatus(data);
-    } catch {
-      setStatus({ connected: false });
-    } finally {
-      setChecking(false);
-    }
-  }, []);
-
-  const handleDisconnect = async () => {
-    if (!window.confirm(locale === 'en' ? 'Disconnect this Threads account from this app?' : '確定要中斷這個 Threads 帳號的連線？')) return;
-    setSaving(true);
-    try {
-      const res = await fetch('/api/credentials?service=threads', { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Disconnect failed');
-      setThreadsUsername('');
-      await Promise.all([fetchCredentials(), fetchStatus()]);
-      setBanner({ type: 'success', message: locale === 'en' ? 'Threads disconnected on this app.' : 'Threads 已中斷連線。' });
-    } catch (error) {
-      setBanner({ type: 'error', message: error instanceof Error ? error.message : '中斷 Threads 連線失敗。' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  useEffect(() => {
-    const initial = setTimeout(() => {
-      void fetchCredentials();
-      void fetchStatus();
-      if (searchParams.get('oauth_success') === '1') {
-        setBanner({ type: 'success', message: 'Threads 連線成功，Token 已自動儲存。' });
-      }
-      const oauthError = searchParams.get('oauth_error');
-      if (oauthError) {
-        setBanner({ type: 'error', message: `${locale === 'en' ? 'Failed to connect Threads' : '連接 Threads 失敗'}: ${oauthError}` });
-      }
-    }, 0);
-    return () => clearTimeout(initial);
-  }, [fetchCredentials, fetchStatus, locale, searchParams]);
+  if (accounts === null) return <div className="p-6 text-gray-500">載入中…</div>;
 
   return (
     <div className="p-6">
-      <h1 className="text-2xl font-bold mb-6">{ui('Credentials')}</h1>
+      <h1>帳號</h1>
+      {justConnected && !error && <p className="mb-4 text-sm text-green-700">已連上。</p>}
+      {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
 
-      {banner && (
-        <div className={`flex items-start gap-3 p-4 mb-6 rounded-lg border ${
-          banner.type === 'success'
-            ? 'bg-green-50 border-green-200 text-green-800'
-            : 'bg-red-50 border-red-200 text-red-800'
-        }`}>
-          {banner.type === 'success'
-            ? <CheckCircle className="w-5 h-5 mt-0.5 shrink-0" />
-            : <AlertCircle className="w-5 h-5 mt-0.5 shrink-0" />}
-          <p className="text-sm">{banner.message}</p>
+      <section className="bg-white">
+        {accounts.length === 0 && <p className="post-row text-sm text-gray-500">還沒有連任何帳號。</p>}
+        {accounts.map(account => (
+          <div key={account.id} className="post-row flex items-center gap-3">
+            <div>
+              <p className="text-sm font-semibold">@{account.username}</p>
+              <p className="text-xs text-gray-500">
+                {account.expires_at ? `授權到 ${formatDate(account.expires_at)}，快到期會自動續` : '授權不會過期'}
+              </p>
+            </div>
+            <button type="button" className="post-link ml-auto text-xs" onClick={() => void remove(account)}>移除</button>
+          </div>
+        ))}
+      </section>
+
+      {appConfigured ? (
+        <div className="mt-4">
+          <a href="/api/auth/threads/connect" className="inline-block bg-black px-4 py-2 text-sm">新增帳號</a>
+          <p className="mt-3 text-xs text-gray-500">會跳到 Threads 登入。要加第二個帳號，先在同一個瀏覽器把 Threads 切到那個帳號再按。</p>
         </div>
+      ) : (
+        <p className="mt-4 text-sm text-red-700">.env 還沒填 THREADS_APP_ID 和 THREADS_APP_SECRET。</p>
       )}
-
-      <div className="bg-white rounded-lg border p-6 mb-6">
-        <h2 className="font-semibold text-lg mb-4">{ui('Threads Connection')}</h2>
-
-        {checking ? (
-          <div className="flex items-center gap-2 text-gray-500 text-sm">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            {ui('Checking status...')}
-          </div>
-        ) : status?.connected ? (
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
-                <CheckCircle className="w-5 h-5 text-green-600" />
-              </div>
-              <div>
-                <p className="font-medium text-green-700">{ui('Connected as @{username}', { username: status.username || '' })}</p>
-                <p className="text-xs text-gray-500">
-                  {status.requiresReconnect
-                    ? (locale === 'en' ? 'Reconnect once to enable automatic token refresh.' : '舊的 Token 要重新連線一次，之後才會自動更新。')
-                    : status.expiresAt
-                      ? ui('Token expired: {date}', { date: new Date(status.expiresAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW') })
-                      : ui('Token never expires')}
-                </p>
-                <p className="text-xs text-amber-700">{locale === 'en' ? 'Reconnect once to grant Insights permission for Analytics.' : '要看數據的話，重新連線一次，把成效讀取權限一起開給它。'}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={handleDisconnect} disabled={saving} className="flex items-center gap-2 px-4 py-2 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 text-sm disabled:opacity-50">
-                <Unlink className="w-4 h-4" />
-                {locale === 'en' ? 'Disconnect' : '中斷連線'}
-              </button>
-              <a href="/api/auth/threads/connect?reply=1" className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm">
-                {ui('Reconnect')}
-              </a>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
-                <Link2 className="w-5 h-5 text-gray-400" />
-              </div>
-              <div>
-                <p className="font-medium text-gray-700">{ui('Not connected to Threads')}</p>
-                <p className="text-xs text-gray-500">
-                  {locale === 'en' ? 'Click the button to sign in to the Threads account you want to use and allow posting access.' : '按右邊的按鈕，登入要用的 Threads 帳號並允許發文。'}
-                </p>
-              </div>
-            </div>
-            <a
-              href="/api/auth/threads/connect?reply=1"
-              className="flex items-center gap-2 px-4 py-2 bg-black text-white rounded-lg hover:bg-gray-800 text-sm"
-            >
-              <Link2 className="w-4 h-4" />
-              {ui('Connect Threads')}
-            </a>
-          </div>
-        )}
-
-        {status?.error && !status.connected && (
-          <p className="mt-3 text-xs text-red-600">儲存的 Token 有問題：{status.error}。請重新連線。</p>
-        )}
-      </div>
-
-      <div className="bg-white rounded-lg border p-6 mb-6">
-        <h2 className="font-semibold text-lg mb-4">{ui('Threads API Token Manual')}</h2>
-
-        <div className="mb-4">
-          <label className="block text-sm font-medium mb-1">{ui('Threads username')}</label>
-          <input
-            type="text"
-            value={threadsUsername}
-            onChange={(e) => setThreadsUsername(e.target.value)}
-            className="w-full px-3 py-2 border rounded-md"
-            placeholder="@your_threads_username"
-          />
-        </div>
-
-        <div className="mb-4">
-          <label className="block text-sm font-medium mb-1">{ui('Access Token')}</label>
-          <div className="relative">
-            <input
-              type={showToken ? 'text' : 'password'}
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              className="w-full px-3 py-2 border rounded-md pr-10"
-              placeholder="貼上 Threads access token"
-            />
-            <button
-              onClick={() => setShowToken(!showToken)}
-              className="absolute right-2 top-1/2 -translate-y-1/2"
-            >
-              {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
-
-        <div className="mb-4">
-          <label className="block text-sm font-medium mb-1">{ui('Expires at (optional)')}</label>
-          <input
-            type="datetime-local"
-            value={expiresAt}
-            onChange={(e) => setExpiresAt(e.target.value)}
-            className="w-full px-3 py-2 border rounded-md"
-          />
-        </div>
-
-        <button
-          onClick={handleSaveToken}
-          disabled={!token || saving}
-          className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
-        >
-          <Save className="w-4 h-4" />
-          {ui('Save Token')}
-        </button>
-
-        <p className="text-xs text-gray-500 mt-4">
-          Token 會加密後存在本機資料庫。Token 可以在 Meta Developer 後台取得。
-        </p>
-      </div>
-
-      <div className="bg-white rounded-lg border p-6">
-        <h2 className="font-semibold text-lg mb-4">{ui('Saved Credentials')}</h2>
-        {credentials.length === 0 ? (
-          <p className="text-gray-500 text-sm">{ui('No credentials saved')}</p>
-        ) : (
-          <div className="space-y-3">
-            {credentials.map((cred) => (
-              <div key={cred.id} className="border-b pb-2">
-                <div className="flex justify-between">
-                  <span className="font-medium">{cred.service}</span>
-                  <span className="text-xs text-gray-500">
-                    {cred.expires_at ? `${locale === 'en' ? 'Expires' : '到期'}: ${new Date(cred.expires_at).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW')}` : (locale === 'en' ? 'No expiry' : '不會過期')}
-                  </span>
-                </div>
-                <p className="text-xs text-gray-500">
-                  {ui('Last updated: {date}', { date: new Date(cred.updated_at).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW') })}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
     </div>
   );
+}
+
+export default function AccountsPage() {
+  return <Suspense fallback={<div className="p-6 text-gray-500">載入中…</div>}><AccountsContent /></Suspense>;
 }

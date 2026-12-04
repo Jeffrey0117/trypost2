@@ -112,6 +112,16 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .brutal-main details { border: 1px solid var(--line) !important; border-radius: var(--radius) !important; }
 .brutal-main summary { font-weight: 500; cursor: pointer; }
 
+/* ---------- compose & lists ---------- */
+.brutal-main .compose-chip { border-radius: 999px !important; padding: 0.3rem 0.8rem; font-size: 0.85rem; color: var(--muted) !important; }
+.brutal-main .compose-chip--on { background: var(--ink) !important; border-color: var(--ink) !important; color: #fff !important; }
+.brutal-main .compose-chip--on:hover:not(:disabled) { background: #3a3a3c !important; }
+.brutal-main textarea[aria-label="貼文內容"] { min-height: 9rem; font-size: 1rem; line-height: 1.6; resize: vertical; }
+.post-row { padding: 0.9rem 1.1rem; border-bottom: 1px solid var(--line); }
+.post-row:last-child { border-bottom: 0; }
+.brutal-main .post-link, .brutal-main button.post-link { border: 0 !important; background: none !important; padding: 0; color: var(--muted) !important; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); cursor: pointer; }
+.brutal-main .post-link:hover { color: var(--ink) !important; background: none !important; }
+
 /* ---------- login ---------- */
 .brutal-login { min-height: 100dvh; padding: 1.5rem; background: var(--bg); }
 .brutal-login__panel { border: 1px solid var(--line); border-radius: 14px; background: var(--card); }

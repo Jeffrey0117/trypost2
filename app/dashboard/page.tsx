@@ -1,186 +1,105 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, FileText, BarChart3, Settings, Activity } from 'lucide-react';
 import Link from 'next/link';
-import { useI18n } from '@/lib/i18n';
-import { labelForStatus, translateUi } from '@/lib/ui-translations';
+import { ComposeForm, type AccountOption } from './compose-form';
 
-interface ScheduleSlot { id: number; slot_time: number; status: string; post_status?: string; content?: string; quality_status?: string }
-interface RecentPost { id: number; pillar: string; post_type: string; status: string; content: string; created_at: number; posted_at: number | null }
+interface PostRow {
+  id: number;
+  username: string | null;
+  text: string;
+  scheduled_at: number;
+  status: 'scheduled' | 'publishing' | 'posted' | 'failed' | 'unknown';
+  threads_url: string | null;
+  error: string | null;
+  posted_at: number | null;
+}
 
-export default function DashboardPage() {
-  const { locale } = useI18n();
-  const ui = (key: string, vars?: Record<string, string | number>) => translateUi(locale, key, vars);
-  const [settings, setSettings] = useState<Record<string, string>>({});
-  const [slots, setSlots] = useState<ScheduleSlot[]>([]);
-  const [posts, setPosts] = useState<RecentPost[]>([]);
-  const [totalViews, setTotalViews] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [now, setNow] = useState(0);
+const STATUS: Record<PostRow['status'], { label: string; tone: string }> = {
+  scheduled: { label: '排程中', tone: 'bg-gray-100' },
+  publishing: { label: '發送中', tone: 'bg-gray-100' },
+  posted: { label: '已發出', tone: 'bg-green-100' },
+  failed: { label: '失敗', tone: 'bg-red-100' },
+  unknown: { label: '不確定有沒有發出', tone: 'bg-yellow-100' },
+};
 
-  const fetchData = useCallback(async () => {
-    const [sRes, slotRes, postRes, analyticsRes] = await Promise.all([
-      fetch('/api/settings'),
-      fetch('/api/settings?action=scheduler_status'),
-      fetch('/api/posts'),
-      fetch('/api/analytics?page=1'),
-    ]);
+const formatTime = (ms: number) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
 
-    const sData = await sRes.json();
-    const slotData = await slotRes.json();
-    const postData = await postRes.json();
-    const analyticsData = await analyticsRes.json();
+export default function ComposePage() {
+  const [accounts, setAccounts] = useState<AccountOption[] | null>(null);
+  const [posts, setPosts] = useState<PostRow[]>([]);
+  const [notice, setNotice] = useState('');
 
-    setSettings(sData.settings || {});
-    setSlots(slotData.slots || []);
-    setPosts(postData.posts || []);
-    setTotalViews(analyticsData.recentMetricsTotals?.views || 0);
-    setNow(Date.now());
-    setLoading(false);
+  const load = useCallback(async () => {
+    const res = await fetch('/api/compose');
+    if (!res.ok) return;
+    const data = await res.json();
+    setAccounts([...(data.accounts || [])]);
+    setPosts([...(data.posts || [])]);
   }, []);
 
-  const stats = [
-    { icon: Calendar, label: ui('Scheduled Today'), value: slots.filter(s => {
-      const timezone = settings.timezone || 'UTC';
-      const dateKey = (value: number) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
-      return dateKey(s.slot_time) === dateKey(now);
-    }).length.toString() },
-    { icon: FileText, label: ui('Total Posts'), value: posts.length.toString() },
-    { icon: BarChart3, label: ui('Posted'), value: posts.filter(p => p.status === 'posted').length.toString() },
-    { icon: Settings, label: ui('Kill Switch'), value: settings.kill_switch === 'true' ? 'ON' : 'OFF' },
-    { icon: Activity, label: ui('Mode'), value: settings.posting_mode === 'auto' ? ui('Auto-post') : ui('Draft (approval required)') },
-    { icon: BarChart3, label: ui('Total Views'), value: totalViews.toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW') },
-  ];
+  useEffect(() => {
+    const first = setTimeout(() => { void load(); }, 0);
+    const timer = setInterval(() => { void load(); }, 30_000);
+    return () => { clearTimeout(first); clearInterval(timer); };
+  }, [load]);
 
-  const formatScheduleTime = (value: number) => new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'zh-TW', {
-    hour: '2-digit', minute: '2-digit', hour12: false, timeZone: settings.timezone || 'UTC',
-  }).format(new Date(value));
-  const displaySlotStatus = (slot: ScheduleSlot) => slot.post_status === 'failed' || slot.quality_status === 'failed'
-    ? 'failed'
-    : slot.status === 'pending' && slot.content && slot.quality_status === 'passed' ? 'On Schedule' : slot.status;
-  const slotStatusTone = (slot: ScheduleSlot) => {
-    const status = displaySlotStatus(slot);
-    return status === 'On Schedule' || status === 'completed' ? 'bg-green-100 text-green-800'
-      : status === 'pending' ? 'bg-yellow-100 text-yellow-800'
-      : ['preparing', 'processing', 'retrying'].includes(status) ? 'bg-blue-100 text-blue-800'
-      : 'bg-red-100 text-red-800';
+  const act = async (method: 'DELETE' | 'PATCH', post: PostRow) => {
+    const res = method === 'DELETE'
+      ? await fetch(`/api/compose?id=${post.id}`, { method })
+      : await fetch('/api/compose', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, text: post.text, scheduledAt: null }) });
+    const data = await res.json().catch(() => ({}));
+    setNotice(res.ok ? '' : data.error || '操作失敗');
+    void load();
   };
 
-  useEffect(() => {
-    const initial = setTimeout(() => { void fetchData(); }, 0);
-    const interval = setInterval(() => { void fetchData(); }, 30000);
-    return () => { clearTimeout(initial); clearInterval(interval); };
-  }, [fetchData]);
+  if (accounts === null) return <div className="p-6 text-gray-500">載入中…</div>;
 
-  if (loading) return <div className="p-6">{ui('Loading...')}</div>;
+  const upcoming = posts.filter(p => p.status === 'scheduled' || p.status === 'publishing').sort((a, b) => a.scheduled_at - b.scheduled_at);
+  const history = posts.filter(p => !upcoming.includes(p));
 
   return (
     <div className="p-6">
-      <h1 className="text-2xl font-bold mb-6">{ui('dashboard')}</h1>
+      <h1>發文</h1>
+      {accounts.length === 0 ? (
+        <section className="bg-white p-5 text-sm">
+          還沒有連 Threads 帳號。<Link href="/dashboard/credentials" className="text-blue-600">去連帳號 →</Link>
+        </section>
+      ) : (
+        <ComposeForm accounts={accounts} onDone={message => { setNotice(message); void load(); }} />
+      )}
+      {notice && <p className="mt-3 text-sm text-gray-600">{notice}</p>}
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-6 gap-4 mb-6">
-        {stats.map((s) => (
-          <div key={s.label} className="bg-white p-4 rounded-lg border">
-            <div className="flex items-center gap-3">
-              <s.icon className="w-5 h-5 text-gray-500" />
-              <div>
-                <p className="text-sm text-gray-500">{s.label}</p>
-                <p className="text-xl font-bold">{s.value}</p>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <h2 className="mb-3 mt-8">排程中 <span className="text-gray-400">{upcoming.length || ''}</span></h2>
+      <PostList posts={upcoming} empty="沒有排程中的貼文" onAction={act} />
 
-      {/* Quick Settings */}
-      <div className="bg-white rounded-lg border p-4 mb-6">
-        <h2 className="font-semibold mb-3">{ui('Quick Settings')}</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="text-sm text-gray-500">{ui('Posts per day')}</label>
-            <p className="font-medium">{settings.posts_per_day || '3'}</p>
+      <h2 className="mb-3 mt-8">紀錄</h2>
+      <PostList posts={history} empty="還沒有發過" onAction={act} />
+    </div>
+  );
+}
+
+function PostList({ posts, empty, onAction }: { posts: PostRow[]; empty: string; onAction: (method: 'DELETE' | 'PATCH', post: PostRow) => void }) {
+  if (posts.length === 0) return <p className="text-sm text-gray-400">{empty}</p>;
+  return (
+    <div className="bg-white">
+      {posts.map(post => (
+        <div key={post.id} className="post-row">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+            <span>@{post.username || '已移除的帳號'}</span>
+            <span>·</span>
+            <span>{formatTime(post.posted_at || post.scheduled_at)}</span>
+            <span className={`ml-auto px-2 py-0.5 text-xs ${STATUS[post.status].tone}`}>{STATUS[post.status].label}</span>
           </div>
-          <div>
-            <label className="text-sm text-gray-500">{ui('Active hours')}</label>
-            <p className="font-medium">{settings.active_hours_start || '8'}:00 - {settings.active_hours_end || '20'}:00</p>
-          </div>
-          <div>
-            <label className="text-sm text-gray-500">{ui('Timezone')}</label>
-            <p className="font-medium">{settings.timezone || 'UTC'}</p>
+          <p className="mt-2 whitespace-pre-wrap text-sm">{post.text}</p>
+          {post.error && post.status !== 'posted' && <p className="mt-2 text-xs text-red-700">{post.error}</p>}
+          <div className="mt-2 flex gap-3 text-xs">
+            {post.status === 'posted' && post.threads_url && <a href={post.threads_url} target="_blank" rel="noopener noreferrer" className="text-blue-600">看貼文</a>}
+            {post.status === 'failed' && <button type="button" className="post-link" onClick={() => onAction('PATCH', post)}>重新發</button>}
+            {(post.status === 'scheduled' || post.status === 'failed') && <button type="button" className="post-link" onClick={() => { if (confirm('確定刪掉這篇？')) onAction('DELETE', post); }}>刪除</button>}
           </div>
         </div>
-        <Link
-          href="/dashboard/settings"
-          className="text-blue-600 text-sm mt-3 inline-block"
-        >
-          {ui('Edit settings →')}
-        </Link>
-      </div>
-
-      {/* Upcoming schedule */}
-      <div className="bg-white rounded-lg border p-4 mb-6">
-        <h2 className="font-semibold mb-3">{ui('Upcoming Schedule')}</h2>
-        {slots.length === 0 ? (
-          <p className="text-gray-500 text-sm">{ui('No upcoming slots')}</p>
-        ) : (
-          <div className="space-y-2">
-            {slots.filter(slot => slot.slot_time > now).slice(0, 5).map((slot) => (
-              <div key={slot.id} className="flex justify-between items-center py-2 border-b last:border-0">
-                <div>
-                  <span className="font-medium">{formatScheduleTime(slot.slot_time)}</span>
-                </div>
-                <span className={`text-xs px-2 py-1 rounded ${slotStatusTone(slot)}`}>
-                  {labelForStatus(locale, displaySlotStatus(slot))}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Recent posts */}
-      <div className="bg-white rounded-lg border p-4">
-        <h2 className="font-semibold mb-3">{ui('Recent Posts')}</h2>
-        {posts.length === 0 ? (
-          <p className="text-gray-500 text-sm">{ui('No posts yet')}</p>
-        ) : (
-          <div className="space-y-3">
-            {posts.slice(0, 5).map((post) => (
-              <div key={post.id} className="border-b pb-2 last:border-0">
-                <div className="flex justify-between">
-                  <span className="text-sm font-medium">
-                    {post.pillar} · {post.post_type}
-                  </span>
-                  <span className={`text-xs px-2 py-1 rounded ${
-                    post.status === 'posted' ? 'bg-green-100 text-green-800' :
-                    post.status === 'draft' ? 'bg-yellow-100 text-yellow-800' :
-                    post.status === 'quality_failed' ? 'bg-red-100 text-red-800' :
-                    'bg-gray-100 text-gray-800'
-                  }`}>
-                    {labelForStatus(locale, post.status)}
-                  </span>
-                </div>
-                <p className="text-sm text-gray-600 mt-1 line-clamp-2">
-                  {post.content?.slice(0, 100)}...
-                </p>
-                {post.posted_at && (
-                  <p className="text-xs text-gray-400 mt-1">
-                    {ui('Posted')}: {new Date(post.posted_at).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW')}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-        <Link
-          href="/dashboard/posts"
-          className="text-blue-600 text-sm mt-3 inline-block"
-        >
-          {ui('View all posts →')}
-        </Link>
-      </div>
+      ))}
     </div>
   );
 }
