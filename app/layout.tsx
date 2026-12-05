@@ -4,8 +4,8 @@ import "./dark-base.css";
 import "./dark.css";
 
 export const metadata: Metadata = {
-  title: "排程發文",
-  description: "Threads / Instagram 排程發文",
+  title: "PooPi 撲比發文",
+  description: "PooPi 撲比發文：Threads / Instagram 排程發文",
 };
 
 interface LayoutProps {

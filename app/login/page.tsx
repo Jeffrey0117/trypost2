@@ -37,7 +37,7 @@ export default function LoginPage() {
       <Script src={LETMEUSE_SDK_URL} data-app-id={APP_ID} data-style="minimal" data-theme="light" data-accent="#1c1c1e" data-locale="zh" data-mode="modal" strategy="afterInteractive" />
       <section className="brutal-login__panel w-full max-w-sm p-8">
         <BrandMark size={40} />
-        <h1 className="brutal-login__title text-xl">排程發文</h1>
+        <h1 className="brutal-login__title text-xl">PooPi 撲比發文</h1>
         <div className="mt-6">
           {state === 'error' ? (
             <p role="alert" className="text-sm text-red-700">登入服務載入失敗，重新整理再試一次。</p>
