@@ -84,7 +84,7 @@ function QueueEdit({ post, onDone }: { post: Post; onDone: () => void }) {
       <textarea value={text} onChange={e => setText(e.target.value)} rows={Math.min(12, Math.max(4, text.split('\n').length + 1))} />
       <div className="post-actions">
         <label className="queue-edit__time">發文時間 <input type="datetime-local" value={at} onChange={e => setAt(e.target.value)} /></label>
-        {post.queued ? <span className="text-xs text-gray-500">改了時間就不跟發文時段排隊</span> : null}
+        {post.queued && at !== toLocalInput(post.scheduled_at) ? <span className="text-xs text-gray-500">改了時間就不跟發文時段排隊</span> : null}
         <span className="ml-auto" />
         <button type="button" className="post-link" onClick={onDone}>取消</button>
         <button type="button" className="post-pill queue-edit__save" disabled={busy || !text.trim()} onClick={() => void save()}>儲存</button>
