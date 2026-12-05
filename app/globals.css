@@ -692,3 +692,17 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .composer__ar-body input, .composer__ar-body textarea { width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); padding: 0.45rem 0.65rem; font-size: 0.88rem; color: var(--ink); resize: vertical; }
 .composer__ar-body small { font-size: 0.75rem; color: var(--muted); }
 .ar-rule__post { margin: 0.15rem 0 0; font-size: 0.78rem; color: var(--muted); }
+
+/* composer: a centred window sized to its content, not the whole screen */
+@media (min-width: 701px) {
+  .composer { inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(1040px, 94vw); max-height: 90vh; }
+  .composer__body { grid-template-columns: 340px minmax(0, 1fr); min-height: 0; }
+  .composer__edit { gap: 0.8rem; padding: 1.1rem 1.4rem; }
+  .composer__preview { padding: 1.1rem; }
+}
+@media (min-width: 701px) and (max-width: 900px) { .composer__body { grid-template-columns: 1fr; overflow-y: auto; } }
+.composer__ar-replies { display: grid; gap: 0.4rem; }
+/* each network of a brand: a plain checkbox */
+.brutal-main label.composer-net { display: inline-flex; align-items: center; gap: 3px; height: auto; padding: 0 !important; border: 0 !important; background: none !important; color: var(--ink) !important; font-size: 0.7rem; font-weight: 500 !important; cursor: pointer; user-select: none; }
+.composer-net input { width: 12px; height: 12px; margin: 0; accent-color: var(--ink); }
+.composer-brand__nets { gap: 6px; }

@@ -70,7 +70,9 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   // 這篇的自動回覆 (optional): keywords empty = every comment
   const [arOn, setArOn] = useState(false);
   const [arKeywords, setArKeywords] = useState('');
-  const [arReply, setArReply] = useState('');
+  // Up to three ways to say the public reply; each comment gets one at random (looks less like a bot).
+  const [arReplies, setArReplies] = useState<string[]>(['', '', '']);
+  const arReply = arReplies.map(r => r.trim()).filter(Boolean)[0] ?? '';
   const [arDm, setArDm] = useState('');
   const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -156,7 +158,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     const scheduledAt = mode === 'now' ? null : scheduled && when ? new Date(when).getTime() : 'queue';
     setBusy(true);
     const res = await fetch('/api/compose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountIds: selected, text, media: images, scheduledAt, story: asStory,
-      autoReply: arOn ? { keywords: arKeywords.split(/[,，、s]+/).map(k => k.trim()).filter(Boolean), reply: arReply, dm: arDm } : undefined }) });
+      autoReply: arOn ? { keywords: arKeywords.split(/[,，、\s]+/).map(k => k.trim()).filter(Boolean), replies: arReplies.map(r => r.trim()).filter(Boolean), dm: arDm } : undefined }) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) { setError(data.error || '送出失敗'); return; }
@@ -210,10 +212,10 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
                   </button>
                   <div className="composer-brand__nets">
                     {brand.map(a => (
-                      <button key={a.id} type="button" onClick={() => toggle(a.id)} aria-pressed={selected.includes(a.id)}
-                        className={`composer-net composer-net--${a.platform} ${selected.includes(a.id) ? 'is-on' : ''}`} title={`${PLATFORM_NAME[a.platform]} @${a.username}`}>
+                      <label key={a.id} className="composer-net" title={`發到 ${PLATFORM_NAME[a.platform]} @${a.username}`}>
+                        <input type="checkbox" checked={selected.includes(a.id)} onChange={() => toggle(a.id)} />
                         {a.platform === 'instagram' ? 'IG' : 'Threads'}
-                      </button>
+                      </label>
                     ))}
                   </div>
                 </div>
@@ -264,9 +266,14 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             {arOn && (
               <div className="composer__ar-body">
                 <input value={arKeywords} onChange={e => setArKeywords(e.target.value)} placeholder="關鍵字，例如：+1、想要（空白 = 每則留言都回）" aria-label="關鍵字" />
-                <textarea value={arReply} onChange={e => setArReply(e.target.value)} rows={2} placeholder="公開回覆，例如：私訊你了！" aria-label="公開回覆" />
-                {hasInstagram && <textarea value={arDm} onChange={e => setArDm(e.target.value)} rows={2} placeholder="IG 私訊（選填），例如：資料在這 https://…" aria-label="IG 私訊" />}
-                <small>同一個人只回一次。可以到「自動回覆」頁改或關掉。</small>
+                <div className="composer__ar-replies">
+                  {arReplies.map((r, i) => (
+                    <input key={i} value={r} onChange={e => setArReplies(arReplies.map((v, j) => j === i ? e.target.value : v))}
+                      placeholder={['公開回覆，例如：私訊你了！', '第二種說法（選填），例如：已私訊～', '第三種說法（選填），例如：傳給你囉'][i]} aria-label={`公開回覆 ${i + 1}`} />
+                  ))}
+                </div>
+                {hasInstagram && <input value={arDm} onChange={e => setArDm(e.target.value)} placeholder="IG 私訊（選填），例如：資料在這 https://…" aria-label="IG 私訊" />}
+                <small>每則留言從上面幾句隨機挑一句回。同一個人只回一次。可以到「自動回覆」頁改或關掉。</small>
               </div>
             )}
           </div>
