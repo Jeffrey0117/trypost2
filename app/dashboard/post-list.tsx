@@ -95,25 +95,3 @@ export function splitPosts(posts: Post[]): { upcoming: Post[]; history: Post[] }
   const history = posts.filter(p => !upcoming.includes(p)).sort((a, b) => (b.posted_at || b.scheduled_at) - (a.posted_at || a.scheduled_at));
   return { upcoming, history };
 }
-
-const shortTime = (ms: number) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
-
-/** 排程中, compact (an account page's side column): time, first line, thumbnail, delete. */
-export function UpcomingMini({ posts }: { posts: Post[] }) {
-  const { act } = usePostActions();
-  if (posts.length === 0) return <p className="up-mini__empty">沒有排程中的貼文</p>;
-  return (
-    <ul className="up-mini">
-      {posts.map(post => (
-        <li key={post.id}>
-          {post.media[0] ? <span className="up-mini__thumb"><MediaThumb name={post.media[0]} /></span> : <span className="up-mini__thumb up-mini__thumb--text">文</span>}
-          <span className="up-mini__body">
-            <b>{isSending(post) ? '發送中…' : shortTime(post.scheduled_at)}{post.queued ? <em className="up-mini__q" title="跟著發文時段走，改時段會自動重排">排隊</em> : null}{post.kind === 'story' && ' · 限時動態'}</b>
-            <span>{post.text.split('\n').find(l => l.trim()) || '（沒有文字）'}</span>
-          </span>
-          {post.status === 'scheduled' && !isSending(post) && <button type="button" className="post-link" onClick={() => { if (confirm('確定刪掉這篇排程？')) void act('DELETE', post); }}>刪除</button>}
-        </li>
-      ))}
-    </ul>
-  );
-}

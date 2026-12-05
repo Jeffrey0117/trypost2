@@ -8,10 +8,11 @@ import { AccountHeader } from '../../account-header';
 import { SlotSetting } from '../../slot-setting';
 import { MiniCalendar, postDayKey } from '../../mini-calendar';
 import { ScheduleCalendar } from '../../schedule-calendar';
-import { PostList, PostsStatus, UpcomingMini, splitPosts } from '../../post-list';
+import { PostList, PostsStatus, splitPosts } from '../../post-list';
+import { QueueList } from '../../queue-list';
 
-// /dashboard/accounts/<id> — one account. Main column: what it posted. Side: a small month (放大 opens the big one)
-// and what is queued next. Mostly you come here to check: is the next one queued, did the last ones go out.
+// /dashboard/accounts/<id> — one account. Main column: what is queued (fix it, send it now, drop it), then what it
+// posted. Side: post / auto-reply, the account's 發文時段, a small month (picking a day filters both lists).
 export default function AccountPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { accounts, posts, openComposer } = useDashboard();
@@ -23,8 +24,7 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
   if (!account) return <div className="p-6"><p className="text-sm">找不到這個帳號。<Link href="/dashboard" className="text-blue-600">回總覽</Link></p></div>;
 
   const mine = posts.filter(p => p.account_id === account.id);
-  const { upcoming } = splitPosts(mine);
-  const { history } = splitPosts(day ? mine.filter(p => postDayKey(p) === day) : mine);
+  const { upcoming, history } = splitPosts(day ? mine.filter(p => postDayKey(p) === day) : mine);
   const dayLabel = day ? (() => { const [, m, d] = day.split('-').map(Number); return `${m + 1}/${d}`; })() : '';
 
   return (
@@ -32,11 +32,15 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
       <AccountHeader key={account.id} account={account} />
       <div className="acct-layout">
         <div className="acct-main">
-          <div className="posts-head">
-            <h2 className="posts-head__title">{day ? `${dayLabel} 發出的貼文` : '發文紀錄'} <span className="acct-count">{history.length || ''}</span></h2>
-            {day && <button type="button" className="post-link text-xs" onClick={() => setDay(null)}>看全部</button>}
-          </div>
           <PostsStatus posts={mine} />
+          {day && <p className="acct-day">只看 {dayLabel}<button type="button" className="post-link text-xs" onClick={() => setDay(null)}>看全部</button></p>}
+          <div className="posts-head">
+            <h2 className="posts-head__title">排程中 <span className="acct-count">{upcoming.length || ''}</span></h2>
+          </div>
+          <QueueList posts={upcoming} empty={day ? '這天沒有排程' : '沒有排程中的貼文'} />
+          <div className="posts-head acct-history-head">
+            <h2 className="posts-head__title">發文紀錄 <span className="acct-count">{history.length || ''}</span></h2>
+          </div>
           <PostList posts={history} empty={day ? '這天沒有發文' : '還沒有發過'} showAccount={false} />
         </div>
         <aside className="acct-side">
@@ -51,10 +55,6 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
           <div className="acct-side__card">
             <div className="acct-side__title"><span>月曆</span><button type="button" onClick={() => setBigCalendar(true)} title="看大月曆"><Maximize2 className="h-3.5 w-3.5" />放大</button></div>
             <MiniCalendar posts={mine} picked={day} onPick={setDay} />
-          </div>
-          <div className="acct-side__card">
-            <div className="acct-side__title"><span>排程中 {upcoming.length || ''}</span></div>
-            <UpcomingMini posts={upcoming} />
           </div>
         </aside>
       </div>

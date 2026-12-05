@@ -107,9 +107,15 @@ export function cancelScheduledPost(ownerId: string, id: number): boolean {
   return result.changes > 0;
 }
 
+/** Edit the words and/or the time. A queued post whose time is changed by hand leaves the queue, and the ones
+ *  behind it move up into its slot. Same time = only the words changed, it keeps its place. */
 export function updateScheduledPost(ownerId: string, id: number, text: string, scheduledAt: number): boolean {
-  const result = getDb().prepare(`UPDATE scheduled_posts SET text = ?, scheduled_at = ?, status = 'scheduled', error = NULL WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`)
-    .run(text, scheduledAt, id, ownerId);
+  const db = getDb();
+  const row = db.prepare('SELECT account_id, queued, scheduled_at FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; queued: number; scheduled_at: number } | undefined;
+  const leavesQueue = !!row?.queued && row.scheduled_at !== scheduledAt;
+  const result = db.prepare(`UPDATE scheduled_posts SET text = ?, scheduled_at = ?, status = 'scheduled', error = NULL, queued = ? WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`)
+    .run(text, scheduledAt, leavesQueue ? 0 : (row?.queued ?? 0), id, ownerId);
+  if (result.changes > 0 && leavesQueue && row) reflowQueue(row.account_id);
   return result.changes > 0;
 }
 
