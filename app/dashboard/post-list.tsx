@@ -4,6 +4,7 @@ import { isSending, useDashboard, type Post, type PostStatus } from './dashboard
 import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb } from './media-thumb';
 import { useState } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 import { counterpartOf } from './cross-post';
 import { CrossButton, CrossConfirm } from './cross-confirm';
 import type { Account } from './dashboard-context';
@@ -74,8 +75,8 @@ export function PostList({ posts, empty, showAccount = true }: { posts: Post[]; 
               </div>
             )}
             {post.error && post.status !== 'posted' && <p className="mt-2 text-xs text-red-700">{post.error}</p>}
-            <div className="mt-2 flex flex-wrap gap-3 text-xs">
-              {post.status === 'posted' && post.threads_url && <a href={post.threads_url} target="_blank" rel="noopener noreferrer" className="text-blue-600">看貼文</a>}
+            <div className="post-actions">
+              {post.status === 'posted' && post.threads_url && <a href={post.threads_url} target="_blank" rel="noopener noreferrer" className="post-pill"><ArrowUpRight className="h-3.5 w-3.5" />看貼文</a>}
               {target && <CrossButton post={post} target={target} onClick={(p, t) => setConfirming({ post: p, target: t })} />}
               {post.status === 'failed' && <button type="button" className="post-link" onClick={() => void act('PATCH', post)}>重新發</button>}
               {(post.status === 'scheduled' || post.status === 'failed') && <button type="button" className="post-link" onClick={() => { if (confirm('確定刪掉這篇？')) void act('DELETE', post); }}>刪除</button>}

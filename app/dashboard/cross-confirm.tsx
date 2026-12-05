@@ -13,8 +13,8 @@ const LIMIT = { threads: 500, instagram: 2200 };
 
 export function CrossButton({ post, target, onClick }: { post: Post; target: Account; onClick: (post: Post, target: Account) => void }) {
   return (
-    <button type="button" className="cross-btn" onClick={() => onClick(post, target)}>
-      <Repeat2 className="h-3.5 w-3.5" />{crossLabel(target)}<ChannelAvatar username={target.username} platform={target.platform} size={18} src={target.avatar_url} />@{target.username}
+    <button type="button" className="post-pill" title={`發到 @${target.username}`} onClick={() => onClick(post, target)}>
+      <Repeat2 className="h-3.5 w-3.5" />{crossLabel(target)}
     </button>
   );
 }
