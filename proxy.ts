@@ -27,6 +27,8 @@ export function proxy(req: NextRequest) {
   return NextResponse.next();
 }
 
+// /api is left out on purpose: API routes check auth themselves, and when the proxy runs on a request
+// Next.js only buffers the first 10MB of its body — a bigger video upload arrived cut off ("要用 multipart 上傳").
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!api/|_next/static|_next/image|favicon.ico).*)'],
 };
