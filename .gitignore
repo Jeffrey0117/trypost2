@@ -49,3 +49,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# CloudPipe deploy artifacts
+.deploy-state.json
+.pkg-hash
+.pm2-ecosystem.json
+.pm2-*.cjs
