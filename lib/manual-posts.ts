@@ -146,3 +146,22 @@ export async function publishDuePosts(onlyId?: number): Promise<void> {
     await Promise.all(due.map(({ id }) => publishOne(id)));
   }
 }
+
+/** Calendar view for the owner's own tools: every post (any status but cancelled) whose time falls in [from, to). */
+export function listPostsInRange(ownerId: string, from: number, to: number, limit = 1000): ScheduledPost[] {
+  const rows = getDb().prepare(`
+    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
+    FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
+    WHERE p.status <> 'cancelled' AND a.owner_id = ? AND COALESCE(p.posted_at, p.scheduled_at) >= ? AND COALESCE(p.posted_at, p.scheduled_at) < ?
+    ORDER BY COALESCE(p.posted_at, p.scheduled_at)
+    LIMIT ?
+  `).all(ownerId, from, to, limit) as unknown as (Omit<ScheduledPost, 'media'> & { media: string })[];
+  return rows.map(row => ({ ...row, media: parseMedia(row.media) }));
+}
+
+/** Move a not-yet-sent (or failed) post to a new time, keeping its text. "now" = due immediately. */
+export function reschedulePost(ownerId: string, id: number, scheduledAt: number): boolean {
+  const result = getDb().prepare(`UPDATE scheduled_posts SET scheduled_at = ?, status = 'scheduled', error = NULL WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`)
+    .run(scheduledAt, id, ownerId);
+  return result.changes > 0;
+}

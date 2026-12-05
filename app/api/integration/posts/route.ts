@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { initDB } from '@/lib/db';
 import { integrationOwner } from '@/lib/integration';
 import { listAccounts } from '@/lib/accounts';
-import { saveImage, validateOwnedMedia } from '@/lib/media';
+import { publicMediaUrl, saveImage, validateOwnedMedia } from '@/lib/media';
 import { isVideoName, saveVideo, videoDuration } from '@/lib/video';
-import { createScheduledPost, getOwnedPosts, publishDuePosts, validatePostInput } from '@/lib/manual-posts';
+import { createScheduledPost, getOwnedPosts, listPostsInRange, publishDuePosts, validatePostInput } from '@/lib/manual-posts';
 import { nextSlotForAccount } from '@/lib/slots';
 
 /**
@@ -56,11 +56,24 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ id, scheduledAt: at });
 }
 
-/** ?ids=1,2,3 → [{ id, status, url, error, scheduledAt }] (status: scheduled | publishing | posted | failed | unknown | cancelled) */
+/**
+ * ?ids=1,2,3 → [{ id, status, url, error, scheduledAt }] (status: scheduled | publishing | posted | failed | unknown | cancelled)
+ * ?from=ms&to=ms → calendar: every post in that window with account, text and public media URLs
+ */
 export async function GET(req: NextRequest) {
   const owner = integrationOwner(req);
   if (!owner) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   initDB();
+  const from = Number(req.nextUrl.searchParams.get('from'));
+  const to = Number(req.nextUrl.searchParams.get('to'));
+  if (Number.isFinite(from) && Number.isFinite(to) && to > from && to - from <= 100 * 86400_000) {
+    const avatars = new Map(listAccounts(owner).map(a => [a.id, a.avatar_url]));
+    const posts = listPostsInRange(owner, from, to).map(p => ({
+      id: p.id, platform: p.platform, account: p.username, avatar: avatars.get(p.account_id) || '',
+      text: p.text, media: p.media.map(publicMediaUrl), status: p.status, scheduledAt: p.scheduled_at, postedAt: p.posted_at, url: p.threads_url, error: p.error,
+    }));
+    return NextResponse.json({ posts });
+  }
   const ids = (req.nextUrl.searchParams.get('ids') || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 200);
   const posts = getOwnedPosts(owner, ids).map(p => ({ id: p.id, status: p.status, url: p.threads_url, error: p.error, scheduledAt: p.scheduled_at }));
   return NextResponse.json({ posts });
