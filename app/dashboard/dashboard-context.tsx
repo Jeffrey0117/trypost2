@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 // TryPost-style shell state: the sidebar lists channels (accounts), picking one filters the posts view,
 // and "新增貼文" opens the full-screen composer from anywhere.
 export type Platform = 'threads' | 'instagram';
-export interface Account { id: number; username: string; platform: Platform; expires_at: number | null }
+export interface Account { id: number; username: string; platform: Platform; expires_at: number | null; display_name?: string; avatar_url?: string }
 export type PostStatus = 'scheduled' | 'publishing' | 'posted' | 'failed' | 'unknown';
 export interface Post {
   id: number;
@@ -20,6 +20,7 @@ export interface Post {
   error: string | null;
   posted_at: number | null;
 }
+export type PostsView = 'calendar' | 'list';
 export interface ComposerRequest { at: number | null; accountIds: number[]; nonce: number }
 
 interface DashboardState {
@@ -31,6 +32,8 @@ interface DashboardState {
   composer: ComposerRequest | null;
   openComposer: (at?: number | null) => void;
   closeComposer: () => void;
+  view: PostsView;
+  setView: (view: PostsView) => void;
   notice: string;
   setNotice: (message: string) => void;
 }
@@ -43,6 +46,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [channel, setChannel] = useState<number | null>(null);
   const [composer, setComposer] = useState<ComposerRequest | null>(null);
   const [notice, setNotice] = useState('');
+  const [view, setView] = useState<PostsView>('calendar');
 
   const reload = useCallback(async () => {
     const res = await fetch('/api/compose').catch(() => null);
@@ -65,8 +69,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   }, [channel]);
   const closeComposer = useCallback(() => setComposer(null), []);
 
-  const value = useMemo(() => ({ accounts, posts, reload, channel, setChannel, composer, openComposer, closeComposer, notice, setNotice }),
-    [accounts, posts, reload, channel, composer, openComposer, closeComposer, notice]);
+  const value = useMemo(() => ({ accounts, posts, reload, channel, setChannel, composer, openComposer, closeComposer, view, setView, notice, setNotice }),
+    [accounts, posts, reload, channel, composer, openComposer, closeComposer, view, notice]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

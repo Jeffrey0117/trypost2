@@ -4,6 +4,7 @@ import { exchangeCodeForToken, exchangeLongLivedToken } from '@/lib/threads-oaut
 import { initDB, logAudit } from '@/lib/db';
 import { requireUser } from '@/lib/auth';
 import { upsertAccount } from '@/lib/accounts';
+import { refreshProfile } from '@/lib/profiles';
 
 const OAUTH_STATE_COOKIE = 'threads-oauth-state';
 
@@ -70,7 +71,8 @@ export async function GET(req: NextRequest) {
     meUrl.searchParams.set('access_token', tokenRes.access_token);
     const meData = await (await fetch(meUrl.toString())).json() as { id?: string; username?: string };
     if (!meData.id || !meData.username) throw new Error('讀不到 Threads 帳號資料');
-    upsertAccount(session.sub, { threadsUserId: meData.id, username: meData.username, token: tokenRes.access_token, expiresAt });
+    const connected = upsertAccount(session.sub, { threadsUserId: meData.id, username: meData.username, token: tokenRes.access_token, expiresAt });
+    await refreshProfile(connected.id);
   } catch (err) {
     const message = err instanceof Error ? err.message : '讀不到 Threads 帳號資料';
     logAudit('threads_oauth_error', message);

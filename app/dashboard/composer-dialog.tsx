@@ -120,7 +120,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             {accounts.map(account => (
               <button key={account.id} type="button" onClick={() => toggle(account.id)} aria-pressed={selected.includes(account.id)}
                 title={`${PLATFORM_NAME[account.platform]} @${account.username}`} className={`composer-channel ${selected.includes(account.id) ? 'is-on' : ''}`}>
-                <ChannelAvatar username={account.username} platform={account.platform} size={36} />
+                <ChannelAvatar username={account.username} platform={account.platform} size={36} src={account.avatar_url} />
               </button>
             ))}
             <span className="composer__channels-hint">{chosen.length ? chosen.map(a => `@${a.username}`).join('、') : '點頭像選帳號'}</span>

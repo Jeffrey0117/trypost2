@@ -1,0 +1,39 @@
+{
+  "apps": [
+    {
+      "name": "trypost2",
+      "script": "C:\\Users\\jeffb\\Desktop\\code\\workhub\\trypost2\\node_modules\\next\\dist\\bin\\next",
+      "cwd": "C:\\Users\\jeffb\\Desktop\\code\\workhub\\trypost2",
+      "env": {
+        "NODE_ENV": "production",
+        "PORT": "4060",
+        "JWT_SECRET": "xZo2mCiAgiBK8fqlU7pBqs4yo2iBitrCqqCi8ICssNs",
+        "ADMIN_PASSWORD": "m70QvRbsw29bDKt9fwg-4gen3BJXj3wKmm3l7RwKaF0",
+        "NEXTAUTH_URL": "https://trypost2.isnowfriend.com",
+        "APP_PUBLIC_URL": "https://trypost2.isnowfriend.com",
+        "THREADS_DATA_DIR": "./data",
+        "MAX_POSTS_PER_DAY": "288",
+        "HERMES_PROVIDER": "",
+        "HERMES_MODEL": "",
+        "HERMES_BIN": "hermes",
+        "THREADS_APP_ID": "728039876557654",
+        "THREADS_APP_SECRET": "9582c7ffe0aaa6a6a9e4d0d8a7232c72",
+        "THREADS_OAUTH_REDIRECT_URI": "https://trypost2.isnowfriend.com/api/auth/threads/callback",
+        "TOKEN_ENCRYPTION_KEY": "UFvWi9Xnl7B85m5lFTaNLvcrfEnVgY4JOsZ46T16ofQ",
+        "LETMEUSE_APP_ID": "app_HeYIwhrd",
+        "NEXT_PUBLIC_LETMEUSE_APP_ID": "app_HeYIwhrd",
+        "LETMEUSE_BASE_URL": "https://letmeuse.isnowfriend.com",
+        "TRYPOST_ADMIN_USERS": "usr_WpOF7vWg-xiw",
+        "INSTAGRAM_APP_ID": "1346021160141888",
+        "INSTAGRAM_APP_SECRET": "e153c778209e69b2301809b1d4d82022",
+        "TELEGRAM_PROXY": "https://tg-proxy.jeffby8.workers.dev",
+        "MEEI_PATH": "C:\\Users\\jeffb\\Desktop\\code\\workhub\\meei\\python\\src",
+        "PYTHON_PATH": "C:\\Users\\jeffb\\AppData\\Local\\Programs\\Python\\Launcher\\py.exe"
+      },
+      "autorestart": true,
+      "max_restarts": 5,
+      "max_memory_restart": "2048M",
+      "args": "start"
+    }
+  ]
+}

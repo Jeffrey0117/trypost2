@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, CalendarDays, LogOut, Plus, Users } from 'lucide-react';
+import { BookOpen, CalendarDays, History, LogOut, Plus, Users } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import { DashboardProvider, PLATFORM_NAME, useDashboard, type Platform } from './dashboard-context';
@@ -44,7 +44,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useI18n();
-  const { accounts, posts, channel, setChannel, openComposer } = useDashboard();
+  const { accounts, posts, channel, setChannel, openComposer, view, setView } = useDashboard();
   const [killSwitchOverride, setKillSwitchOverride] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const killSwitch = killSwitchOverride ?? settings.kill_switch === 'true';
@@ -67,6 +67,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
     setChannel(id);
     if (pathname !== '/dashboard') router.push('/dashboard');
   };
+  const goPosts = (next: 'calendar' | 'list') => { setView(next); pickChannel(null); };
   const onPosts = pathname === '/dashboard';
   // Show one network at a time; follow the selected channel's network.
   const [tabChoice, setTab] = useState<Platform>('threads');
@@ -79,15 +80,22 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
           <Link href="/dashboard" onClick={() => setChannel(null)} className="brutal-brand"><span className="brutal-brand__name">{t.appName}</span></Link>
         </div>
         <div className="px-3 pb-3">
-          <button type="button" className="sidebar-new" onClick={() => openComposer()} disabled={!accounts?.length}><Plus className="h-4 w-4" />新增貼文</button>
+          <button type="button" className="sidebar-new" onClick={() => openComposer()} disabled={!accounts?.length}><Plus className="h-5 w-5" />發布貼文</button>
         </div>
         <nav className="px-3" aria-label="後台選單">
-          <button type="button" onClick={() => pickChannel(null)} className={`brutal-nav-link sidebar-row ${onPosts && channel === null ? 'brutal-nav-link--active' : ''}`}>
-            <CalendarDays className="h-4 w-4" strokeWidth={2} />貼文
+          <button type="button" onClick={() => goPosts('calendar')} className={`brutal-nav-link sidebar-row ${onPosts && channel === null && view === 'calendar' ? 'brutal-nav-link--active' : ''}`}>
+            <CalendarDays className="h-4 w-4" strokeWidth={2} />排程月曆
             {pending() > 0 && <span className="sidebar-count">{pending()}</span>}
           </button>
+          <button type="button" onClick={() => goPosts('list')} className={`brutal-nav-link sidebar-row ${onPosts && channel === null && view === 'list' ? 'brutal-nav-link--active' : ''}`}>
+            <History className="h-4 w-4" strokeWidth={2} />貼文紀錄
+          </button>
+          <div className="sidebar-sep" />
           <Link href="/dashboard/credentials" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/credentials' ? 'brutal-nav-link--active' : ''}`}>
             <Users className="h-4 w-4" strokeWidth={2} />帳號
+          </Link>
+          <Link href="/dashboard/help" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/help' ? 'brutal-nav-link--active' : ''}`}>
+            <BookOpen className="h-4 w-4" strokeWidth={2} />說明
           </Link>
         </nav>
 
@@ -104,7 +112,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
             <li key={account.id}>
               <button type="button" onClick={() => pickChannel(channel === account.id ? null : account.id)} title={`${PLATFORM_NAME[account.platform]} @${account.username}`}
                 className={`brutal-nav-link sidebar-row ${onPosts && channel === account.id ? 'brutal-nav-link--active' : ''}`}>
-                <ChannelAvatar username={account.username} platform={account.platform} size={26} />
+                <ChannelAvatar username={account.username} platform={account.platform} size={26} src={account.avatar_url} />
                 <span className="sidebar-channel__name">{account.username}</span>
                 {pending(account.id) > 0 && <span className="sidebar-count">{pending(account.id)}</span>}
               </button>
@@ -119,7 +127,6 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
               <span className="brutal-kill__dot" aria-hidden="true" />{killSwitch ? '急停中，點一下恢復' : '自動發文中'}
             </button>
           )}
-          <Link href="/dashboard/help" className={`brutal-logout ${pathname === '/dashboard/help' ? 'is-active' : ''}`}><BookOpen className="h-4 w-4" strokeWidth={2} />說明</Link>
           <button onClick={logout} className="brutal-logout"><LogOut className="h-4 w-4" strokeWidth={2} />{t.logout}</button>
         </div>
       </aside>

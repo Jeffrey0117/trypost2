@@ -7,13 +7,12 @@ import { useDashboard, PLATFORM_NAME, type Platform } from '../dashboard-context
 import { ChannelAvatar, PlatformMark } from '../channel-avatar';
 import { INVITE_PAGES } from '../invite-links';
 
-// Account hub: one tab per network; each account has its 人設 note, re-authorise and remove.
-interface Account { id: number; platform: Platform; username: string; persona: string; expires_at: number | null }
+// Account hub: one tab per network, one clean row per account (picture, @name, real name, actions), like Instagram's own list.
+interface Account { id: number; platform: Platform; username: string; display_name: string; avatar_url: string; expires_at: number | null }
 
 const PLATFORMS: Platform[] = ['threads', 'instagram'];
 const CONNECT: Record<Platform, string> = { threads: '/api/auth/threads/connect', instagram: '/api/auth/instagram/connect' };
 const isExpired = (ms: number | null) => ms !== null && ms <= Date.now();
-const formatDate = (ms: number) => new Intl.DateTimeFormat('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' }).format(new Date(ms));
 
 function oauthMessage(error: string | null, platform: Platform): string {
   if (!error) return '';
@@ -86,49 +85,24 @@ function AccountsContent() {
           {tab === 'instagram' && ' IG 必須是專業帳號（商業或創作者）。'}
         </section>
       ) : (
-        <div className="account-grid">
+        <ul className="account-list">
           {shown.map(account => (
-            <AccountCard key={account.id} account={account} onRemove={() => void remove(account)} onView={() => viewPosts(account)} reconnect={CONNECT[account.platform]} />
+            <li key={account.id} className="account-row">
+              <button type="button" className="account-row__who" onClick={() => viewPosts(account)} title="看這個帳號的貼文">
+                <ChannelAvatar username={account.username} platform={account.platform} size={44} src={account.avatar_url} />
+                <span className="min-w-0">
+                  <span className="account-row__name">{account.username}</span>
+                  <span className="account-row__sub">{isExpired(account.expires_at) ? <em>授權過期，按重新授權</em> : account.display_name || '　'}</span>
+                </span>
+              </button>
+              <a href={CONNECT[account.platform]} className={`account-row__btn ${isExpired(account.expires_at) ? 'is-warn' : ''}`}>重新授權</a>
+              <button type="button" className="account-row__btn" onClick={() => void remove(account)}>移除</button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       <p className="mt-4 text-xs text-gray-500">要連第二個帳號前，先在同一個瀏覽器把 {PLATFORM_NAME[tab]} 切成那個帳號再按新增。</p>
     </div>
-  );
-}
-
-function AccountCard({ account, onRemove, onView, reconnect }: { account: Account; onRemove: () => void; onView: () => void; reconnect: string }) {
-  const [persona, setPersona] = useState(account.persona || '');
-  const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const expired = isExpired(account.expires_at);
-
-  const save = async () => {
-    if (persona.trim() === (account.persona || '').trim()) return;
-    setSaved('saving');
-    const res = await fetch('/api/accounts', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: account.id, persona }) });
-    setSaved(res.ok ? 'saved' : 'error');
-  };
-
-  return (
-    <section className="account-card bg-white">
-      <header className="account-card__head">
-        <ChannelAvatar username={account.username} platform={account.platform} size={40} />
-        <div className="min-w-0">
-          <p className="account-card__name">@{account.username}</p>
-          <p className={`text-xs ${expired ? 'text-red-700' : 'text-gray-500'}`}>
-            {account.expires_at ? (expired ? '授權過期了，按「重新授權」' : `授權到 ${formatDate(account.expires_at)}，每天自動續`) : '授權不會過期'}
-          </p>
-        </div>
-      </header>
-      <label className="account-card__label" htmlFor={`persona-${account.id}`}>人設<span>{saved === 'saving' ? '儲存中…' : saved === 'saved' ? '已儲存' : saved === 'error' ? '沒存到' : ''}</span></label>
-      <textarea id={`persona-${account.id}`} value={persona} onChange={e => { setPersona(e.target.value); setSaved('idle'); }} onBlur={() => void save()}
-        placeholder="這個帳號是誰、講話風格、都發什麼（給自己看）" rows={3} className="w-full text-sm" />
-      <div className="account-card__actions">
-        <button type="button" className="post-link" onClick={onView}>看貼文</button>
-        <a href={reconnect} className="post-link">重新授權</a>
-        <button type="button" className="post-link account-card__remove" onClick={onRemove}>移除</button>
-      </div>
-    </section>
   );
 }
 

@@ -14,6 +14,8 @@ export interface ThreadsAccount {
   platform: Platform;
   threads_user_id: string;
   username: string;
+  display_name: string;
+  avatar_url: string;
   /** The owner's own note: who this account is, its tone, what it posts. */
   persona: string;
   expires_at: number | null;
@@ -21,7 +23,7 @@ export interface ThreadsAccount {
   updated_at: number;
 }
 
-const PUBLIC_COLUMNS = 'id, platform, threads_user_id, username, persona, expires_at, created_at, updated_at';
+const PUBLIC_COLUMNS = 'id, platform, threads_user_id, username, display_name, avatar_url, persona, expires_at, created_at, updated_at';
 export const MAX_PERSONA_LENGTH = 2000;
 
 export function upsertAccount(ownerId: string, input: { platform?: Platform; threadsUserId: string; username: string; token: string; expiresAt: number | null }): ThreadsAccount {

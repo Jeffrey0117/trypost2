@@ -1,3 +1,5 @@
+'use client';
+
 import type { Platform } from './dashboard-context';
 
 // Initial in a circle with the network's mark in the corner, as TryPost shows channels.
@@ -19,10 +21,13 @@ export function PlatformMark({ platform, size = 14 }: { platform: Platform; size
   );
 }
 
-export function ChannelAvatar({ username, platform, size = 30 }: { username: string; platform: Platform; size?: number }) {
+// The real profile picture when we have one; the initial shows through if it is missing or fails to load.
+export function ChannelAvatar({ username, platform, size = 30, src }: { username: string; platform: Platform; size?: number; src?: string }) {
   return (
     <span className="channel-avatar" style={{ width: size, height: size, fontSize: size * 0.42 }}>
       {(username[0] || '?').toUpperCase()}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {src && <img src={src} alt="" className="channel-avatar__img" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.display = 'none'; }} />}
       <span className="channel-avatar__badge"><PlatformMark platform={platform} size={Math.round(size * 0.48)} /></span>
     </span>
   );

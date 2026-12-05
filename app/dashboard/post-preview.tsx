@@ -32,7 +32,7 @@ export function PostPreview({ accounts, text, images }: { accounts: Account[]; t
 function ThreadsCard({ account, text, images }: { account: Account; text: string; images: string[] }) {
   return (
     <article className="preview-card preview-card--threads">
-      <ChannelAvatar username={account.username} platform="threads" size={36} />
+      <ChannelAvatar username={account.username} platform="threads" size={36} src={account.avatar_url} />
       <div className="min-w-0 flex-1">
         <p className="preview-card__name">{account.username} <span>剛剛</span></p>
         {text ? <p className="preview-card__text">{text}</p> : <p className="preview-card__placeholder">內容會出現在這裡</p>}
@@ -50,7 +50,7 @@ function ThreadsCard({ account, text, images }: { account: Account; text: string
 function InstagramCard({ account, text, images }: { account: Account; text: string; images: string[] }) {
   return (
     <article className="preview-card preview-card--ig">
-      <header><ChannelAvatar username={account.username} platform="instagram" size={30} /><b>{account.username}</b></header>
+      <header><ChannelAvatar username={account.username} platform="instagram" size={30} src={account.avatar_url} /><b>{account.username}</b></header>
       <div className="preview-ig-image">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {images[0] ? <img src={`/api/media/${images[0]}`} alt="" /> : <span>Instagram 要放圖</span>}

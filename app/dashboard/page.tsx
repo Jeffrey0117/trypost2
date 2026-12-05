@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { isSending, useDashboard, PLATFORM_NAME, type Post, type PostStatus } from './dashboard-context';
@@ -18,8 +17,7 @@ const STATUS: Record<PostStatus, { label: string; tone: string }> = {
 const formatTime = (ms: number) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
 
 export default function PostsPage() {
-  const { accounts, posts, reload, channel, setChannel, openComposer, notice, setNotice } = useDashboard();
-  const [view, setView] = useState<'calendar' | 'list'>('calendar');
+  const { accounts, posts, reload, channel, setChannel, openComposer, notice, setNotice, view, setView } = useDashboard();
 
   const act = async (method: 'DELETE' | 'PATCH', post: Post) => {
     const res = method === 'DELETE'
@@ -51,7 +49,7 @@ export default function PostsPage() {
     <div className="p-6">
       <div className="posts-head">
         {current ? (
-          <h1 className="posts-head__title"><ChannelAvatar username={current.username} platform={current.platform} size={32} />@{current.username}<span>{PLATFORM_NAME[current.platform]}</span></h1>
+          <h1 className="posts-head__title"><ChannelAvatar username={current.username} platform={current.platform} size={32} src={current.avatar_url} />@{current.username}<span>{PLATFORM_NAME[current.platform]}</span></h1>
         ) : <h1 className="posts-head__title">貼文</h1>}
         {current && <button type="button" className="post-link text-xs" onClick={() => setChannel(null)}>看全部頻道</button>}
         <div className="posts-head__right">

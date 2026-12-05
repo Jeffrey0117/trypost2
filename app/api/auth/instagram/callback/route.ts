@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { initDB, logAudit } from '@/lib/db';
 import { requireUser } from '@/lib/auth';
 import { upsertAccount } from '@/lib/accounts';
+import { refreshProfile } from '@/lib/profiles';
 import { exchangeInstagramCode, exchangeInstagramLongLived, fetchInstagramProfile, instagramRedirectUri } from '@/lib/instagram-oauth';
 
 const IG_STATE_COOKIE = 'instagram-oauth-state';
@@ -44,6 +45,7 @@ export async function GET(req: NextRequest) {
   const profile = await fetchInstagramProfile(long.access_token);
   if ('error' in profile) return fail(profile.error);
 
-  upsertAccount(session.sub, { platform: 'instagram', threadsUserId: profile.userId, username: profile.username, token: long.access_token, expiresAt: Date.now() + long.expires_in * 1000 });
+  const connected = upsertAccount(session.sub, { platform: 'instagram', threadsUserId: profile.userId, username: profile.username, token: long.access_token, expiresAt: Date.now() + long.expires_in * 1000 });
+  await refreshProfile(connected.id);
   return back(`${DASHBOARD}?oauth_success=1`);
 }
