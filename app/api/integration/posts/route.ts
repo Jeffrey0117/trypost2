@@ -4,12 +4,17 @@ import { integrationOwner } from '@/lib/integration';
 import { listAccounts } from '@/lib/accounts';
 import { saveImage, validateOwnedMedia } from '@/lib/media';
 import { isVideoName, saveVideo, videoDuration } from '@/lib/video';
-import { createScheduledPost, publishDuePosts, validatePostInput } from '@/lib/manual-posts';
+import { createScheduledPost, getOwnedPosts, publishDuePosts, validatePostInput } from '@/lib/manual-posts';
+import { nextSlotForAccount } from '@/lib/slots';
 
 /**
- * Post now, on behalf of the owner's own tool.
- * Multipart: file (one video, or 1..10 images, repeated "file" fields; none = text-only Threads post), caption, account (username), platform (instagram|threads, default instagram).
- * Returns { id } at once; publishing runs in the background — poll GET /api/integration/posts/{id}.
+ * Hand a post over from the owner's own tool (AutoReel, 拍吧).
+ * Multipart fields:
+ *   file      one video, or 1..20 images (repeat the field); none = text-only Threads post
+ *   caption, account (username), platform (instagram | threads, default instagram)
+ *   when      "now" (default) | "next" (next free daily slot for that account) | epoch ms
+ *   slots     with when=next: the account's daily times, e.g. "12:00,20:00" (Taipei)
+ * Returns { id, scheduledAt } at once; "now" publishes in the background — poll GET /api/integration/posts?ids=…
  */
 export async function POST(req: NextRequest) {
   const owner = integrationOwner(req);
@@ -22,6 +27,9 @@ export async function POST(req: NextRequest) {
   const username = String(form.get('account') || '').replace(/^@/, '').trim().toLowerCase();
   const account = listAccounts(owner).find(a => a.platform === platform && a.username.toLowerCase() === username);
   if (!account) return NextResponse.json({ error: `trypost2 沒有連 ${platform} @${username}` }, { status: 404 });
+
+  const when = String(form.get('when') || form.get('scheduledAt') || 'now');
+  const scheduledAt = when === 'now' ? null : when === 'next' ? nextSlotForAccount(account.id, form.get('slots')) : Number(when);
 
   // No file is fine for a text-only Threads post; Instagram's own rule (needs media) is checked below.
   const files = form.getAll('file').filter((f): f is File => typeof f !== 'string');
@@ -36,14 +44,24 @@ export async function POST(req: NextRequest) {
   const media = validateOwnedMedia(owner, names);
   if (!media) return NextResponse.json({ error: '影片要單獨一篇，或最多 20 張圖' }, { status: 400 });
 
-  const caption = String(form.get('caption') || '');
   const input = validatePostInput({
-    accountId: account.id, text: caption, scheduledAt: null, platform, mediaCount: media.length,
+    accountId: account.id, text: String(form.get('caption') || ''), scheduledAt, platform, mediaCount: media.length,
     videoSeconds: media.length === 1 && isVideoName(media[0]) ? videoDuration(media[0]) : 0,
   });
   if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
 
-  const id = createScheduledPost(owner, account.id, input.text, Date.now(), media);
-  void publishDuePosts(id).catch(() => undefined);
-  return NextResponse.json({ id });
+  const at = input.scheduledAt ?? Date.now();
+  const id = createScheduledPost(owner, account.id, input.text, at, media);
+  if (input.scheduledAt === null) void publishDuePosts(id).catch(() => undefined);
+  return NextResponse.json({ id, scheduledAt: at });
+}
+
+/** ?ids=1,2,3 → [{ id, status, url, error, scheduledAt }] (status: scheduled | publishing | posted | failed | unknown | cancelled) */
+export async function GET(req: NextRequest) {
+  const owner = integrationOwner(req);
+  if (!owner) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  initDB();
+  const ids = (req.nextUrl.searchParams.get('ids') || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 200);
+  const posts = getOwnedPosts(owner, ids).map(p => ({ id: p.id, status: p.status, url: p.threads_url, error: p.error, scheduledAt: p.scheduled_at }));
+  return NextResponse.json({ posts });
 }

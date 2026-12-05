@@ -8,5 +8,7 @@ export async function GET(req: NextRequest) {
   const owner = integrationOwner(req);
   if (!owner) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   initDB();
-  return NextResponse.json({ accounts: listAccounts(owner).map(a => ({ platform: a.platform, username: a.username })) });
+  return NextResponse.json({
+    accounts: listAccounts(owner).map(a => ({ platform: a.platform, username: a.username, name: a.display_name, avatar: a.avatar_url })),
+  });
 }

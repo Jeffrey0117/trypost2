@@ -85,10 +85,10 @@ export function ownedPostInfo(ownerId: string, id: number): { platform: Platform
   return row ? { platform: row.platform, mediaCount: parseMedia(row.media).length } : null;
 }
 
-export function getOwnedPosts(ownerId: string, ids: number[]): { id: number; status: string; error: string | null; threads_url: string | null }[] {
+export function getOwnedPosts(ownerId: string, ids: number[]): { id: number; status: string; error: string | null; threads_url: string | null; scheduled_at: number }[] {
   if (ids.length === 0) return [];
-  return getDb().prepare(`SELECT id, status, error, threads_url FROM scheduled_posts WHERE id IN (${ids.map(() => '?').join(',')}) AND ${OWNED}`)
-    .all(...ids, ownerId) as unknown as { id: number; status: string; error: string | null; threads_url: string | null }[];
+  return getDb().prepare(`SELECT id, status, error, threads_url, scheduled_at FROM scheduled_posts WHERE id IN (${ids.map(() => '?').join(',')}) AND ${OWNED}`)
+    .all(...ids, ownerId) as unknown as { id: number; status: string; error: string | null; threads_url: string | null; scheduled_at: number }[];
 }
 
 /** Removes a post that has not gone out. Posted ones stay as history. */
