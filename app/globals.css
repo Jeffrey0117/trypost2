@@ -567,3 +567,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .ov-acct:hover .ov-acct__post, .ov-acct:focus-within .ov-acct__post { opacity: 1; }
 @media (hover: none) { .ov-acct .ov-acct__post { opacity: 1; } }
 .brutal-main .ov-accounts .ov-acct__post:hover { background: var(--ink) !important; opacity: 0.88; }
+/* the hidden 發文 button floats over the right edge so it never squeezes the name */
+.ov-acct { position: relative; }
+.brutal-main .ov-accounts .ov-acct__post { position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); margin: 0; box-shadow: 0 0 0 6px var(--hover) !important; }
