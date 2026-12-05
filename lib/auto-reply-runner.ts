@@ -1,6 +1,6 @@
 import { getAccountToken, type AccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
-import { logAudit } from './db';
+import { getDb, logAudit } from './db';
 import { accountOwner, notifyOwner } from './push';
 import {
   alreadyRepliedTo, claimComment, commentMatches, finishComment, listEnabledRules, setRuleError, type AutoReplyRule,
@@ -110,6 +110,7 @@ async function runRule(rule: AutoReplyRule): Promise<void> {
   try {
     for (const postId of await latestPosts(account)) {
       for (const comment of await commentsOn(account, postId)) {
+        recordSeen(rule.account_id, comment);
         if (replied >= MAX_REPLIES_PER_RUN) return;
         if (!(comment.timestamp >= rule.active_since)) continue;
         if (!commentMatches(rule, comment.text)) continue;
@@ -136,6 +137,12 @@ async function runRule(rule: AutoReplyRule): Promise<void> {
 async function notifyOwnerOfRule(accountId: number, text: string): Promise<void> {
   const owner = accountOwner(accountId);
   if (owner) await notifyOwner(owner, { title: '自動回覆停了', body: text, url: '/dashboard/auto-reply' });
+}
+
+/** Every comment we read (for the overview: comments vs replied, and when people comment). Duplicates ignored. */
+function recordSeen(accountId: number, comment: Comment): void {
+  if (!Number.isFinite(comment.timestamp)) return;
+  getDb().prepare('INSERT OR IGNORE INTO seen_comments (account_id, comment_id, commented_at, seen_at) VALUES (?, ?, ?, ?)').run(accountId, comment.id, comment.timestamp, Date.now());
 }
 
 let running = false;

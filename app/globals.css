@@ -394,3 +394,65 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .acct-stat em { font-style: normal; font-size: 0.75rem; color: var(--muted); }
 .acct-stat.is-zero b { color: var(--faint); }
 .acct-stat.is-warn b { color: #b42318; }
+/* 12-05 總覽 (app/dashboard/overview.tsx) */
+.ov h1{margin-bottom:1rem}
+.ov-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin-bottom:1rem}
+.brutal-main .ov-shortcuts>*{display:flex;align-items:center;gap:.75rem;border:0;border-radius:12px;background:var(--card);box-shadow:0 0 0 1px var(--line);padding:.85rem 1rem;font-size:.95rem;font-weight:600;color:var(--ink);text-decoration:none;cursor:pointer;text-align:left}
+.brutal-main .ov-shortcuts>*:hover{box-shadow:0 0 0 1px var(--line-strong)}
+.ov-ic{display:grid;place-items:center;width:2.4rem;height:2.4rem;border-radius:10px;background:#f1f1ef;color:var(--ink)}
+.ov-ic--main{background:var(--ink);color:#fff}
+.ov-card{margin-bottom:1rem;border-radius:14px;background:var(--card);box-shadow:0 0 0 1px var(--line);padding:1rem 1.15rem}
+.ov-card h2{display:flex;align-items:baseline;gap:.5rem;margin:0 0 .8rem;font-size:.95rem}
+.ov-card h2 span{font-size:.78rem;font-weight:400;color:var(--muted)}
+.ov-health{display:flex;align-items:center;gap:.4rem;margin:0 0 .8rem;font-size:.9rem;font-weight:600;color:#0a7d1f}
+.ov-health.is-bad{color:#b42318}
+.ov-nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
+.ov-num{display:flex;flex-direction:column}
+.ov-num b{font-size:1.7rem;font-variant-numeric:tabular-nums;line-height:1.2}
+.ov-num b.is-zero{color:var(--faint)}
+.ov-num span{font-size:.85rem;font-weight:600}
+.ov-num small{font-size:.75rem;color:var(--muted)}
+.ov-accounts{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.4rem}
+.brutal-main .ov-accounts button{display:flex;align-items:center;gap:.7rem;border:0;border-radius:10px;background:transparent;padding:.5rem;text-align:left;cursor:pointer;color:var(--ink)}
+.brutal-main .ov-accounts button:hover{background:var(--hover)}
+.ov-accounts span{display:flex;flex-direction:column;min-width:0}
+.ov-accounts b{overflow:hidden;font-size:.88rem;text-overflow:ellipsis;white-space:nowrap}
+.ov-accounts small{display:flex;align-items:center;gap:.35rem;font-size:.75rem;color:var(--muted)}
+.ov-accounts small i{width:7px;height:7px;border-radius:999px;background:#0aac23}
+.ov-accounts small i.is-bad{background:#dc3c3d}
+.ov-replies{display:grid;grid-template-columns:minmax(12rem,auto) 1fr;gap:1.5rem;align-items:center}
+.ov-hero{display:flex;flex-direction:column}
+.ov-hero small{font-size:.8rem;color:var(--muted)}
+.ov-hero b{font-size:2.4rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.ov-hero span{font-size:.85rem;font-weight:600}
+.ov-hero em{margin-top:.2rem;font-style:normal;font-size:.75rem;color:var(--muted)}
+.ov-status__bar{display:flex;gap:2px;height:10px;margin-bottom:.6rem}
+.ov-status__bar i{border-radius:4px;min-width:4px}
+.ov-status ul{display:flex;flex-direction:column;gap:.25rem;margin:0;padding:0;list-style:none;font-size:.8rem}
+.ov-status li{display:flex;align-items:center;gap:.45rem}
+.ov-status li i{width:9px;height:9px;border-radius:999px}
+.ov-status li b{margin-left:auto;font-variant-numeric:tabular-nums}
+.ov-status i.is-good{background:#0aac23}.ov-status i.is-none{background:#cfcfcc}.ov-status i.is-bad{background:#dc3c3d}
+.ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.ov-grid .ov-card{margin:0}
+.ov-empty{margin:0;font-size:.82rem;color:var(--muted)}
+.ov-empty a{color:#2563eb}
+.ov-bars__plot{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--line)}
+.ov-bars__col{position:relative;display:flex;flex:1;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.ov-bars__col i{width:100%;max-width:14px;border-radius:4px 4px 0 0;background:#257de0;min-height:0}
+.ov-bars__col span{font-size:.62rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.ov-bars__axis{display:flex;justify-content:space-between;margin-top:.3rem;font-size:.68rem;color:var(--muted)}
+.ov-split{margin-bottom:.8rem}
+.ov-split p{display:flex;justify-content:space-between;margin:0 0 .3rem;font-size:.85rem}
+.ov-split p b{font-weight:500;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.ov-split__track{height:8px;border-radius:999px;background:#ededeb;overflow:hidden}
+.ov-split__track i{display:block;height:100%;border-radius:999px;background:#257de0}
+.ov-rank{display:flex;flex-direction:column;gap:.6rem;margin:0;padding:0;list-style:none}
+.ov-rank li{display:grid;grid-template-columns:1fr auto;gap:.25rem .6rem;font-size:.82rem}
+.ov-rank li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ov-rank li b{font-weight:500;color:var(--muted)}
+.ov-rank .ov-split__track{grid-column:1/-1}
+.ov-heat{display:flex;flex-direction:column;gap:2px;font-size:.66rem;color:var(--muted)}
+.ov-heat__hours,.ov-heat__row{display:grid;grid-template-columns:2.4rem repeat(24,minmax(0,1fr));gap:2px;align-items:center}
+.ov-heat__row i{aspect-ratio:1;border-radius:3px;background:#f0f0ee}
+@media (max-width:900px){.ov-shortcuts,.ov-nums{grid-template-columns:repeat(2,minmax(0,1fr))}.ov-grid,.ov-replies{grid-template-columns:1fr}}

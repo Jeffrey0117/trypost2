@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, CalendarDays, History, LogOut, MessageCircleReply, Plus, Users, Zap } from 'lucide-react';
+import { BookOpen, LayoutDashboard, History, LogOut, MessageCircleReply, Plus, Users, Zap } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import { DashboardProvider, PLATFORM_NAME, useDashboard, type Platform } from './dashboard-context';
@@ -92,7 +92,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
             <Users className="h-4 w-4" strokeWidth={2} />帳號管理
           </Link>
           <button type="button" onClick={() => goPosts('calendar')} className={`brutal-nav-link sidebar-row ${onPosts && channel === null && view === 'calendar' ? 'brutal-nav-link--active' : ''}`}>
-            <CalendarDays className="h-4 w-4" strokeWidth={2} />排程月曆
+            <LayoutDashboard className="h-4 w-4" strokeWidth={2} />總覽
             {pending() > 0 && <span className="sidebar-count">{pending()}</span>}
           </button>
           <Link href="/dashboard/auto-reply" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/auto-reply' ? 'brutal-nav-link--active' : ''}`}>

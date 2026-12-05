@@ -435,6 +435,13 @@ function initPublishingTables(d: DatabaseSync): void {
       keys TEXT NOT NULL,
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS seen_comments (
+      account_id INTEGER NOT NULL,
+      comment_id TEXT NOT NULL,
+      commented_at INTEGER NOT NULL,
+      seen_at INTEGER NOT NULL,
+      PRIMARY KEY (account_id, comment_id)
+    );
     CREATE TABLE IF NOT EXISTS auto_reply_rules (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       owner_id TEXT NOT NULL,

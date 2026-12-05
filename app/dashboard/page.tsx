@@ -7,6 +7,7 @@ import { ChannelAvatar } from './channel-avatar';
 import { ScheduleCalendar } from './schedule-calendar';
 import { MediaThumb } from './media-thumb';
 import { AccountHeader } from './account-header';
+import { OverviewPage } from './overview';
 
 const STATUS: Record<PostStatus, { label: string; tone: string }> = {
   scheduled: { label: '排程中', tone: 'bg-gray-100' },
@@ -41,6 +42,8 @@ export default function PostsPage() {
   }
 
   const current = accounts.find(a => a.id === channel) ?? null;
+  // 12-05 首頁是總覽 (沒有月曆); 月曆只在點進某個帳號之後; 「貼文紀錄」= 全部帳號的清單
+  if (!current && view !== 'list') return <OverviewPage />;
   const shown = current ? posts.filter(p => p.account_id === current.id) : posts;
   const upcoming = shown.filter(p => p.status === 'scheduled' || p.status === 'publishing').sort((a, b) => a.scheduled_at - b.scheduled_at);
   const history = shown.filter(p => !upcoming.includes(p));
@@ -51,12 +54,12 @@ export default function PostsPage() {
     <div className="p-6">
       {current && <AccountHeader key={current.id} account={current} />}
       <div className="posts-head">
-        {current ? <h2 className="posts-head__title">@{current.username} 的貼文</h2> : <h1 className="posts-head__title">貼文</h1>}
+        {current ? <h2 className="posts-head__title">@{current.username} 的貼文</h2> : <h1 className="posts-head__title">貼文紀錄</h1>}
         <div className="posts-head__right">
-          <div className="compose-segment" role="tablist" aria-label="檢視方式">
+          {current && <div className="compose-segment" role="tablist" aria-label="檢視方式">
             <button type="button" role="tab" aria-selected={view === 'calendar'} className={view === 'calendar' ? 'is-on' : ''} onClick={() => setView('calendar')}>月曆</button>
             <button type="button" role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'is-on' : ''} onClick={() => setView('list')}>清單</button>
-          </div>
+          </div>}
           <button type="button" className="flex items-center gap-1.5 bg-black px-4 py-2 text-sm" onClick={() => openComposer()}><Plus className="h-4 w-4" />新增貼文</button>
         </div>
       </div>
@@ -68,16 +71,6 @@ export default function PostsPage() {
         </div>
       )}
 
-      {!current && (
-        <div className="posts-accounts" aria-label="點頭像幫這個帳號發文">
-          {accounts.map(account => (
-            <button key={account.id} type="button" className="posts-accounts__item" onClick={() => openComposer(null, [account.id])} title={`幫 @${account.username} 發文`}>
-              <ChannelAvatar username={account.username} platform={account.platform} size={44} src={account.avatar_url} />
-              <span>{account.username}</span>
-            </button>
-          ))}
-        </div>
-      )}
 
       {view === 'calendar' ? (
         <ScheduleCalendar posts={shown} onPickDay={at => openComposer(at)} />
