@@ -53,6 +53,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [scheduled, setScheduled] = useState(request.at !== null);
   const [when, setWhen] = useState(request.at !== null ? toLocalInput(request.at) : '');
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -99,6 +100,15 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     }
   };
 
+  // 12-05 拖檔進來 (整個視窗都接)
+  const onDrop = (event: React.DragEvent) => {
+    event.preventDefault();
+    setDragging(false);
+    const files = [...event.dataTransfer.files].filter(f => f.type.startsWith('image/') || f.type.startsWith('video/'));
+    if (files.length) void upload(files);
+  };
+  const onDragOver = (event: React.DragEvent) => { if ([...event.dataTransfer.types].includes('Files')) { event.preventDefault(); setDragging(true); } };
+
   const onPaste = (event: React.ClipboardEvent) => {
     const files = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'));
     if (files.length) { event.preventDefault(); void upload(files); }
@@ -130,7 +140,11 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : images.length > maxImages ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '';
 
   return (
-    <div className="composer brutal-main" role="dialog" aria-modal="true" aria-label="新貼文">
+    <>
+    <div className="composer-backdrop" onClick={close} aria-hidden="true" />
+    <div className={`composer brutal-main${dragging ? ' is-dragging' : ''}`} role="dialog" aria-modal="true" aria-label="新貼文"
+      onDragOver={onDragOver} onDragLeave={e => { if (e.currentTarget === e.target) setDragging(false); }} onDrop={onDrop}>
+      {dragging && <div className="composer-drop">放開就加進來（圖片或影片）</div>}
       <header className="composer__head">
         <button type="button" className="composer__close" aria-label="關閉" onClick={close}><X className="h-4 w-4" /></button>
         <h2>新貼文</h2>
@@ -158,7 +172,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
           </div>
 
           <div className="composer__card">
-            <textarea ref={editor} value={text} onChange={e => setText(e.target.value)} onPaste={onPaste} placeholder="想說什麼？（可以直接貼上圖片）" aria-label="貼文內容" className="composer__text" />
+            <textarea ref={editor} value={text} onChange={e => setText(e.target.value)} onPaste={onPaste} placeholder="想說什麼？（圖片、影片可以直接貼上或拖進來）" aria-label="貼文內容" className="composer__text" />
             {(images.length > 0 || uploading > 0) && (
               <div className="compose-images px-3 pb-3">
                 {images.map(name => (
@@ -194,5 +208,6 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
         </aside>
       </div>
     </div>
+    </>
   );
 }

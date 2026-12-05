@@ -165,3 +165,26 @@ export function reschedulePost(ownerId: string, id: number, scheduledAt: number)
     .run(scheduledAt, id, ownerId);
   return result.changes > 0;
 }
+
+/**
+ * "Also post this to Threads / IG": the same text and media, right now, on the owner's account with the same
+ * username on the other platform (Jeff connects both sides of each brand). Returns the new post id.
+ */
+export function crossPost(ownerId: string, postId: number): { id: number; platform: Platform; username: string } | { error: string } {
+  const db = getDb();
+  const src = db.prepare(`SELECT p.text, p.media, a.platform, a.username FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
+    WHERE p.id = ? AND a.owner_id = ?`).get(postId, ownerId) as { text: string; media: string; platform: Platform; username: string } | undefined;
+  if (!src) return { error: '找不到這篇' };
+  const other: Platform = src.platform === 'instagram' ? 'threads' : 'instagram';
+  const target = db.prepare('SELECT id, username FROM threads_accounts WHERE owner_id = ? AND platform = ? AND lower(username) = lower(?)')
+    .get(ownerId, other, src.username) as { id: number; username: string } | undefined;
+  if (!target) return { error: `沒有連 ${other === 'threads' ? 'Threads' : 'IG'} 的 @${src.username}` };
+  const media = parseMedia(src.media);
+  const video = media.length === 1 && media[0].endsWith('.mp4')
+    ? (db.prepare('SELECT duration FROM media WHERE name = ?').get(media[0]) as { duration: number | null } | undefined)?.duration ?? 0 : 0;
+  const input = validatePostInput({ accountId: target.id, text: src.text, scheduledAt: null, platform: other, mediaCount: media.length, videoSeconds: video });
+  if ('error' in input) return { error: input.error };
+  const id = createScheduledPost(ownerId, target.id, input.text, Date.now(), media);
+  logAudit('manual_post_crossposted', `from=${postId} to=${id}`);
+  return { id, platform: other, username: target.username };
+}

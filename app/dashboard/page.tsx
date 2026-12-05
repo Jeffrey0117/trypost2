@@ -8,6 +8,7 @@ import { ScheduleCalendar } from './schedule-calendar';
 import { MediaThumb } from './media-thumb';
 import { AccountHeader } from './account-header';
 import { OverviewPage } from './overview';
+import { counterpartOf, crossLabel, jobKind, newJob, requestCrossPost } from './cross-post';
 
 const STATUS: Record<PostStatus, { label: string; tone: string }> = {
   scheduled: { label: '排程中', tone: 'bg-gray-100' },
@@ -87,6 +88,14 @@ export default function PostsPage() {
 }
 
 function PostList({ posts, empty, onAction }: { posts: Post[]; empty: string; onAction: (method: 'DELETE' | 'PATCH', post: Post) => void }) {
+  const { accounts, setSendJob, setNotice, reload } = useDashboard();
+  // 12-05 已發出的 → 「也發到 Threads / IG」(另一邊同名帳號), 進度用發送彈窗看
+  const cross = async (post: Post) => {
+    const made = await requestCrossPost(post.id);
+    if ('error' in made) { setNotice(made.error); return; }
+    setSendJob(newJob([made.id], jobKind(post)));
+    void reload();
+  };
   if (posts.length === 0) return <p className="text-sm text-gray-400">{empty}</p>;
   return (
     <div className="bg-white">
@@ -108,6 +117,7 @@ function PostList({ posts, empty, onAction }: { posts: Post[]; empty: string; on
           {post.error && post.status !== 'posted' && <p className="mt-2 text-xs text-red-700">{post.error}</p>}
           <div className="mt-2 flex gap-3 text-xs">
             {post.status === 'posted' && post.threads_url && <a href={post.threads_url} target="_blank" rel="noopener noreferrer" className="text-blue-600">看貼文</a>}
+            {post.status === 'posted' && (() => { const target = counterpartOf(accounts, post.account_id); return target ? <button type="button" className="post-link" onClick={() => void cross(post)}>{crossLabel(target)} @{target.username}</button> : null; })()}
             {post.status === 'failed' && <button type="button" className="post-link" onClick={() => onAction('PATCH', post)}>重新發</button>}
             {(post.status === 'scheduled' || post.status === 'failed') && <button type="button" className="post-link" onClick={() => { if (confirm('確定刪掉這篇？')) onAction('DELETE', post); }}>刪除</button>}
           </div>

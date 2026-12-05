@@ -456,3 +456,18 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .ov-heat__hours,.ov-heat__row{display:grid;grid-template-columns:2.4rem repeat(24,minmax(0,1fr));gap:2px;align-items:center}
 .ov-heat__row i{aspect-ratio:1;border-radius:3px;background:#f0f0ee}
 @media (max-width:900px){.ov-shortcuts,.ov-nums{grid-template-columns:repeat(2,minmax(0,1fr))}.ov-grid,.ov-replies{grid-template-columns:1fr}}
+/* 12-05 發文視窗不再全螢幕: 置中、圓角、後面半透明; 拖檔進來有提示 */
+.composer-backdrop { position: fixed; inset: 0; z-index: 49; background: rgba(20, 20, 20, 0.4); }
+.composer { inset: 4vh max(2.5vw, calc((100vw - 1240px) / 2)); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25); }
+.composer__head { border-radius: 16px 16px 0 0; }
+.composer.is-dragging { box-shadow: 0 0 0 3px var(--ink), 0 24px 80px rgba(0, 0, 0, 0.25); }
+.composer-drop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(255, 255, 255, 0.86); font-size: 1.1rem; font-weight: 600; color: var(--ink); pointer-events: none; }
+@media (max-width: 700px) { .composer { inset: 0; border-radius: 0; } }
+/* 發送彈窗: 「好」和「也發到…」 */
+.send-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.3rem; }
+.send-links a { margin-top: 0 !important; }
+.send-cross { display: inline-flex; align-items: center; gap: 0.3rem; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--card); padding: 0.2rem 0.65rem; font-size: 0.78rem; font-weight: 600; color: var(--ink); cursor: pointer; }
+.send-cross:hover:not(:disabled) { background: var(--hover); }
+.send-cross:disabled { opacity: 0.6; cursor: wait; }
+.send-done { border: 0; border-radius: 8px; background: var(--ink); padding: 0.5rem 1.4rem; font-size: 0.9rem; font-weight: 600; color: #fff; cursor: pointer; }
+.send-error--box { margin: 0.6rem 0 0 !important; }
