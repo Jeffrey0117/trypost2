@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ImagePlus, Loader2, X } from 'lucide-react';
 import { useDashboard, PLATFORM_NAME, type Account, type ComposerRequest, type Platform } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
+import { MediaThumb, isVideo } from './media-thumb';
 import { PostPreview } from './post-preview';
 import { WhenPicker, toLocalInput } from './when-picker';
 
@@ -41,6 +42,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const needsImage = chosen.some(a => LIMITS[a.platform].needsImage) && images.length === 0;
   const length = [...text].length;
   const dirty = text.trim().length > 0 || images.length > 0;
+  const hasVideo = images.some(isVideo);
 
   const close = useCallback(() => { if (!dirty || confirm('還沒送出，確定關掉？')) closeComposer(); }, [dirty, closeComposer]);
 
@@ -58,6 +60,10 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const toggle = (id: number) => setSelected(current => current.includes(id) ? current.filter(v => v !== id) : [...current, id]);
 
   const upload = async (files: File[]) => {
+    // A post is either images or one video (that is what Reels / Threads video take).
+    const videos = files.filter(f => f.type.startsWith('video/'));
+    if (videos.length && (files.length > 1 || images.length > 0)) { setError('影片要自己一篇，不能和圖片或別的影片一起'); return; }
+    if (hasVideo) { setError('這篇已經有影片了'); return; }
     const room = maxImages - images.length;
     if (files.length > room) setError(`一篇最多 ${maxImages} 張圖`);
     for (const file of files.slice(0, Math.max(room, 0))) {
@@ -67,7 +73,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
       const res = await fetch('/api/media', { method: 'POST', body: form }).catch(() => null);
       const data = res ? await res.json().catch(() => ({})) : {};
       setUploading(n => n - 1);
-      if (!res?.ok || !data.name) { setError(data.error || '圖片上傳失敗'); continue; }
+      if (!res?.ok || !data.name) { setError(data.error || '上傳失敗'); continue; }
       setImages(current => [...current, data.name as string]);
     }
   };
@@ -96,7 +102,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   };
 
   const canSubmit = selected.length > 0 && dirty && !needsImage && images.length <= maxImages && length <= maxText && !busy && uploading === 0 && (!scheduled || Boolean(when));
-  const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖' : images.length > maxImages ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '';
+  const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : images.length > maxImages ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '';
 
   return (
     <div className="composer brutal-main" role="dialog" aria-modal="true" aria-label="新貼文">
@@ -132,19 +138,18 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
               <div className="compose-images px-3 pb-3">
                 {images.map(name => (
                   <div key={name} className="compose-thumb">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/api/media/${name}`} alt="" />
-                    <button type="button" aria-label="移除這張圖" onClick={() => setImages(current => current.filter(n => n !== name))}><X className="h-3 w-3" /></button>
+                    <MediaThumb name={name} />
+                    <button type="button" aria-label="移除" onClick={() => setImages(current => current.filter(n => n !== name))}><X className="h-3 w-3" /></button>
                   </div>
                 ))}
-                {uploading > 0 && <div className="compose-thumb compose-thumb--loading"><Loader2 className="h-4 w-4 animate-spin" /></div>}
+                {uploading > 0 && <div className="compose-thumb compose-thumb--loading" title="影片要處理一下，長片會久一點"><Loader2 className="h-4 w-4 animate-spin" /></div>}
               </div>
             )}
             <div className="composer__toolbar">
-              <button type="button" onClick={() => fileInput.current?.click()} disabled={images.length >= maxImages} className="flex items-center gap-1.5 px-3 py-1.5 text-sm">
-                <ImagePlus className="h-4 w-4" />圖片{images.length > 0 && ` ${images.length}/${maxImages}`}
+              <button type="button" onClick={() => fileInput.current?.click()} disabled={images.length >= maxImages || hasVideo} className="flex items-center gap-1.5 px-3 py-1.5 text-sm">
+                <ImagePlus className="h-4 w-4" />圖片 / 影片{images.length > 0 && !hasVideo && ` ${images.length}/${maxImages}`}
               </button>
-              <input ref={fileInput} type="file" accept="image/jpeg,image/png" multiple hidden onChange={e => { void upload([...(e.target.files || [])]); e.target.value = ''; }} />
+              <input ref={fileInput} type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" multiple hidden onChange={e => { void upload([...(e.target.files || [])]); e.target.value = ''; }} />
               <span className={`ml-auto text-xs ${length > maxText ? 'text-red-700' : 'text-gray-500'}`}>{length} / {maxText}</span>
             </div>
           </div>

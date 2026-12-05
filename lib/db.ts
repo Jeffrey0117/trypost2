@@ -429,6 +429,12 @@ function initPublishingTables(d: DatabaseSync): void {
       posted_at INTEGER
     );
     CREATE INDEX IF NOT EXISTS idx_scheduled_posts_due ON scheduled_posts(status, scheduled_at);
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      endpoint TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      keys TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS auto_reply_rules (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       owner_id TEXT NOT NULL,
@@ -463,6 +469,8 @@ function initPublishingTables(d: DatabaseSync): void {
   const accountCols = d.prepare("SELECT name FROM pragma_table_info('threads_accounts')").all() as { name: string }[];
   if (!accountCols.some(c => c.name === 'persona')) d.exec("ALTER TABLE threads_accounts ADD COLUMN persona TEXT NOT NULL DEFAULT ''");
   if (!accountCols.some(c => c.name === 'avatar_url')) d.exec("ALTER TABLE threads_accounts ADD COLUMN display_name TEXT NOT NULL DEFAULT ''; ALTER TABLE threads_accounts ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''");
+  const mediaCols = d.prepare("SELECT name FROM pragma_table_info('media')").all() as { name: string }[];
+  if (!mediaCols.some(c => c.name === 'duration')) d.exec('ALTER TABLE media ADD COLUMN duration REAL');
   const postCols = d.prepare("SELECT name FROM pragma_table_info('scheduled_posts')").all() as { name: string }[];
   if (!postCols.some(c => c.name === 'media')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN media TEXT NOT NULL DEFAULT '[]'");
 }

@@ -9,6 +9,7 @@ import { DashboardProvider, PLATFORM_NAME, useDashboard, type Platform } from '.
 import { ChannelAvatar, PlatformMark } from './channel-avatar';
 import { ComposerDialog } from './composer-dialog';
 import { BrandMark } from './brand-mark';
+import { PushToggle } from './push-toggle';
 
 // TryPost layout: big "new post" button, the posts view, then every connected channel (click to filter, + to connect).
 // The upstream AI-pipeline pages still exist by URL but are off and hidden.
@@ -132,6 +133,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
               <span className="brutal-kill__dot" aria-hidden="true" />{killSwitch ? '急停中，點一下恢復' : '自動發文中'}
             </button>
           )}
+          <PushToggle />
           <button onClick={logout} className="brutal-logout"><LogOut className="h-4 w-4" strokeWidth={2} />{t.logout}</button>
         </div>
       </aside>

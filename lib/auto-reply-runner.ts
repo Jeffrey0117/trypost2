@@ -1,6 +1,7 @@
 import { getAccountToken, type AccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
 import { logAudit } from './db';
+import { accountOwner, notifyOwner } from './push';
 import {
   alreadyRepliedTo, claimComment, commentMatches, finishComment, listEnabledRules, setRuleError, type AutoReplyRule,
 } from './auto-reply-store';
@@ -124,9 +125,17 @@ async function runRule(rule: AutoReplyRule): Promise<void> {
     setRuleError(rule.id, null);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    setRuleError(rule.id, isPermissionError(message) ? `@${account.username} 要重新授權才能自動回覆（到帳號頁按「重新授權」）` : message.slice(0, 300));
+    const text = isPermissionError(message) ? `@${account.username} 要重新授權才能自動回覆（到帳號頁按「重新授權」）` : message.slice(0, 300);
+    // Tell the owner once, when the rule first breaks, not every few minutes.
+    if (!rule.last_error) void notifyOwnerOfRule(rule.account_id, text);
+    setRuleError(rule.id, text);
     logAudit('auto_reply_error', `rule=${rule.id} ${message.slice(0, 200)}`);
   }
+}
+
+async function notifyOwnerOfRule(accountId: number, text: string): Promise<void> {
+  const owner = accountOwner(accountId);
+  if (owner) await notifyOwner(owner, { title: '自動回覆停了', body: text, url: '/dashboard/auto-reply' });
 }
 
 let running = false;

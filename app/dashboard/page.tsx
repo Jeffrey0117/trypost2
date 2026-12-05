@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { isSending, useDashboard, PLATFORM_NAME, type Post, type PostStatus } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 import { ScheduleCalendar } from './schedule-calendar';
+import { MediaThumb } from './media-thumb';
 
 const STATUS: Record<PostStatus, { label: string; tone: string }> = {
   scheduled: { label: '排程中', tone: 'bg-gray-100' },
@@ -107,8 +108,7 @@ function PostList({ posts, empty, onAction }: { posts: Post[]; empty: string; on
           {post.text && <p className="mt-2 whitespace-pre-wrap text-sm">{post.text}</p>}
           {post.media.length > 0 && (
             <div className="compose-images mt-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {post.media.map(name => <div key={name} className="compose-thumb compose-thumb--small"><img src={`/api/media/${name}`} alt="" /></div>)}
+              {post.media.map(name => <div key={name} className="compose-thumb compose-thumb--small"><MediaThumb name={name} /></div>)}
             </div>
           )}
           {post.error && post.status !== 'posted' && <p className="mt-2 text-xs text-red-700">{post.error}</p>}

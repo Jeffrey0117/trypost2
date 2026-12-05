@@ -4,6 +4,7 @@ import { requireSameOrigin, requireUser, type Session } from '@/lib/auth';
 import { listAccounts } from '@/lib/accounts';
 import { cancelScheduledPost, createScheduledPost, getOwnedPosts, listScheduledPosts, ownedPostInfo, publishDuePosts, updateScheduledPost, validatePostInput } from '@/lib/manual-posts';
 import { validateOwnedMedia } from '@/lib/media';
+import { isVideoName, videoDuration } from '@/lib/video';
 
 function guard(req: NextRequest, write: boolean): Session | NextResponse {
   const session = requireUser(req);
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
   for (const accountId of accountIds) {
     const platform = platformOf.get(Number(accountId));
     if (!platform) return NextResponse.json({ error: '找不到這個帳號' }, { status: 400 });
-    const input = validatePostInput({ accountId, text: body?.text, scheduledAt: body?.scheduledAt, platform, mediaCount: media.length });
+    const input = validatePostInput({ accountId, text: body?.text, scheduledAt: body?.scheduledAt, platform, mediaCount: media.length, videoSeconds: media.length === 1 && isVideoName(media[0]) ? videoDuration(media[0]) : 0 });
     if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
     inputs.push(input);
   }

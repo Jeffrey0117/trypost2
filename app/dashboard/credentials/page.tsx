@@ -74,6 +74,8 @@ function AccountsContent() {
         </div>
       </div>
 
+      <div className="accounts-layout">
+        <div className="min-w-0">
       {shown.length === 0 ? (
         <section className="bg-white p-6 text-sm text-gray-500">
           還沒有 {PLATFORM_NAME[tab]} 帳號。照下面三步加。
@@ -96,7 +98,8 @@ function AccountsContent() {
           ))}
         </ul>
       )}
-      <section className="account-steps mt-6">
+        </div>
+      <section className="account-steps">
         <h2>新增 {PLATFORM_NAME[tab]} 帳號</h2>
         <ol>
           <li>
@@ -118,6 +121,7 @@ function AccountsContent() {
           </li>
         </ol>
       </section>
+      </div>
     </div>
   );
 }

@@ -1,11 +1,14 @@
 import { getAccountToken, type AccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
-import { instagramSafeImage, publicImageUrl } from './media';
+import { instagramSafeImage, publicMediaUrl } from './media';
+import { isVideoName } from './video';
 
 // Both platforms publish the same way: create container(s) → wait until Meta has processed them → publish → read permalink.
 const THREADS_GRAPH = 'https://graph.threads.net/v1.0';
 const CONTAINER_POLL_MS = Number(process.env.PUBLISH_POLL_MS || 3000);
 const CONTAINER_TIMEOUT_MS = 90_000;
+// Meta transcodes videos itself; a minute-long Reel can take several minutes.
+const VIDEO_TIMEOUT_MS = 15 * 60_000;
 
 export type PublishOutcome = { posted: true; threadsId: string; url: string } | { posted: false; error: string; uncertain: boolean };
 type Result = { id: string } | { error: string };
@@ -61,8 +64,8 @@ async function createContainer(p: Platform, account: AccountToken, params: Recor
 }
 
 /** Image containers are processed asynchronously; publishing before FINISHED fails. */
-async function waitUntilReady(p: Platform, containerId: string, token: string): Promise<string | null> {
-  const deadline = Date.now() + CONTAINER_TIMEOUT_MS;
+async function waitUntilReady(p: Platform, containerId: string, token: string, timeoutMs = CONTAINER_TIMEOUT_MS): Promise<string | null> {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const url = new URL(`${p.graph}/${containerId}`);
     url.searchParams.set('fields', p.statusFields);
@@ -70,16 +73,16 @@ async function waitUntilReady(p: Platform, containerId: string, token: string): 
     const { data } = await graphCall(url, 'GET');
     const status = p.readStatus(data);
     if (status === 'FINISHED') return null;
-    if (status === 'ERROR' || status === 'EXPIRED') return `${p.label} 處理圖片失敗：${String(data.error_message || data.status || status)}`;
+    if (status === 'ERROR' || status === 'EXPIRED') return `${p.label} 處理失敗：${String(data.error_message || data.status || status)}`;
     await new Promise(resolve => setTimeout(resolve, CONTAINER_POLL_MS));
   }
-  return `${p.label} 處理圖片太久，請稍後重新發`;
+  return `${p.label} 處理太久，請稍後重新發`;
 }
 
-async function createReady(p: Platform, account: AccountToken, params: Record<string, string>): Promise<Result> {
+async function createReady(p: Platform, account: AccountToken, params: Record<string, string>, timeoutMs?: number): Promise<Result> {
   const created = await createContainer(p, account, params);
   if ('error' in created) return created;
-  const problem = await waitUntilReady(p, created.id, account.token);
+  const problem = await waitUntilReady(p, created.id, account.token, timeoutMs);
   return problem ? { error: problem } : created;
 }
 
@@ -96,16 +99,19 @@ async function carousel(p: Platform, account: AccountToken, imageUrls: string[],
 async function threadsContainer(account: AccountToken, text: string, media: string[]): Promise<Result> {
   const caption: Record<string, string> = text ? { text } : {};
   if (media.length === 0) return createContainer(THREADS, account, { media_type: 'TEXT', ...caption });
-  const urls = media.map(publicImageUrl);
+  if (isVideoName(media[0])) return createReady(THREADS, account, { media_type: 'VIDEO', video_url: publicMediaUrl(media[0]), ...caption }, VIDEO_TIMEOUT_MS);
+  const urls = media.map(publicMediaUrl);
   if (urls.length === 1) return createReady(THREADS, account, { media_type: 'IMAGE', image_url: urls[0], ...caption });
   return carousel(THREADS, account, urls, caption);
 }
 
 async function instagramContainer(account: AccountToken, text: string, media: string[]): Promise<Result> {
-  if (media.length === 0) return { error: 'Instagram 一定要有圖片' };
+  if (media.length === 0) return { error: 'Instagram 一定要有圖片或影片' };
   const caption: Record<string, string> = text ? { caption: text } : {};
+  // A video goes out as a Reel and also shows on the profile grid.
+  if (isVideoName(media[0])) return createReady(INSTAGRAM, account, { media_type: 'REELS', video_url: publicMediaUrl(media[0]), share_to_feed: 'true', ...caption }, VIDEO_TIMEOUT_MS);
   const urls: string[] = [];
-  for (const name of media) urls.push(publicImageUrl(await instagramSafeImage(name)));
+  for (const name of media) urls.push(publicMediaUrl(await instagramSafeImage(name)));
   if (urls.length === 1) return createReady(INSTAGRAM, account, { image_url: urls[0], ...caption });
   return carousel(INSTAGRAM, account, urls, caption);
 }

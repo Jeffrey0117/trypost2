@@ -1,14 +1,16 @@
 import { getDb, getSetting, logAudit } from './db';
+import { accountOwner, notifyOwner } from './push';
 import { publishPost, type PublishOutcome } from './meta-publish';
 
 import type { Platform } from './accounts';
 
 // What each platform accepts in one post.
-export const PLATFORM_LIMITS: Record<Platform, { label: string; maxText: number; maxImages: number; needsImage: boolean }> = {
-  threads: { label: 'Threads', maxText: 500, maxImages: 20, needsImage: false },
-  instagram: { label: 'Instagram', maxText: 2200, maxImages: 10, needsImage: true },
+export const PLATFORM_LIMITS: Record<Platform, { label: string; maxText: number; maxImages: number; needsImage: boolean; maxVideoSec: number }> = {
+  threads: { label: 'Threads', maxText: 500, maxImages: 20, needsImage: false, maxVideoSec: 5 * 60 },
+  instagram: { label: 'Instagram', maxText: 2200, maxImages: 10, needsImage: true, maxVideoSec: 15 * 60 },
 };
-const STALE_PUBLISHING_MS = 10 * 60 * 1000;
+// Videos can take Meta several minutes to process, so give a publish attempt plenty of time before calling it stuck.
+const STALE_PUBLISHING_MS = 30 * 60 * 1000;
 
 export type ScheduledPostStatus = 'scheduled' | 'publishing' | 'posted' | 'failed' | 'unknown' | 'cancelled';
 
@@ -27,15 +29,16 @@ export interface ScheduledPost {
   posted_at: number | null;
 }
 
-export function validatePostInput(input: { accountId: unknown; text: unknown; scheduledAt: unknown; platform?: Platform; mediaCount?: number }): { accountId: number; text: string; scheduledAt: number | null } | { error: string } {
+export function validatePostInput(input: { accountId: unknown; text: unknown; scheduledAt: unknown; platform?: Platform; mediaCount?: number; videoSeconds?: number }): { accountId: number; text: string; scheduledAt: number | null } | { error: string } {
   const accountId = Number(input.accountId);
   if (!Number.isInteger(accountId) || accountId <= 0) return { error: '請選一個帳號' };
   const limits = PLATFORM_LIMITS[input.platform ?? 'threads'];
   const mediaCount = input.mediaCount ?? 0;
   const text = typeof input.text === 'string' ? input.text.trim() : '';
-  if (limits.needsImage && mediaCount === 0) return { error: `${limits.label} 一定要有圖片` };
+  if (limits.needsImage && mediaCount === 0) return { error: `${limits.label} 一定要有圖片或影片` };
   if (!text && mediaCount === 0) return { error: '內容不能空白' };
   if ([...text].length > limits.maxText) return { error: `${limits.label} 一篇最多 ${limits.maxText} 字` };
+  if ((input.videoSeconds ?? 0) > limits.maxVideoSec) return { error: `${limits.label} 影片最長 ${limits.maxVideoSec / 60} 分鐘` };
   if (mediaCount > limits.maxImages) return { error: `${limits.label} 一篇最多 ${limits.maxImages} 張圖` };
   if (input.scheduledAt === null || input.scheduledAt === undefined || input.scheduledAt === '') return { accountId, text, scheduledAt: null };
   const scheduledAt = Number(input.scheduledAt);
@@ -122,25 +125,24 @@ async function publishOne(id: number): Promise<void> {
   const status = outcome.uncertain ? 'unknown' : 'failed';
   db.prepare('UPDATE scheduled_posts SET status = ?, error = ? WHERE id = ?').run(status, outcome.error, id);
   logAudit('manual_post_failed', `id=${id} ${status}`);
+  const owner = accountOwner(row.account_id);
+  if (owner) void notifyOwner(owner, { title: status === 'unknown' ? '不確定有沒有發出' : '發文失敗', body: outcome.error.slice(0, 180) });
 }
 
-let running = false;
 
-/** Publishes every scheduled post that is due. Safe to call often; one pass at a time. */
+/** Publishes every scheduled post that is due. Safe to call often, even while an earlier pass is still running. */
 export async function publishDuePosts(onlyId?: number): Promise<void> {
-  if (running && onlyId === undefined) return;
   if (getSetting('kill_switch') === 'true') return;
-  running = onlyId === undefined ? true : running;
-  try {
-    const db = getDb();
+  const db = getDb();
+  {
     // A crash mid-publish leaves the row in 'publishing'; we cannot know if it went out, so flag it instead of resending.
     db.prepare("UPDATE scheduled_posts SET status = 'unknown', error = '發文中途中斷，請到 Threads 確認有沒有發出' WHERE status = 'publishing' AND attempted_at < ?")
       .run(Date.now() - STALE_PUBLISHING_MS);
     const due = onlyId !== undefined
       ? db.prepare("SELECT id FROM scheduled_posts WHERE id = ? AND status = 'scheduled'").all(onlyId) as { id: number }[]
       : db.prepare("SELECT id FROM scheduled_posts WHERE status = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at LIMIT 20").all(Date.now()) as { id: number }[];
-    for (const { id } of due) await publishOne(id);
-  } finally {
-    if (onlyId === undefined) running = false;
+    // Posts are claimed one by one (status scheduled → publishing), so overlapping passes never send twice,
+    // and a video Meta takes minutes to process does not hold up the others.
+    await Promise.all(due.map(({ id }) => publishOne(id)));
   }
 }

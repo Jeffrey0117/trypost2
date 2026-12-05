@@ -9,8 +9,8 @@ import { DATA_DIR, getDb } from './db';
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_IMAGES = 20;
 const MEDIA_DIR = path.join(DATA_DIR, 'media');
-const NAME_PATTERN = /^[a-f0-9]{32}\.(jpg|png)$/;
-const SERVE_PATTERN = /^[a-f0-9]{32}(-ig)?\.(jpg|png)$/;
+const NAME_PATTERN = /^[a-f0-9]{32}\.(jpg|png|mp4)$/;
+const SERVE_PATTERN = /^[a-f0-9]{32}(-ig)?\.(jpg|png|mp4)$/;
 const MAX_EDGE = 2160;
 // Instagram feed images must sit between 4:5 (portrait) and 1.91:1 (landscape).
 const IG_MIN_RATIO = 4 / 5;
@@ -40,11 +40,14 @@ export async function saveImage(ownerId: string, bytes: Buffer): Promise<{ name:
   return { name };
 }
 
-export function readImage(name: string): { bytes: Buffer; type: string } | null {
+const TYPES: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4' };
+
+/** A stored upload, for serving. Videos are streamed (with range support), so this returns the path, not the bytes. */
+export function mediaFile(name: string): { file: string; size: number; type: string } | null {
   if (!SERVE_PATTERN.test(name)) return null;
   const file = path.join(MEDIA_DIR, name);
   if (!fs.existsSync(file)) return null;
-  return { bytes: fs.readFileSync(file), type: name.endsWith('.png') ? 'image/png' : 'image/jpeg' };
+  return { file, size: fs.statSync(file).size, type: TYPES[name.split('.').pop() as string] };
 }
 
 /**
@@ -80,12 +83,14 @@ export function validateOwnedMedia(ownerId: string, value: unknown): string[] | 
   if (!Array.isArray(value) || value.length > MAX_IMAGES) return null;
   const names = value.filter((v): v is string => typeof v === 'string' && NAME_PATTERN.test(v));
   if (names.length !== value.length) return null;
+  // A post is either images or a single video.
+  if (names.some(n => n.endsWith('.mp4')) && names.length > 1) return null;
   const stmt = getDb().prepare('SELECT 1 FROM media WHERE name = ? AND owner_id = ?');
   return names.every(name => stmt.get(name, ownerId)) ? names : null;
 }
 
-export function publicImageUrl(name: string): string {
+export function publicMediaUrl(name: string): string {
   const origin = (process.env.APP_PUBLIC_URL || process.env.NEXTAUTH_URL || '').replace(/\/$/, '');
-  if (!origin) throw new Error('APP_PUBLIC_URL 沒設定，抓不到圖片');
+  if (!origin) throw new Error('APP_PUBLIC_URL 沒設定，Meta 抓不到檔案');
   return `${origin}/api/media/${name}`;
 }

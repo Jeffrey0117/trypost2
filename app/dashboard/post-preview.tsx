@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { PLATFORM_NAME, type Account, type Platform } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
+import { MediaThumb } from './media-thumb';
 
 // Live preview per network, like TryPost's right-hand panel. One card per platform picked.
 export function PostPreview({ accounts, text, images }: { accounts: Account[]; text: string; images: string[] }) {
@@ -38,8 +39,7 @@ function ThreadsCard({ account, text, images }: { account: Account; text: string
         {text ? <p className="preview-card__text">{text}</p> : <p className="preview-card__placeholder">內容會出現在這裡</p>}
         {images.length > 0 && (
           <div className="preview-threads-images">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {images.map(name => <img key={name} src={`/api/media/${name}`} alt="" />)}
+            {images.map(name => <MediaThumb key={name} name={name} controls />)}
           </div>
         )}
       </div>
@@ -52,8 +52,7 @@ function InstagramCard({ account, text, images }: { account: Account; text: stri
     <article className="preview-card preview-card--ig">
       <header><ChannelAvatar username={account.username} platform="instagram" size={30} src={account.avatar_url} /><b>{account.username}</b></header>
       <div className="preview-ig-image">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {images[0] ? <img src={`/api/media/${images[0]}`} alt="" /> : <span>Instagram 要放圖</span>}
+        {images[0] ? <MediaThumb name={images[0]} controls /> : <span>Instagram 要放圖或影片</span>}
         {images.length > 1 && <span className="preview-ig-count">1/{images.length}</span>}
       </div>
       {images.length > 1 && <div className="preview-ig-dots">{images.map((name, i) => <i key={name} className={i === 0 ? 'is-on' : ''} />)}</div>}

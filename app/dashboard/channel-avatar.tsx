@@ -1,22 +1,20 @@
 'use client';
 
+import { siInstagram, siThreads } from 'simple-icons';
 import type { Platform } from './dashboard-context';
 
-// Initial in a circle with the network's mark in the corner, as TryPost shows channels.
+// The networks' official glyphs (Simple Icons, CC0), white on the brand colour.
+const MARKS: Record<Platform, { title: string; path: string; bg: string; radius: number }> = {
+  instagram: { title: 'Instagram', path: siInstagram.path, bg: `#${siInstagram.hex}`, radius: 6 },
+  threads: { title: 'Threads', path: siThreads.path, bg: '#000000', radius: 12 },
+};
+
 export function PlatformMark({ platform, size = 14 }: { platform: Platform; size?: number }) {
-  if (platform === 'instagram') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" aria-label="Instagram" className="platform-mark platform-mark--ig">
-        <rect x="1" y="1" width="22" height="22" rx="6" />
-        <rect x="6" y="6" width="12" height="12" rx="6" fill="none" stroke="#fff" strokeWidth="2.2" />
-        <circle cx="17.6" cy="6.4" r="1.3" fill="#fff" />
-      </svg>
-    );
-  }
+  const mark = MARKS[platform];
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-label="Threads" className="platform-mark platform-mark--threads">
-      <circle cx="12" cy="12" r="11" />
-      <text x="12" y="16.6" textAnchor="middle" fontSize="14" fontWeight="700" fill="#fff" fontFamily="Arial, sans-serif">@</text>
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-label={mark.title} className="platform-mark">
+      <rect width="24" height="24" rx={mark.radius} fill={mark.bg} />
+      <path d={mark.path} fill="#fff" transform="translate(5 5) scale(0.5833)" />
     </svg>
   );
 }
