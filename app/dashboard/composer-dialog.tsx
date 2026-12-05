@@ -171,12 +171,12 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   return (
     <>
     <div className="composer-backdrop" onClick={close} aria-hidden="true" />
-    <div className={`composer brutal-main${dragging ? ' is-dragging' : ''}`} role="dialog" aria-modal="true" aria-label="新貼文"
+    <div className={`composer brutal-main${dragging ? ' is-dragging' : ''}`} role="dialog" aria-modal="true" aria-label="發布貼文"
       onDragOver={onDragOver} onDragLeave={e => { if (e.currentTarget === e.target) setDragging(false); }} onDrop={onDrop}>
       {dragging && <div className="composer-drop">放開就加進來（圖片或影片）</div>}
       <header className="composer__head">
         <button type="button" className="composer__close" aria-label="關閉" onClick={close}><X className="h-4 w-4" /></button>
-        <h2>新貼文</h2>
+        <h2>發布貼文</h2>
         <div className="composer__actions">
           <button type="button" className="composer__time-link" onClick={() => setMode(!scheduled)}>{scheduled ? '不指定時間' : '指定時間'}</button>
           <button type="button" disabled={!canSubmit || (scheduled && !when)} onClick={() => void submit('later')} className="composer__queue px-4 py-2 text-sm"

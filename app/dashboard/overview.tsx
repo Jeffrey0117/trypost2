@@ -41,7 +41,7 @@ export function OverviewPage() {
     <div className="p-6 ov">
       <h1>總覽</h1>
       <div className="ov-shortcuts">
-        <button type="button" onClick={() => openComposer()}><span className="ov-ic ov-ic--main"><Send className="h-5 w-5" /></span>一鍵發文</button>
+        <button type="button" onClick={() => openComposer()}><span className="ov-ic ov-ic--main"><Send className="h-5 w-5" /></span>發布貼文</button>
         <Link href="/dashboard/auto-reply"><span className="ov-ic"><Zap className="h-5 w-5" /></span>自動回覆</Link>
         <Link href="/dashboard/credentials"><span className="ov-ic"><Users className="h-5 w-5" /></span>帳號管理</Link>
         <Link href="/dashboard/history"><span className="ov-ic"><History className="h-5 w-5" /></span>貼文紀錄</Link>
@@ -68,7 +68,7 @@ export function OverviewPage() {
                 <ChannelAvatar username={a.username} platform={a.platform} size={40} src={a.avatar_url} />
                 <span><b>@{a.username}</b><small><i className={isExpired(a.expires_at) ? 'is-bad' : ''} />{PLATFORM_NAME[a.platform]}</small></span>
               </button>
-              <button type="button" className="ov-acct__post" onClick={() => openComposer(null, [a.id])}><Pencil className="h-3.5 w-3.5" />發文</button>
+              <button type="button" className="ov-acct__post" onClick={() => openComposer(null, [a.id])}><Pencil className="h-3.5 w-3.5" />發布貼文</button>
             </div>
           ))}
         </div>

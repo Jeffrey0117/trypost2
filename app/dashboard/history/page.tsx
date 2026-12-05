@@ -14,7 +14,7 @@ export default function AllPostsPage() {
       <div className="posts-head">
         <h1 className="posts-head__title">貼文紀錄</h1>
         <div className="posts-head__right">
-          <button type="button" className="flex items-center gap-1.5 bg-black px-4 py-2 text-sm" onClick={() => openComposer()}><Plus className="h-4 w-4" />新增貼文</button>
+          <button type="button" className="flex items-center gap-1.5 bg-black px-4 py-2 text-sm" onClick={() => openComposer()}><Plus className="h-4 w-4" />發布貼文</button>
         </div>
       </div>
       <PostsStatus posts={posts} />

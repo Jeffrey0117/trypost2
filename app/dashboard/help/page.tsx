@@ -24,7 +24,7 @@ export default function HelpPage() {
         <section className="bg-white">
           <h2>發文</h2>
           <ol>
-            <li>左上「新增貼文」。</li>
+            <li>左上「發布貼文」。</li>
             <li>點上面的頭像選要發的帳號，可以 Threads、IG 一起選。</li>
             <li>打字，圖片用「圖片」按鈕或直接 Ctrl+V 貼上。</li>
             <li>右上選「立即發」或「排程」，按送出。</li>
