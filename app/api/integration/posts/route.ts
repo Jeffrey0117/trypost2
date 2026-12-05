@@ -8,7 +8,7 @@ import { createScheduledPost, publishDuePosts, validatePostInput } from '@/lib/m
 
 /**
  * Post now, on behalf of the owner's own tool.
- * Multipart: file (one video, or 1..10 images, repeated "file" fields), caption, account (username), platform (instagram|threads, default instagram).
+ * Multipart: file (one video, or 1..10 images, repeated "file" fields; none = text-only Threads post), caption, account (username), platform (instagram|threads, default instagram).
  * Returns { id } at once; publishing runs in the background — poll GET /api/integration/posts/{id}.
  */
 export async function POST(req: NextRequest) {
@@ -23,8 +23,8 @@ export async function POST(req: NextRequest) {
   const account = listAccounts(owner).find(a => a.platform === platform && a.username.toLowerCase() === username);
   if (!account) return NextResponse.json({ error: `trypost2 沒有連 ${platform} @${username}` }, { status: 404 });
 
+  // No file is fine for a text-only Threads post; Instagram's own rule (needs media) is checked below.
   const files = form.getAll('file').filter((f): f is File => typeof f !== 'string');
-  if (files.length === 0) return NextResponse.json({ error: '沒收到檔案' }, { status: 400 });
   const names: string[] = [];
   for (const file of files) {
     const bytes = Buffer.from(await file.arrayBuffer());
