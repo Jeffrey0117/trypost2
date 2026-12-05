@@ -9,7 +9,8 @@
     "start": "next start",
     "start:4000": "next start -p 4000",
     "lint": "eslint",
-    "check:reply-agent": "tsx scripts/check-reply-agent.ts"
+    "check:reply-agent": "tsx scripts/check-reply-agent.ts",
+    "test:topic": "tsx scripts/test-threads-topic.ts"
   },
   "dependencies": {
     "axios": "^1.20.0",

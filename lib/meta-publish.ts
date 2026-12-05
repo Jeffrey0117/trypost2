@@ -1,3 +1,4 @@
+import { splitThreadsTopic } from './threads-topic';
 import { getAccountToken, type AccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
 import { instagramSafeImage, publicMediaUrl } from './media';
@@ -96,8 +97,10 @@ async function carousel(p: Platform, account: AccountToken, imageUrls: string[],
   return createReady(p, account, { media_type: 'CAROUSEL', children: children.join(','), ...caption });
 }
 
-async function threadsContainer(account: AccountToken, text: string, media: string[]): Promise<Result> {
-  const caption: Record<string, string> = text ? { text } : {};
+async function threadsContainer(account: AccountToken, fullText: string, media: string[]): Promise<Result> {
+  // A lone #tag on the last line goes out as the post's topic tag (the chip), not as text.
+  const { text, topicTag } = splitThreadsTopic(fullText);
+  const caption: Record<string, string> = { ...(text ? { text } : {}), ...(topicTag ? { topic_tag: topicTag } : {}) };
   if (media.length === 0) return createContainer(THREADS, account, { media_type: 'TEXT', ...caption });
   if (isVideoName(media[0])) return createReady(THREADS, account, { media_type: 'VIDEO', video_url: publicMediaUrl(media[0]), ...caption }, VIDEO_TIMEOUT_MS);
   const urls = media.map(publicMediaUrl);
