@@ -62,13 +62,23 @@ function followerCards(ownerId: string, from: number, to: number): FollowerCard[
   });
 }
 
+/** The period to compare with: a month is compared with the same days of the month before; others with the same length right before. */
+function previousBounds(key: RangeKey, from: number, to: number): { prevFrom: number; prevTo: number } {
+  if (key === 'month' || key === 'lastmonth') {
+    const start = new Date(from + TAIPEI_OFFSET_MS);
+    const prevFrom = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() - 1, 1) - TAIPEI_OFFSET_MS;
+    return { prevFrom, prevTo: Math.min(prevFrom + (to - from), from) };
+  }
+  return { prevFrom: from - (to - from), prevTo: from };
+}
+
 export function buildReport(ownerId: string, key: RangeKey, now = Date.now()) {
   const { from, to } = rangeBounds(key, now);
-  const length = to - from;
+  const { prevFrom, prevTo } = previousBounds(key, from, to);
   return {
-    range: { key, from, to, prevFrom: from - length, prevTo: from, ongoing: to >= now - 60_000 },
+    range: { key, from, to, prevFrom, prevTo, ongoing: to >= now - 60_000 },
     totals: totals(ownerId, from, to),
-    previous: totals(ownerId, from - length, from),
+    previous: totals(ownerId, prevFrom, prevTo),
     platforms: platformRows(ownerId, from, to),
     followers: followerCards(ownerId, from, to),
     generatedAt: now,

@@ -73,7 +73,7 @@ function Report({ data }: { data: InsightsReport }) {
       </div>
       <p className="ins-muted">前一段是 {md(range.prevFrom)} – {md(range.prevTo - 1)}。數字每幾小時更新一次。</p>
       {missing.length > 0 && (
-        <p className="ins-warn">{missing.map(m => `@${m.username}`).join('、')} 還沒給「看成效」的權限，這些帳號的數字是 0。到<Link href="/dashboard/credentials">帳號管理</Link>按「重新授權」。</p>
+        <p className="ins-warn">{missing.map(m => `${m.platform === 'instagram' ? 'IG' : 'Threads'} @${m.username}`).join('、')} 還沒給「看成效」的權限，這些帳號的數字是 0。到<Link href="/dashboard/credentials">帳號管理</Link>按「重新授權」。</p>
       )}
       <h2>各平台成效</h2>
       <table className="ins-table">
