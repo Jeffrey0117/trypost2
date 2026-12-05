@@ -3,7 +3,10 @@
 import { isSending, useDashboard, type Post, type PostStatus } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb } from './media-thumb';
-import { counterpartOf, crossLabel, jobKind, newJob, requestCrossPost } from './cross-post';
+import { useState } from 'react';
+import { counterpartOf } from './cross-post';
+import { CrossButton, CrossConfirm } from './cross-confirm';
+import type { Account } from './dashboard-context';
 
 // One list of posts (used by 貼文紀錄 and by an account's page): status, text, media, and what you can do with it.
 const STATUS: Record<PostStatus, { label: string; tone: string }> = {
@@ -16,9 +19,9 @@ const STATUS: Record<PostStatus, { label: string; tone: string }> = {
 
 const formatTime = (ms: number) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
 
-/** Retry / delete / cross-post, shared by every list. */
+/** Retry / delete, shared by every list. */
 function usePostActions() {
-  const { reload, setNotice, setSendJob } = useDashboard();
+  const { reload, setNotice } = useDashboard();
   const act = async (method: 'DELETE' | 'PATCH', post: Post) => {
     const res = method === 'DELETE'
       ? await fetch(`/api/compose?id=${post.id}`, { method })
@@ -27,14 +30,7 @@ function usePostActions() {
     setNotice(res.ok ? '' : data.error || '操作失敗');
     void reload();
   };
-  // 已發出的 → 「也發到 Threads / IG」(另一邊同名帳號), 進度用發送彈窗看
-  const cross = async (post: Post) => {
-    const made = await requestCrossPost(post.id);
-    if ('error' in made) { setNotice(made.error); return; }
-    setSendJob(newJob([made.id], jobKind(post)));
-    void reload();
-  };
-  return { act, cross };
+  return { act };
 }
 
 /** The "發送中 N 篇 / N 篇失敗" line above a list. */
@@ -54,10 +50,13 @@ export function PostsStatus({ posts }: { posts: Post[] }) {
 
 export function PostList({ posts, empty, showAccount = true }: { posts: Post[]; empty: string; showAccount?: boolean }) {
   const { accounts } = useDashboard();
-  const { act, cross } = usePostActions();
+  const { act } = usePostActions();
+  // 已發出的 → 「也發到 Threads / IG」(另一邊同名帳號): 先確認, 進度用發送彈窗看
+  const [confirming, setConfirming] = useState<{ post: Post; target: Account } | null>(null);
   if (posts.length === 0) return <p className="text-sm text-gray-400">{empty}</p>;
   return (
     <div className="bg-white">
+      {confirming && <CrossConfirm post={confirming.post} target={confirming.target} onClose={() => setConfirming(null)} />}
       {posts.map(post => {
         const target = post.status === 'posted' ? counterpartOf(accounts, post.account_id) : undefined;
         return (
@@ -77,7 +76,7 @@ export function PostList({ posts, empty, showAccount = true }: { posts: Post[]; 
             {post.error && post.status !== 'posted' && <p className="mt-2 text-xs text-red-700">{post.error}</p>}
             <div className="mt-2 flex flex-wrap gap-3 text-xs">
               {post.status === 'posted' && post.threads_url && <a href={post.threads_url} target="_blank" rel="noopener noreferrer" className="text-blue-600">看貼文</a>}
-              {target && <button type="button" className="post-link" onClick={() => void cross(post)}>{crossLabel(target)} @{target.username}</button>}
+              {target && <CrossButton post={post} target={target} onClick={(p, t) => setConfirming({ post: p, target: t })} />}
               {post.status === 'failed' && <button type="button" className="post-link" onClick={() => void act('PATCH', post)}>重新發</button>}
               {(post.status === 'scheduled' || post.status === 'failed') && <button type="button" className="post-link" onClick={() => { if (confirm('確定刪掉這篇？')) void act('DELETE', post); }}>刪除</button>}
             </div>
@@ -93,4 +92,26 @@ export function splitPosts(posts: Post[]): { upcoming: Post[]; history: Post[] }
   const upcoming = posts.filter(p => p.status === 'scheduled' || p.status === 'publishing').sort((a, b) => a.scheduled_at - b.scheduled_at);
   const history = posts.filter(p => !upcoming.includes(p)).sort((a, b) => (b.posted_at || b.scheduled_at) - (a.posted_at || a.scheduled_at));
   return { upcoming, history };
+}
+
+const shortTime = (ms: number) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
+
+/** 排程中, compact (an account page's side column): time, first line, thumbnail, delete. */
+export function UpcomingMini({ posts }: { posts: Post[] }) {
+  const { act } = usePostActions();
+  if (posts.length === 0) return <p className="up-mini__empty">沒有排程中的貼文</p>;
+  return (
+    <ul className="up-mini">
+      {posts.map(post => (
+        <li key={post.id}>
+          {post.media[0] ? <span className="up-mini__thumb"><MediaThumb name={post.media[0]} /></span> : <span className="up-mini__thumb up-mini__thumb--text">文</span>}
+          <span className="up-mini__body">
+            <b>{isSending(post) ? '發送中…' : shortTime(post.scheduled_at)}</b>
+            <span>{post.text.split('\n').find(l => l.trim()) || '（沒有文字）'}</span>
+          </span>
+          {post.status === 'scheduled' && !isSending(post) && <button type="button" className="post-link" onClick={() => { if (confirm('確定刪掉這篇排程？')) void act('DELETE', post); }}>刪除</button>}
+        </li>
+      ))}
+    </ul>
+  );
 }

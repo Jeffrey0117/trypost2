@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, ExternalLink, Repeat2, X } from 'lucide-react';
-import { useDashboard, type Post } from './dashboard-context';
+import { Check, ExternalLink, X } from 'lucide-react';
+import { useDashboard, type Account, type Post } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
-import { counterpartOf, crossLabel, newJob, requestCrossPost } from './cross-post';
+import { counterpartOf, newJob } from './cross-post';
+import { CrossButton, CrossConfirm } from './cross-confirm';
 
 // After "post now": a small popup that follows each post until it is out (or failed).
 // Meta gives no real progress, so the bar is an estimate that eases toward 95% and jumps to 100% when done.
@@ -15,10 +16,10 @@ const HINT = { text: '', image: 'Meta 在處理圖片', video: 'Meta 在處理�
 const done = (p: Post | undefined) => p !== undefined && (p.status === 'posted' || p.status === 'failed' || p.status === 'unknown');
 
 export function SendProgress() {
-  const { sendJob, setSendJob, posts, accounts, reload } = useDashboard();
+  const { sendJob, setSendJob, posts, accounts } = useDashboard();
   const [now, setNow] = useState(() => Date.now());
-  const [crossed, setCrossed] = useState<Record<number, 'busy' | 'done'>>({});
-  const [error, setError] = useState('');
+  const [crossed, setCrossed] = useState<number[]>([]);
+  const [confirming, setConfirming] = useState<{ post: Post; target: Account } | null>(null);
 
   useEffect(() => {
     if (!sendJob) return;
@@ -32,20 +33,17 @@ export function SendProgress() {
   const elapsed = Math.max(0, now - sendJob.startedAt);
   const estimate = Math.min(95, Math.round(100 * (1 - Math.exp(-elapsed / EXPECTED_MS[sendJob.kind]))));
   const failed = items.filter(p => p?.status === 'failed' || p?.status === 'unknown').length;
-  const closeAll = () => { setSendJob(null); setCrossed({}); setError(''); };
+  const closeAll = () => { setSendJob(null); setCrossed([]); setConfirming(null); };
 
-  const cross = async (post: Post) => {
-    setCrossed(c => ({ ...c, [post.id]: 'busy' }));
-    setError('');
-    const made = await requestCrossPost(post.id);
-    if ('error' in made) { setCrossed(c => Object.fromEntries(Object.entries(c).filter(([k]) => Number(k) !== post.id))); setError(made.error); return; }
-    setCrossed(c => ({ ...c, [post.id]: 'done' }));
-    setSendJob(newJob([...sendJob.ids, made.id], sendJob.kind));
-    void reload();
+  // 確認視窗送出後: 新的那篇加進這個彈窗一起看進度
+  const onCrossSent = (sourceId: number, newId: number) => {
+    setCrossed(c => [...c, sourceId]);
+    setSendJob(newJob([...sendJob.ids, newId], sendJob.kind));
   };
 
   return (
     <div className="send-overlay" role="dialog" aria-modal="true" aria-label="發送進度">
+      {confirming && <CrossConfirm post={confirming.post} target={confirming.target} onClose={() => setConfirming(null)} onSent={id => onCrossSent(confirming.post.id, id)} />}
       <div className="send-box">
         <header>
           <h2>{allDone ? (failed ? `${failed} 篇沒發成功` : '發好了') : '發送中…'}</h2>
@@ -70,10 +68,8 @@ export function SendProgress() {
                   {post?.error && post.status !== 'posted' && <p className="send-error">{post.error}</p>}
                   <div className="send-links">
                     {post?.status === 'posted' && post.threads_url && <a href={post.threads_url} target="_blank" rel="noopener noreferrer">看貼文<ExternalLink className="h-3 w-3" /></a>}
-                    {post && target && !alreadyThere && crossed[post.id] !== 'done' && (
-                      <button type="button" className="send-cross" disabled={crossed[post.id] === 'busy'} onClick={() => void cross(post)}>
-                        <Repeat2 className="h-3.5 w-3.5" />{crossed[post.id] === 'busy' ? '送出中…' : `${crossLabel(target)} @${target.username}`}
-                      </button>
+                    {post && target && !alreadyThere && !crossed.includes(post.id) && (
+                      <CrossButton post={post} target={target} onClick={(p, t) => setConfirming({ post: p, target: t })} />
                     )}
                   </div>
                 </div>
@@ -81,7 +77,6 @@ export function SendProgress() {
             );
           })}
         </ul>
-        {error && <p className="send-error send-error--box">{error}</p>}
         <footer>
           {allDone
             ? <button type="button" className="send-done" onClick={closeAll}>好</button>
