@@ -2,7 +2,6 @@
 
 import { use, useState } from 'react';
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
 import { useDashboard } from '../../dashboard-context';
 import { AccountHeader } from '../../account-header';
 import { MiniCalendar, postDayKey } from '../../mini-calendar';
@@ -12,7 +11,7 @@ import { PostList, PostsStatus, splitPosts } from '../../post-list';
 // Mostly you come here to check: is the next one queued, did the last ones go out.
 export default function AccountPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { accounts, posts, openComposer } = useDashboard();
+  const { accounts, posts } = useDashboard();
   const [day, setDay] = useState<string | null>(null);
 
   if (accounts === null) return <div className="p-6 text-gray-500">載入中…</div>;
@@ -32,9 +31,6 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
           <div className="posts-head">
             <h2 className="posts-head__title">{day ? `${dayLabel} 的貼文` : '貼文'}</h2>
             {day && <button type="button" className="post-link text-xs" onClick={() => setDay(null)}>看全部</button>}
-            <div className="posts-head__right">
-              <button type="button" className="flex items-center gap-1.5 bg-black px-4 py-2 text-sm" onClick={() => openComposer(null, [account.id])}><Plus className="h-4 w-4" />幫它發文</button>
-            </div>
           </div>
           <PostsStatus posts={mine} />
           <h3 className="acct-sub">排程中 <span>{upcoming.length || ''}</span></h3>

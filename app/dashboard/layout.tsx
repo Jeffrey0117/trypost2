@@ -72,7 +72,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
   const channelPlatform = accounts?.find(a => a.id === channel)?.platform ?? null;
   const [tab, setTab] = useState<Platform>('threads');
   const [followed, setFollowed] = useState<number | null>(null);
-  if (channel !== followed) {
+  if (channel !== followed && (channel === null || channelPlatform)) {   // wait until the account list has loaded
     setFollowed(channel);
     if (channelPlatform && channelPlatform !== tab) setTab(channelPlatform);
   }
