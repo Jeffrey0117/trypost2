@@ -6,7 +6,8 @@ import { isSending, useDashboard, type Post } from './dashboard-context';
 import { MediaThumb } from './media-thumb';
 import { WhenPicker, toLocalInput } from './when-picker';
 
-// 排程中, full size (an account page's main column): read the whole post, fix the words or the time, send it now, or drop it.
+// 排程中, newest at the top and the next one to go out at the bottom (posts come in soonest-first).
+// Full size (an account page's main column): read the whole post, fix the words or the time, send it now, or drop it.
 const formatTime = (ms: number) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
 
 export function QueueList({ posts, empty }: { posts: Post[]; empty: string }) {
@@ -14,8 +15,8 @@ export function QueueList({ posts, empty }: { posts: Post[]; empty: string }) {
   if (posts.length === 0) return <p className="text-sm text-gray-400">{empty}</p>;
   return (
     <div className="bg-white">
-      {posts.map((post, i) => editing === post.id
-        ? <QueueEdit key={post.id} post={post} after={i > 0 ? posts[i - 1].scheduled_at : undefined} onDone={() => setEditing(null)} />
+      {posts.map((post, i) => ({ post, after: i > 0 ? posts[i - 1].scheduled_at : undefined })).reverse().map(({ post, after }) => editing === post.id
+        ? <QueueEdit key={post.id} post={post} after={after} onDone={() => setEditing(null)} />
         : <QueueRow key={post.id} post={post} onEdit={() => setEditing(post.id)} />)}
     </div>
   );

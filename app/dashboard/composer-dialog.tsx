@@ -199,18 +199,8 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
       onDragOver={onDragOver} onDragLeave={e => { if (e.currentTarget === e.target) setDragging(false); }} onDrop={onDrop}>
       {dragging && <div className="composer-drop">放開就加進來（圖片或影片）</div>}
       <header className="composer__head">
-        <button type="button" className="composer__close" aria-label="關閉" onClick={close}><X className="h-4 w-4" /></button>
         <h2>發布貼文</h2>
-        <div className="composer__actions">
-          <button type="button" className="composer__time-link" onClick={() => setMode(!scheduled)}>{scheduled ? '不指定時間' : '指定時間'}</button>
-          <button type="button" disabled={!canSubmit || (scheduled && !when)} onClick={() => void submit('later')} className="composer__queue px-4 py-2 text-sm"
-            title={scheduled ? '排在下面選的時間' : '排進每個帳號自己設的下一個時段（排在已經排好的後面；時段在帳號頁設）'}>
-            {scheduled ? '排在這個時間' : '加入排程'}
-          </button>
-          <button type="button" disabled={!canSubmit} onClick={() => void submit('now')} className="flex items-center gap-2 bg-black px-5 py-2 text-sm">
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />}立即發出
-          </button>
-        </div>
+        <button type="button" className="composer__close" aria-label="關閉" onClick={close}><X className="h-4 w-4" /></button>
       </header>
 
       <div className="composer__body">
@@ -305,6 +295,18 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
           <PostPreview accounts={chosen} text={text} images={images} />
         </aside>
       </div>
+      <footer className="composer__foot">
+        <div className="composer__actions">
+          <button type="button" className="composer__time-link" onClick={() => setMode(!scheduled)}>{scheduled ? '不指定時間' : '指定時間'}</button>
+          <button type="button" disabled={!canSubmit || (scheduled && !when)} onClick={() => void submit('later')} className="composer__queue px-4 py-2 text-sm"
+            title={scheduled ? '排在下面選的時間' : '排進每個帳號自己設的下一個時段（排在已經排好的後面；時段在帳號頁設）'}>
+            {scheduled ? '排在這個時間' : '加入排程'}
+          </button>
+          <button type="button" disabled={!canSubmit} onClick={() => void submit('now')} className="flex items-center gap-2 bg-black px-5 py-2 text-sm">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}立即發出
+          </button>
+        </div>
+      </footer>
     </div>
     </>
   );
