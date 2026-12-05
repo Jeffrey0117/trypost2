@@ -53,6 +53,7 @@ export function WhenPicker({ value, onChange, defaultLeadMin, resetValue }: { va
     <div className="when-picker">
       <input type="datetime-local" value={value} onChange={e => onChange(e.target.value)} aria-label="發文時間" className="w-full text-sm" />
       <div className="when-picker__bumps">
+        <button type="button" title="跳到現在，再按 +N 就是從現在算" onClick={() => onChange(toLocalInput(nowMs()))}>現在</button>
         {BUMPS.map(b => <button key={b.label} type="button" onClick={() => bump(b.minutes)}>{b.label}</button>)}
         <button type="button" className="when-picker__reset" onClick={() => onChange(resetValue ?? toLocalInput(nowMs() + defaultLeadMin * 60_000))}>重設</button>
       </div>
