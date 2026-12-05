@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, History, Send, Users, Zap } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, History, Pencil, Send, Users, Zap } from 'lucide-react';
 import { PLATFORM_NAME, useDashboard } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 
@@ -63,10 +63,13 @@ export function OverviewPage() {
         <h2>已連接的帳號 <span>{accounts?.length ?? 0}</span></h2>
         <div className="ov-accounts">
           {accounts?.map(a => (
-            <button key={a.id} type="button" onClick={() => setChannel(a.id)} title={`看 @${a.username}`}>
-              <ChannelAvatar username={a.username} platform={a.platform} size={40} src={a.avatar_url} />
-              <span><b>@{a.username}</b><small><i className={isExpired(a.expires_at) ? 'is-bad' : ''} />{PLATFORM_NAME[a.platform]}</small></span>
-            </button>
+            <div key={a.id} className="ov-acct">
+              <button type="button" className="ov-acct__who" onClick={() => setChannel(a.id)} title={`看 @${a.username}`}>
+                <ChannelAvatar username={a.username} platform={a.platform} size={40} src={a.avatar_url} />
+                <span><b>@{a.username}</b><small><i className={isExpired(a.expires_at) ? 'is-bad' : ''} />{PLATFORM_NAME[a.platform]}</small></span>
+              </button>
+              <button type="button" className="ov-acct__post" onClick={() => openComposer(null, [a.id])}><Pencil className="h-3.5 w-3.5" />發文</button>
+            </div>
           ))}
         </div>
       </section>

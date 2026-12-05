@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { ExternalLink, Pencil, Zap } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { PLATFORM_NAME, useDashboard, type Account, type Post } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 
@@ -16,7 +15,7 @@ const postedInLastDays = (list: Post[], days: number) => {
 const profileUrl = (a: Account) => a.platform === 'instagram' ? `https://www.instagram.com/${a.username}/` : `https://www.threads.com/@${a.username}`;
 
 export function AccountHeader({ account }: { account: Account }) {
-  const { posts, openComposer, setChannel } = useDashboard();
+  const { posts, setChannel } = useDashboard();
   const [replies, setReplies] = useState<ReplyStats | null>(null);
 
   useEffect(() => {
@@ -46,10 +45,6 @@ export function AccountHeader({ account }: { account: Account }) {
             <span>{PLATFORM_NAME[account.platform]}</span>
             <button type="button" className="post-link" onClick={() => setChannel(null)}>回全部帳號</button>
           </p>
-        </div>
-        <div className="acct-hero__actions">
-          <button type="button" className="flex items-center gap-1.5 bg-black px-4 py-2 text-sm" onClick={() => openComposer(null, [account.id])}><Pencil className="h-4 w-4" />幫它發文</button>
-          <Link href="/dashboard/auto-reply" className="acct-hero__ghost"><Zap className="h-4 w-4" />自動回覆</Link>
         </div>
       </div>
       <div className="acct-stats">
