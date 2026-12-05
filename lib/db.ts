@@ -482,6 +482,26 @@ function initPublishingTables(d: DatabaseSync): void {
   if (!postCols.some(c => c.name === 'media')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN media TEXT NOT NULL DEFAULT '[]'");
   // 'post' (feed / Reel / Threads) or 'story' (IG 限時動態)
   // 一天幾篇、幾點: "12:00,20:00"; empty = defaults
+  // 成效: why insights can't be read (usually "needs 重新授權"); cleared on the next successful read / reconnect
+  if (!accountCols.some(c => c.name === 'stats_error')) d.exec("ALTER TABLE threads_accounts ADD COLUMN stats_error TEXT NOT NULL DEFAULT ''");
+  d.exec(`
+    CREATE TABLE IF NOT EXISTS account_followers (
+      account_id INTEGER NOT NULL,
+      day TEXT NOT NULL,
+      followers INTEGER NOT NULL,
+      recorded_at INTEGER NOT NULL,
+      PRIMARY KEY (account_id, day)
+    );
+    CREATE TABLE IF NOT EXISTS post_metrics (
+      post_id INTEGER PRIMARY KEY,
+      views INTEGER NOT NULL DEFAULT 0,
+      likes INTEGER NOT NULL DEFAULT 0,
+      comments INTEGER NOT NULL DEFAULT 0,
+      shares INTEGER NOT NULL DEFAULT 0,
+      saves INTEGER NOT NULL DEFAULT 0,
+      fetched_at INTEGER NOT NULL
+    );
+  `);
   if (!accountCols.some(c => c.name === 'post_slots')) d.exec("ALTER TABLE threads_accounts ADD COLUMN post_slots TEXT NOT NULL DEFAULT ''");
   if (!postCols.some(c => c.name === 'kind')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN kind TEXT NOT NULL DEFAULT 'post'");
 }

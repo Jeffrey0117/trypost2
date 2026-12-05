@@ -8,7 +8,7 @@ import { ChannelAvatar, PlatformMark } from '../channel-avatar';
 import { INVITE_PAGES } from '../invite-links';
 
 // Account hub: one tab per network, one clean row per account (picture, @name, real name, actions), like Instagram's own list.
-interface Account { id: number; platform: Platform; username: string; display_name: string; avatar_url: string; expires_at: number | null }
+interface Account { id: number; platform: Platform; username: string; display_name: string; avatar_url: string; expires_at: number | null; stats_error?: string }
 
 const PLATFORMS: Platform[] = ['threads', 'instagram'];
 const META_APPS = 'https://developers.facebook.com/apps/';
@@ -88,10 +88,10 @@ function AccountsContent() {
                 <ChannelAvatar username={account.username} platform={account.platform} size={44} src={account.avatar_url} />
                 <span className="min-w-0">
                   <span className="account-row__name">{account.username}</span>
-                  <span className="account-row__sub">{isExpired(account.expires_at) ? <em>授權過期，按重新授權</em> : account.display_name || '　'}</span>
+                  <span className="account-row__sub">{isExpired(account.expires_at) ? <em>授權過期，按重新授權</em> : account.stats_error ? <em>要重新授權才看得到成效</em> : account.display_name || '　'}</span>
                 </span>
               </button>
-              <a href={CONNECT[account.platform]} className={`account-row__btn ${isExpired(account.expires_at) ? 'is-warn' : ''}`}>重新授權</a>
+              <a href={CONNECT[account.platform]} className={`account-row__btn ${isExpired(account.expires_at) || account.stats_error ? 'is-warn' : ''}`}>重新授權</a>
               <button type="button" className="account-row__btn" onClick={() => void remove(account)}>移除</button>
             </li>
           ))}

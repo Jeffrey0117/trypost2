@@ -20,12 +20,14 @@ export interface ThreadsAccount {
   persona: string;
   /** 一天幾篇、幾點: "12:00,20:00"; empty = defaults. */
   post_slots: string;
+  /** Set when 成效 numbers can't be read (missing insights permission) — shown as 要重新授權. */
+  stats_error: string;
   expires_at: number | null;
   created_at: number;
   updated_at: number;
 }
 
-const PUBLIC_COLUMNS = 'id, platform, threads_user_id, username, display_name, avatar_url, persona, post_slots, expires_at, created_at, updated_at';
+const PUBLIC_COLUMNS = 'id, platform, threads_user_id, username, display_name, avatar_url, persona, post_slots, stats_error, expires_at, created_at, updated_at';
 export const MAX_PERSONA_LENGTH = 2000;
 
 export function upsertAccount(ownerId: string, input: { platform?: Platform; threadsUserId: string; username: string; token: string; expiresAt: number | null }): ThreadsAccount {
@@ -36,7 +38,7 @@ export function upsertAccount(ownerId: string, input: { platform?: Platform; thr
     INSERT INTO threads_accounts (owner_id, platform, threads_user_id, username, encrypted_token, expires_at, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(owner_id, platform, threads_user_id) DO UPDATE SET username = excluded.username, encrypted_token = excluded.encrypted_token,
-      expires_at = excluded.expires_at, updated_at = excluded.updated_at
+      expires_at = excluded.expires_at, updated_at = excluded.updated_at, stats_error = ''
   `).run(ownerId, platform, input.threadsUserId, input.username, encrypt(input.token), input.expiresAt, now, now);
   logAudit('account_connected', `owner=${ownerId} ${platform} @${input.username}`);
   return db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM threads_accounts WHERE owner_id = ? AND platform = ? AND threads_user_id = ?`)

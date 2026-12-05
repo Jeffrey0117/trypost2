@@ -1,12 +1,13 @@
 'use client';
 
 // Browser side of the LetMeUse SDK. `ready` and `user` are properties, not methods.
-type LetMeUseUser = { id: string; email?: string; displayName?: string } | null;
+export type LetMeUseUser = { id: string; email?: string; displayName?: string; name?: string; avatar?: string } | null;
 interface LetMeUseSdk {
   ready: boolean;
   user: LetMeUseUser;
   login(): void;
   logout(): void;
+  openProfile?(): void;
   getToken(): string | null;
   onAuthChange(cb: (user: LetMeUseUser) => void): () => void;
 }

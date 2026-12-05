@@ -13,6 +13,7 @@ import { publishDuePosts } from './manual-posts';
 import { refreshExpiringTokens } from './accounts';
 import { refreshAllProfiles } from './profiles';
 import { runAutoReplies } from './auto-reply-runner';
+import { refreshInsights } from './insights';
 
 interface LocalDate {
   year: number;
@@ -108,6 +109,9 @@ export function startScheduler() {
   // Keeps tokens alive for accounts that have not posted in a while.
   cronJobs.push(cron.schedule('17 4 * * *', () => { void refreshExpiringTokens().then(refreshAllProfiles); }, { timezone: config.timezone }));
   void refreshExpiringTokens().then(refreshAllProfiles);
+  // 粉絲成長 + 成效報表: hourly (today's follower row is overwritten; post numbers refresh every 6h each)
+  cronJobs.push(cron.schedule('23 * * * *', () => { void refreshInsights(); }, { timezone: config.timezone }));
+  void refreshInsights();
   // Auto-reply to comments; the emergency stop pauses it too.
   cronJobs.push(cron.schedule('*/3 * * * *', () => { if (getSetting('kill_switch') !== 'true') void runAutoReplies(); }, { timezone: config.timezone }));
   if (!aiPipelineEnabled()) {

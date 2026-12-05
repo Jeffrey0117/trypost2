@@ -2,14 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, LayoutDashboard, History, LogOut, MessageCircleReply, Plus, Users, Zap } from 'lucide-react';
+import { BarChart3, BookOpen, LayoutDashboard, History, MessageCircleReply, Plus, Users, Zap } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import { DashboardProvider, PLATFORM_NAME, useDashboard, type Platform } from './dashboard-context';
 import { ChannelAvatar, PlatformMark } from './channel-avatar';
 import { ComposerDialog } from './composer-dialog';
 import { BrandMark } from './brand-mark';
-import { PushToggle } from './push-toggle';
+import { UserMenu } from './user-menu';
 import { SendProgress } from './send-progress';
 
 // TryPost layout: big "new post" button, the posts view, then every connected channel (click to filter, + to connect).
@@ -99,6 +99,9 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
             <History className="h-4 w-4" strokeWidth={2} />貼文紀錄
             {pending() > 0 && <span className="sidebar-count">{pending()}</span>}
           </Link>
+          <Link href="/dashboard/insights" className={`brutal-nav-link sidebar-row ${active('/dashboard/insights')}`}>
+            <BarChart3 className="h-4 w-4" strokeWidth={2} />成效
+          </Link>
           <Link href="/dashboard/credentials" className={`brutal-nav-link sidebar-row ${active('/dashboard/credentials')}`}>
             <Users className="h-4 w-4" strokeWidth={2} />帳號管理
           </Link>
@@ -136,8 +139,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
               <span className="brutal-kill__dot" aria-hidden="true" />{killSwitch ? '急停中，點一下恢復' : '自動發文中'}
             </button>
           )}
-          <PushToggle />
-          <button onClick={logout} className="brutal-logout"><LogOut className="h-4 w-4" strokeWidth={2} />{t.logout}</button>
+          <UserMenu onLogout={() => void logout()} />
         </div>
       </aside>
       <main className="brutal-main flex-1 overflow-auto">{children}</main>
