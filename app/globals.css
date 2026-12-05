@@ -679,7 +679,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .brutal-app { overflow: visible !important; align-items: flex-start; }
   .brutal-sidebar { height: 100dvh; position: sticky; top: 0; }
   .brutal-sidebar .sidebar-channels { min-height: 0; overflow-y: auto; }
-  .brutal-main { overflow: visible !important; min-height: 100dvh; }
+  main.brutal-main { overflow: visible !important; min-height: 100dvh; }
 }
 
 /* composer: smaller editor; optional per-post auto-reply under it */
