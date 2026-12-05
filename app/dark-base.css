@@ -38,3 +38,4 @@ html[data-theme="dark"] .brutal-nav-link--active svg { color: var(--fill); }
 html[data-theme="dark"] .sidebar-actions .sidebar-new--alt { background: #2a2016 !important; color: var(--fill) !important; box-shadow: inset 0 0 0 1px #5a4024 !important; }
 html[data-theme="dark"] .composer-backdrop, html[data-theme="dark"] .send-overlay, html[data-theme="dark"] .cross-overlay, html[data-theme="dark"] .bigcal-overlay { background: rgba(0, 0, 0, 0.6); }
 html[data-theme="dark"] .composer, html[data-theme="dark"] .send-box, html[data-theme="dark"] .cross-box, html[data-theme="dark"] .user-menu__pop { box-shadow: 0 0 0 1px var(--line), 0 24px 80px rgba(0, 0, 0, 0.6); }
+html[data-theme="dark"] .ov-ic.ov-ic--main { background: var(--fill) !important; color: var(--on-fill) !important; }
