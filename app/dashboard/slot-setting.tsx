@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Pencil, Plus } from 'lucide-react';
 import { useDashboard, type Account } from './dashboard-context';
 import { formatMinutes, MAX_SLOTS, parseSlots, spreadSlots } from '@/lib/slot-times';
 
@@ -28,7 +28,7 @@ export function SlotSetting({ account }: { account: Account }) {
     return (
       <div className="slot-set">
         <div><b>每天 {saved.length} 篇</b><span>{saved.join('、')}</span></div>
-        <button type="button" className="post-link" onClick={() => setEditing(saved)}>改</button>
+        <button type="button" className="post-pill" onClick={() => setEditing(saved)}><Pencil className="h-3.5 w-3.5" />修改</button>
       </div>
     );
   }
