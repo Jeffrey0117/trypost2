@@ -1,0 +1,40 @@
+/* Dark mode (外觀 → 深色), modelled on Pochi: near-black, soft grey text, warm orange for primary actions.
+   html[data-theme="dark"] is set from localStorage before paint (app/layout.tsx). Colours painted by hand
+   in globals.css get their dark twins in the generated dark.css. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111111;
+  --card: #1a1a1a;
+  --ink: #ececec;
+  --muted: #9a9a9a;
+  --faint: #6a6a6a;
+  --line: #2a2a2a;
+  --line-strong: #3a3a3a;
+  --hover: #242424;
+  --fill: #f2a65a;
+  --on-fill: #1c1206;
+}
+
+/* Tailwind colour utilities used across the pages */
+html[data-theme="dark"] .bg-white, html[data-theme="dark"] .bg-gray-50 { background: var(--card) !important; }
+html[data-theme="dark"] .bg-gray-100 { background: var(--hover) !important; }
+html[data-theme="dark"] .text-gray-400, html[data-theme="dark"] .text-gray-500, html[data-theme="dark"] .text-gray-600, html[data-theme="dark"] .text-gray-700 { color: var(--muted) !important; }
+html[data-theme="dark"] .border-black, html[data-theme="dark"] .border-gray-200, html[data-theme="dark"] .border-gray-300 { border-color: var(--line-strong) !important; }
+html[data-theme="dark"] .bg-green-100 { background: #17301f !important; color: #8fe0a8 !important; }
+html[data-theme="dark"] .bg-red-50, html[data-theme="dark"] .bg-red-100 { background: #3a1a18 !important; color: #ffb4ab !important; }
+html[data-theme="dark"] .bg-yellow-100, html[data-theme="dark"] .bg-yellow-200 { background: #332a12 !important; color: #f3d27a !important; }
+html[data-theme="dark"] .bg-blue-100 { background: #14243a !important; color: #9cc4ff !important; }
+html[data-theme="dark"] .text-red-600, html[data-theme="dark"] .text-red-700, html[data-theme="dark"] .text-red-800 { color: #ff9a8f !important; }
+html[data-theme="dark"] .text-green-700, html[data-theme="dark"] .text-green-800 { color: #8fe0a8 !important; }
+html[data-theme="dark"] .text-blue-600, html[data-theme="dark"] .text-blue-800 { color: #8ab8ff !important; }
+html[data-theme="dark"] .text-amber-700, html[data-theme="dark"] .text-yellow-600, html[data-theme="dark"] .text-yellow-800 { color: #f3c46a !important; }
+html[data-theme="dark"] .border-red-200 { border-color: #5a2a26 !important; }
+
+/* form fields and the active nav row */
+html[data-theme="dark"] input, html[data-theme="dark"] textarea, html[data-theme="dark"] select { background-color: var(--card); color: var(--ink); border-color: var(--line-strong); }
+html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: var(--faint); }
+html[data-theme="dark"] .brutal-nav-link--active { background: var(--hover) !important; color: var(--fill) !important; }
+html[data-theme="dark"] .brutal-nav-link--active svg { color: var(--fill); }
+html[data-theme="dark"] .sidebar-actions .sidebar-new--alt { background: #2a2016 !important; color: var(--fill) !important; box-shadow: inset 0 0 0 1px #5a4024 !important; }
+html[data-theme="dark"] .composer-backdrop, html[data-theme="dark"] .send-overlay, html[data-theme="dark"] .cross-overlay, html[data-theme="dark"] .bigcal-overlay { background: rgba(0, 0, 0, 0.6); }
+html[data-theme="dark"] .composer, html[data-theme="dark"] .send-box, html[data-theme="dark"] .cross-box, html[data-theme="dark"] .user-menu__pop { box-shadow: 0 0 0 1px var(--line), 0 24px 80px rgba(0, 0, 0, 0.6); }

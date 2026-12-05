@@ -15,6 +15,13 @@ export function UserMenu({ onLogout }: { onLogout: () => void }) {
   const [user, setUser] = useState<LetMeUseUser>(null);
   const [open, setOpen] = useState(false);
   const [canProfile, setCanProfile] = useState(false);
+  const [theme, setThemeState] = useState<'light' | 'dark'>('light');
+  useEffect(() => { const t = setTimeout(() => setThemeState(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'), 0); return () => clearTimeout(t); }, []);
+  const setTheme = (next: 'light' | 'dark') => {
+    setThemeState(next);
+    if (next === 'dark') document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem('tp2-theme', next); } catch { /* private mode */ }
+  };
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,6 +61,13 @@ export function UserMenu({ onLogout }: { onLogout: () => void }) {
               <button type="button" role="menuitem" onClick={() => { setOpen(false); window.letmeuse?.openProfile?.(); }}><UserRound className="h-4 w-4" />帳號設定</button>
             )}
             <PushToggle />
+          </div>
+          <div className="user-menu__theme">
+            <span>外觀</span>
+            <div role="group" aria-label="外觀">
+              <button type="button" className={theme === 'dark' ? 'is-on' : ''} onClick={() => setTheme('dark')}>深色</button>
+              <button type="button" className={theme === 'light' ? 'is-on' : ''} onClick={() => setTheme('light')}>淺色</button>
+            </div>
           </div>
           <button type="button" role="menuitem" className="user-menu__out" onClick={onLogout}><LogOut className="h-4 w-4" />登出</button>
         </div>
