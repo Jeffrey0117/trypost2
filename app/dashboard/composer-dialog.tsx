@@ -54,6 +54,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [when, setWhen] = useState(request.at !== null ? toLocalInput(request.at) : '');
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [story, setStory] = useState(false);
   const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -63,9 +64,14 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const maxText = Math.min(...limits.map(l => l.maxText));
   const maxImages = Math.min(...limits.map(l => l.maxImages));
   const needsImage = chosen.some(a => LIMITS[a.platform].needsImage) && images.length === 0;
+  const hasInstagram = chosen.some(a => a.platform === 'instagram');
+  const asStory = story && hasInstagram;
   const length = [...text].length;
   const dirty = text.trim().length > 0 || images.length > 0;
   const hasVideo = images.some(isVideo);
+  // A video can take ONE extra image: it becomes the Reel's cover on IG.
+  const hasCover = hasVideo && images.some(n => !isVideo(n));
+  const canAddMore = hasVideo ? !hasCover : images.length < maxImages;
 
   const close = useCallback(() => { if (!dirty || confirm('還沒送出，確定關掉？')) closeComposer(); }, [dirty, closeComposer]);
 
@@ -83,11 +89,15 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const toggle = (id: number) => setSelected(current => current.includes(id) ? current.filter(v => v !== id) : [...current, id]);
 
   const upload = async (files: File[]) => {
-    // A post is either images or one video (that is what Reels / Threads video take).
+    // A post is images, or one video plus at most one image (its cover).
     const videos = files.filter(f => f.type.startsWith('video/'));
-    if (videos.length && (files.length > 1 || images.length > 0)) { setError('影片要自己一篇，不能和圖片或別的影片一起'); return; }
-    if (hasVideo) { setError('這篇已經有影片了'); return; }
-    const room = maxImages - images.length;
+    const stills = files.length - videos.length;
+    const imagesNow = images.filter(n => !isVideo(n)).length;
+    if (videos.length > 1 || (videos.length && hasVideo)) { setError('一篇只能有一支影片'); return; }
+    if (videos.length || hasVideo) {
+      if (imagesNow + stills > 1) { setError('影片旁邊只能再放一張圖，那張會當 IG 封面'); return; }
+    }
+    const room = hasVideo || videos.length ? 2 - images.length : maxImages - images.length;
     if (files.length > room) setError(`一篇最多 ${maxImages} 張圖`);
     for (const file of files.slice(0, Math.max(room, 0))) {
       const id = Date.now() + Math.random();
@@ -123,7 +133,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     setError('');
     const scheduledAt = scheduled && when ? new Date(when).getTime() : null;
     setBusy(true);
-    const res = await fetch('/api/compose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountIds: selected, text, media: images, scheduledAt }) });
+    const res = await fetch('/api/compose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountIds: selected, text, media: images, scheduledAt, story: asStory }) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) { setError(data.error || '送出失敗'); return; }
@@ -136,8 +146,9 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     closeComposer();
   };
 
-  const canSubmit = selected.length > 0 && dirty && !needsImage && images.length <= maxImages && length <= maxText && !busy && uploading === 0 && (!scheduled || Boolean(when));
-  const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : images.length > maxImages ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '';
+  const storyProblem = asStory && images.length !== 1 ? '限時動態只能放一張圖或一支影片' : '';
+  const canSubmit = selected.length > 0 && dirty && !needsImage && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0 && (!scheduled || Boolean(when));
+  const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : storyProblem || (images.length > maxImages && !hasVideo ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '');
 
   return (
     <>
@@ -178,6 +189,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
                 {images.map(name => (
                   <div key={name} className="compose-thumb">
                     <MediaThumb name={name} />
+                    {hasVideo && !isVideo(name) && <em className="compose-thumb__tag">封面</em>}
                     <button type="button" aria-label="移除" onClick={() => setImages(current => current.filter(n => n !== name))}><X className="h-3 w-3" /></button>
                   </div>
                 ))}
@@ -191,14 +203,21 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
               </div>
             )}
             <div className="composer__toolbar">
-              <button type="button" onClick={() => fileInput.current?.click()} disabled={images.length >= maxImages || hasVideo} className="flex items-center gap-1.5 px-3 py-1.5 text-sm">
-                <ImagePlus className="h-4 w-4" />圖片 / 影片{images.length > 0 && !hasVideo && ` ${images.length}/${maxImages}`}
+              <button type="button" onClick={() => fileInput.current?.click()} disabled={!canAddMore} className="flex items-center gap-1.5 px-3 py-1.5 text-sm">
+                <ImagePlus className="h-4 w-4" />{hasVideo ? (hasCover ? '圖片 / 影片' : '加封面圖') : '圖片 / 影片'}{images.length > 0 && !hasVideo && ` ${images.length}/${maxImages}`}
               </button>
+              {hasInstagram && (
+                <label className="composer__story" title="IG 帳號發成限時動態；Threads 照常發">
+                  <input type="checkbox" checked={story} onChange={e => setStory(e.target.checked)} />IG 發成限時動態
+                </label>
+              )}
               <input ref={fileInput} type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" multiple hidden onChange={e => { void upload([...(e.target.files || [])]); e.target.value = ''; }} />
               <span className={`ml-auto text-xs ${length > maxText ? 'text-red-700' : 'text-gray-500'}`}>{length} / {maxText}</span>
             </div>
           </div>
 
+          {asStory && <p className="text-xs text-gray-500">限時動態只放一張圖或一支影片，不會帶文字（IG 不支援）；24 小時後消失。Threads 帳號照常發成貼文。</p>}
+          {hasVideo && !hasCover && !asStory && <p className="text-xs text-gray-500">想換 IG 封面就再放一張圖，那張會當封面（Threads 不用封面）。</p>}
           {scheduled && <WhenPicker value={when} onChange={setWhen} defaultLeadMin={DEFAULT_LEAD_MIN} />}
           {(error || problem) && <p role="alert" className={`text-sm ${error ? 'text-red-700' : 'text-gray-500'}`}>{error || problem}</p>}
         </section>

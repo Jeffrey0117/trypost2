@@ -13,3 +13,13 @@ const cases: [string, { text: string; topicTag?: string }][] = [
 ];
 for (const [input, expected] of cases) assert.deepEqual(splitThreadsTopic(input), expected, input);
 console.log(`ok ${cases.length}`);
+
+// Media shapes: a video plus one image = video with cover.
+import { mediaShapeError, splitMedia } from '../lib/post-media';
+assert.deepEqual(splitMedia(['a.jpg', 'v.mp4']), { video: 'v.mp4', cover: 'a.jpg', images: [] });
+assert.deepEqual(splitMedia(['v.mp4']), { video: 'v.mp4', cover: undefined, images: [] });
+assert.deepEqual(splitMedia(['a.jpg', 'b.png']), { images: ['a.jpg', 'b.png'] });
+assert.equal(mediaShapeError(['v.mp4', 'a.jpg']), null);
+assert.ok(mediaShapeError(['v.mp4', 'a.jpg', 'b.jpg']));
+assert.ok(mediaShapeError(['v.mp4', 'w.mp4']));
+console.log('ok media');

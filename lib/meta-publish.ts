@@ -2,7 +2,7 @@ import { splitThreadsTopic } from './threads-topic';
 import { getAccountToken, type AccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
 import { instagramSafeImage, publicMediaUrl } from './media';
-import { isVideoName } from './video';
+import { splitMedia, type PostKind } from './post-media';
 
 // Both platforms publish the same way: create container(s) → wait until Meta has processed them → publish → read permalink.
 const THREADS_GRAPH = 'https://graph.threads.net/v1.0';
@@ -102,17 +102,32 @@ async function threadsContainer(account: AccountToken, fullText: string, media: 
   const { text, topicTag } = splitThreadsTopic(fullText);
   const caption: Record<string, string> = { ...(text ? { text } : {}), ...(topicTag ? { topic_tag: topicTag } : {}) };
   if (media.length === 0) return createContainer(THREADS, account, { media_type: 'TEXT', ...caption });
-  if (isVideoName(media[0])) return createReady(THREADS, account, { media_type: 'VIDEO', video_url: publicMediaUrl(media[0]), ...caption }, VIDEO_TIMEOUT_MS);
+  // A video's extra image is its IG cover; Threads has no cover, so only the video goes.
+  const { video } = splitMedia(media);
+  if (video) return createReady(THREADS, account, { media_type: 'VIDEO', video_url: publicMediaUrl(video), ...caption }, VIDEO_TIMEOUT_MS);
   const urls = media.map(publicMediaUrl);
   if (urls.length === 1) return createReady(THREADS, account, { media_type: 'IMAGE', image_url: urls[0], ...caption });
   return carousel(THREADS, account, urls, caption);
 }
 
-async function instagramContainer(account: AccountToken, text: string, media: string[]): Promise<Result> {
+async function instagramStory(account: AccountToken, media: string[]): Promise<Result> {
+  // Stories take one image or one video and no caption (Meta has no text field for them).
+  const { video, images } = splitMedia(media);
+  if (video) return createReady(INSTAGRAM, account, { media_type: 'STORIES', video_url: publicMediaUrl(video) }, VIDEO_TIMEOUT_MS);
+  if (!images[0]) return { error: '限時動態要一張圖或一支影片' };
+  return createReady(INSTAGRAM, account, { media_type: 'STORIES', image_url: publicMediaUrl(await instagramSafeImage(images[0])) });
+}
+
+async function instagramContainer(account: AccountToken, text: string, media: string[], kind: PostKind): Promise<Result> {
   if (media.length === 0) return { error: 'Instagram 一定要有圖片或影片' };
+  if (kind === 'story') return instagramStory(account, media);
   const caption: Record<string, string> = text ? { caption: text } : {};
-  // A video goes out as a Reel and also shows on the profile grid.
-  if (isVideoName(media[0])) return createReady(INSTAGRAM, account, { media_type: 'REELS', video_url: publicMediaUrl(media[0]), share_to_feed: 'true', ...caption }, VIDEO_TIMEOUT_MS);
+  // A video goes out as a Reel and also shows on the profile grid; an image next to it is the cover.
+  const { video, cover } = splitMedia(media);
+  if (video) {
+    const coverUrl: Record<string, string> = cover ? { cover_url: publicMediaUrl(await instagramSafeImage(cover)) } : {};
+    return createReady(INSTAGRAM, account, { media_type: 'REELS', video_url: publicMediaUrl(video), share_to_feed: 'true', ...coverUrl, ...caption }, VIDEO_TIMEOUT_MS);
+  }
   const urls: string[] = [];
   for (const name of media) urls.push(publicMediaUrl(await instagramSafeImage(name)));
   if (urls.length === 1) return createReady(INSTAGRAM, account, { image_url: urls[0], ...caption });
@@ -145,12 +160,12 @@ async function publishContainer(p: Platform, account: AccountToken, creationId: 
   }
 }
 
-export async function publishPost(accountId: number, text: string, media: string[]): Promise<PublishOutcome> {
+export async function publishPost(accountId: number, text: string, media: string[], kind: PostKind = 'post'): Promise<PublishOutcome> {
   const account = await getAccountToken(accountId);
   if ('error' in account) return { posted: false, error: account.error, uncertain: false };
   const p = account.platform === 'instagram' ? INSTAGRAM : THREADS;
   const created = account.platform === 'instagram'
-    ? await instagramContainer(account, text, media)
+    ? await instagramContainer(account, text, media, kind)
     : await threadsContainer(account, text, media);
   if ('error' in created) return { posted: false, error: created.error, uncertain: false };
   return publishContainer(p, account, created.id);

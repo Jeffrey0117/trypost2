@@ -570,3 +570,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 /* the hidden 發文 button floats over the right edge so it never squeezes the name */
 .ov-acct { position: relative; }
 .brutal-main .ov-accounts .ov-acct__post { position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); margin: 0; box-shadow: 0 0 0 6px var(--hover) !important; }
+
+/* composer: cover tag on a video's extra image, IG story switch */
+.compose-thumb__tag { position: absolute; left: 4px; bottom: 4px; border-radius: 6px; background: rgba(0,0,0,0.7); padding: 1px 6px; font-size: 0.68rem; font-style: normal; color: #fff; }
+.composer__story { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: 0.6rem; font-size: 0.82rem; color: var(--ink); cursor: pointer; user-select: none; }
+.composer__story input { width: 15px; height: 15px; }
+.post-kind { border-radius: 999px; background: #fdecf3; padding: 1px 8px; font-size: 0.7rem; color: #b0245e; }

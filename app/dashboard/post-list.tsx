@@ -59,13 +59,14 @@ export function PostList({ posts, empty, showAccount = true }: { posts: Post[]; 
     <div className="bg-white">
       {confirming && <CrossConfirm post={confirming.post} target={confirming.target} onClose={() => setConfirming(null)} />}
       {posts.map(post => {
-        const target = post.status === 'posted' ? counterpartOf(accounts, post.account_id) : undefined;
+        const target = post.status === 'posted' && post.kind !== 'story' ? counterpartOf(accounts, post.account_id) : undefined;
         return (
           <div key={post.id} className="post-row">
             <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
               {showAccount && post.platform && <ChannelAvatar username={post.username || '?'} platform={post.platform} size={22} src={accounts?.find(a => a.id === post.account_id)?.avatar_url} />}
               {showAccount && <><span>@{post.username || '已移除的帳號'}</span><span>·</span></>}
               <span>{formatTime(post.posted_at || post.scheduled_at)}</span>
+              {post.kind === 'story' && <span className="post-kind">限時動態</span>}
               <span className={`ml-auto px-2 py-0.5 text-xs ${STATUS[post.status].tone}`}>{isSending(post) ? '發送中' : STATUS[post.status].label}</span>
             </div>
             {post.text && <p className="mt-2 whitespace-pre-wrap text-sm">{post.text}</p>}
@@ -107,7 +108,7 @@ export function UpcomingMini({ posts }: { posts: Post[] }) {
         <li key={post.id}>
           {post.media[0] ? <span className="up-mini__thumb"><MediaThumb name={post.media[0]} /></span> : <span className="up-mini__thumb up-mini__thumb--text">文</span>}
           <span className="up-mini__body">
-            <b>{isSending(post) ? '發送中…' : shortTime(post.scheduled_at)}</b>
+            <b>{isSending(post) ? '發送中…' : shortTime(post.scheduled_at)}{post.kind === 'story' && ' · 限時動態'}</b>
             <span>{post.text.split('\n').find(l => l.trim()) || '（沒有文字）'}</span>
           </span>
           {post.status === 'scheduled' && !isSending(post) && <button type="button" className="post-link" onClick={() => { if (confirm('確定刪掉這篇排程？')) void act('DELETE', post); }}>刪除</button>}

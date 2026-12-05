@@ -15,6 +15,7 @@ export interface Post {
   platform: Platform | null;
   text: string;
   media: string[];
+  kind?: 'post' | 'story';
   scheduled_at: number;
   status: PostStatus;
   threads_url: string | null;

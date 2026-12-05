@@ -480,6 +480,8 @@ function initPublishingTables(d: DatabaseSync): void {
   if (!mediaCols.some(c => c.name === 'duration')) d.exec('ALTER TABLE media ADD COLUMN duration REAL');
   const postCols = d.prepare("SELECT name FROM pragma_table_info('scheduled_posts')").all() as { name: string }[];
   if (!postCols.some(c => c.name === 'media')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN media TEXT NOT NULL DEFAULT '[]'");
+  // 'post' (feed / Reel / Threads) or 'story' (IG 限時動態)
+  if (!postCols.some(c => c.name === 'kind')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN kind TEXT NOT NULL DEFAULT 'post'");
 }
 
 // threads_accounts now also holds Instagram accounts (threads_user_id = the platform's user id).

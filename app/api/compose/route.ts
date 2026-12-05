@@ -4,7 +4,8 @@ import { requireSameOrigin, requireUser, type Session } from '@/lib/auth';
 import { listAccounts } from '@/lib/accounts';
 import { cancelScheduledPost, createScheduledPost, getOwnedPosts, listScheduledPosts, ownedPostInfo, publishDuePosts, updateScheduledPost, validatePostInput } from '@/lib/manual-posts';
 import { validateOwnedMedia } from '@/lib/media';
-import { isVideoName, videoDuration } from '@/lib/video';
+import { videoDuration } from '@/lib/video';
+import { splitMedia, mediaShapeError, type PostKind } from '@/lib/post-media';
 
 function guard(req: NextRequest, write: boolean): Session | NextResponse {
   const session = requireUser(req);
@@ -27,13 +28,17 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ posts: listScheduledPosts(session.sub), accounts: listAccounts(session.sub) });
 }
 
-/** Body: { accountIds: number[], text, media?: string[] (uploaded names), scheduledAt: epoch ms | null (null = post now) } */
+/** Body: { accountIds: number[], text, media?: string[] (uploaded names; a video + one image = video with cover), scheduledAt: epoch ms | null (null = post now), story?: true (IG accounts post it as a 限時動態) } */
 export async function POST(req: NextRequest) {
   const session = guard(req, true);
   if (session instanceof NextResponse) return session;
-  const body = await req.json().catch(() => null) as { accountIds?: unknown; text?: unknown; media?: unknown; scheduledAt?: unknown } | null;
+  const body = await req.json().catch(() => null) as { accountIds?: unknown; text?: unknown; media?: unknown; scheduledAt?: unknown; story?: unknown } | null;
   const media = validateOwnedMedia(session.sub, body?.media);
   if (!media) return NextResponse.json({ error: '圖片不對，請重新上傳' }, { status: 400 });
+  const shape = mediaShapeError(media);
+  if (shape) return NextResponse.json({ error: shape }, { status: 400 });
+  const { video } = splitMedia(media);
+  const videoSeconds = video ? videoDuration(video) : 0;
   const accountIds = Array.isArray(body?.accountIds) ? body.accountIds : [];
   if (accountIds.length === 0 || accountIds.length > 20) return NextResponse.json({ error: '至少選一個帳號' }, { status: 400 });
 
@@ -42,14 +47,17 @@ export async function POST(req: NextRequest) {
   for (const accountId of accountIds) {
     const platform = platformOf.get(Number(accountId));
     if (!platform) return NextResponse.json({ error: '找不到這個帳號' }, { status: 400 });
-    const input = validatePostInput({ accountId, text: body?.text, scheduledAt: body?.scheduledAt, platform, mediaCount: media.length, videoSeconds: media.length === 1 && isVideoName(media[0]) ? videoDuration(media[0]) : 0 });
+    const kind: PostKind = body?.story === true && platform === 'instagram' ? 'story' : 'post';
+    // A video's cover image is not a second item; Threads/IG see "one video".
+    const mediaCount = video ? 1 : media.length;
+    const input = validatePostInput({ accountId, text: body?.text, scheduledAt: body?.scheduledAt, platform, mediaCount: kind === 'story' ? media.length : mediaCount, videoSeconds, kind });
     if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
-    inputs.push(input);
+    inputs.push({ ...input, kind });
   }
   const created: number[] = [];
   for (const input of inputs) {
     try {
-      created.push(createScheduledPost(session.sub, input.accountId, input.text, input.scheduledAt ?? Date.now(), media));
+      created.push(createScheduledPost(session.sub, input.accountId, input.text, input.scheduledAt ?? Date.now(), media, input.kind));
     } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : '建立失敗' }, { status: 400 });
     }

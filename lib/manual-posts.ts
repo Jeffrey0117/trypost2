@@ -3,6 +3,7 @@ import { accountOwner, notifyOwner } from './push';
 import { publishPost, type PublishOutcome } from './meta-publish';
 
 import type { Platform } from './accounts';
+import { splitMedia, type PostKind } from './post-media';
 
 // What each platform accepts in one post.
 export const PLATFORM_LIMITS: Record<Platform, { label: string; maxText: number; maxImages: number; needsImage: boolean; maxVideoSec: number }> = {
@@ -21,6 +22,7 @@ export interface ScheduledPost {
   platform: Platform | null;
   text: string;
   media: string[];
+  kind: PostKind;
   scheduled_at: number;
   status: ScheduledPostStatus;
   threads_url: string | null;
@@ -29,7 +31,7 @@ export interface ScheduledPost {
   posted_at: number | null;
 }
 
-export function validatePostInput(input: { accountId: unknown; text: unknown; scheduledAt: unknown; platform?: Platform; mediaCount?: number; videoSeconds?: number }): { accountId: number; text: string; scheduledAt: number | null } | { error: string } {
+export function validatePostInput(input: { accountId: unknown; text: unknown; scheduledAt: unknown; platform?: Platform; mediaCount?: number; videoSeconds?: number; kind?: PostKind }): { accountId: number; text: string; scheduledAt: number | null } | { error: string } {
   const accountId = Number(input.accountId);
   if (!Number.isInteger(accountId) || accountId <= 0) return { error: '請選一個帳號' };
   const limits = PLATFORM_LIMITS[input.platform ?? 'threads'];
@@ -40,6 +42,7 @@ export function validatePostInput(input: { accountId: unknown; text: unknown; sc
   if ([...text].length > limits.maxText) return { error: `${limits.label} 一篇最多 ${limits.maxText} 字` };
   if ((input.videoSeconds ?? 0) > limits.maxVideoSec) return { error: `${limits.label} 影片最長 ${limits.maxVideoSec / 60} 分鐘` };
   if (mediaCount > limits.maxImages) return { error: `${limits.label} 一篇最多 ${limits.maxImages} 張圖` };
+  if (input.kind === 'story' && mediaCount !== 1) return { error: '限時動態只能放一張圖或一支影片' };
   if (input.scheduledAt === null || input.scheduledAt === undefined || input.scheduledAt === '') return { accountId, text, scheduledAt: null };
   const scheduledAt = Number(input.scheduledAt);
   if (!Number.isFinite(scheduledAt)) return { error: '時間格式不對' };
@@ -50,18 +53,18 @@ export function validatePostInput(input: { accountId: unknown; text: unknown; sc
 // Every function taking ownerId only touches posts whose account belongs to that owner.
 const OWNED = 'account_id IN (SELECT id FROM threads_accounts WHERE owner_id = ?)';
 
-export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number, media: string[] = []): number {
+export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number, media: string[] = [], kind: PostKind = 'post'): number {
   const db = getDb();
   const owned = db.prepare('SELECT 1 FROM threads_accounts WHERE id = ? AND owner_id = ?').get(accountId, ownerId);
   if (!owned) throw new Error('找不到這個帳號');
-  const result = db.prepare('INSERT INTO scheduled_posts (account_id, text, media, scheduled_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(accountId, text, JSON.stringify(media), scheduledAt, 'scheduled', Date.now());
+  const result = db.prepare('INSERT INTO scheduled_posts (account_id, text, media, kind, scheduled_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(accountId, text, JSON.stringify(media), kind, scheduledAt, 'scheduled', Date.now());
   return Number(result.lastInsertRowid);
 }
 
 export function listScheduledPosts(ownerId: string, limit = 200): ScheduledPost[] {
   const rows = getDb().prepare(`
-    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
+    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.kind, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
     FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
     WHERE p.status <> 'cancelled' AND a.owner_id = ?
     ORDER BY CASE WHEN p.status IN ('scheduled', 'publishing') THEN 0 ELSE 1 END, p.scheduled_at DESC
@@ -79,10 +82,10 @@ function parseMedia(value: string | null): string[] {
   }
 }
 
-export function ownedPostInfo(ownerId: string, id: number): { platform: Platform; mediaCount: number } | null {
-  const row = getDb().prepare(`SELECT p.media, a.platform FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id WHERE p.id = ? AND a.owner_id = ?`)
-    .get(id, ownerId) as { media: string; platform: Platform } | undefined;
-  return row ? { platform: row.platform, mediaCount: parseMedia(row.media).length } : null;
+export function ownedPostInfo(ownerId: string, id: number): { platform: Platform; mediaCount: number; kind: PostKind } | null {
+  const row = getDb().prepare(`SELECT p.media, p.kind, a.platform FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id WHERE p.id = ? AND a.owner_id = ?`)
+    .get(id, ownerId) as { media: string; kind: PostKind; platform: Platform } | undefined;
+  return row ? { platform: row.platform, mediaCount: parseMedia(row.media).length, kind: row.kind } : null;
 }
 
 export function getOwnedPosts(ownerId: string, ids: number[]): { id: number; status: string; error: string | null; threads_url: string | null; scheduled_at: number }[] {
@@ -107,11 +110,11 @@ async function publishOne(id: number): Promise<void> {
   const db = getDb();
   const claimed = db.prepare("UPDATE scheduled_posts SET status = 'publishing', attempted_at = ? WHERE id = ? AND status = 'scheduled'").run(Date.now(), id);
   if (claimed.changes === 0) return;
-  const row = db.prepare('SELECT account_id, text, media FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; text: string; media: string };
+  const row = db.prepare('SELECT account_id, text, media, kind FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; text: string; media: string; kind: PostKind };
 
   let outcome: PublishOutcome;
   try {
-    outcome = await publishPost(row.account_id, row.text, parseMedia(row.media));
+    outcome = await publishPost(row.account_id, row.text, parseMedia(row.media), row.kind);
   } catch (error) {
     outcome = { posted: false, error: error instanceof Error ? error.message : '發文時出錯', uncertain: false };
   }
@@ -150,7 +153,7 @@ export async function publishDuePosts(onlyId?: number): Promise<void> {
 /** Calendar view for the owner's own tools: every post (any status but cancelled) whose time falls in [from, to). */
 export function listPostsInRange(ownerId: string, from: number, to: number, limit = 1000): ScheduledPost[] {
   const rows = getDb().prepare(`
-    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
+    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.kind, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
     FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
     WHERE p.status <> 'cancelled' AND a.owner_id = ? AND COALESCE(p.posted_at, p.scheduled_at) >= ? AND COALESCE(p.posted_at, p.scheduled_at) < ?
     ORDER BY COALESCE(p.posted_at, p.scheduled_at)
@@ -172,16 +175,17 @@ export function reschedulePost(ownerId: string, id: number, scheduledAt: number)
  */
 export function crossPost(ownerId: string, postId: number): { id: number; platform: Platform; username: string } | { error: string } {
   const db = getDb();
-  const src = db.prepare(`SELECT p.text, p.media, a.platform, a.username FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
-    WHERE p.id = ? AND a.owner_id = ?`).get(postId, ownerId) as { text: string; media: string; platform: Platform; username: string } | undefined;
+  const src = db.prepare(`SELECT p.text, p.media, p.kind, a.platform, a.username FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
+    WHERE p.id = ? AND a.owner_id = ?`).get(postId, ownerId) as { text: string; media: string; kind: PostKind; platform: Platform; username: string } | undefined;
   if (!src) return { error: '找不到這篇' };
+  if (src.kind === 'story') return { error: '限時動態不能轉發' };
   const other: Platform = src.platform === 'instagram' ? 'threads' : 'instagram';
   const target = db.prepare('SELECT id, username FROM threads_accounts WHERE owner_id = ? AND platform = ? AND lower(username) = lower(?)')
     .get(ownerId, other, src.username) as { id: number; username: string } | undefined;
   if (!target) return { error: `沒有連 ${other === 'threads' ? 'Threads' : 'IG'} 的 @${src.username}` };
   const media = parseMedia(src.media);
-  const video = media.length === 1 && media[0].endsWith('.mp4')
-    ? (db.prepare('SELECT duration FROM media WHERE name = ?').get(media[0]) as { duration: number | null } | undefined)?.duration ?? 0 : 0;
+  const videoName = splitMedia(media).video;
+  const video = videoName ? (db.prepare('SELECT duration FROM media WHERE name = ?').get(videoName) as { duration: number | null } | undefined)?.duration ?? 0 : 0;
   const input = validatePostInput({ accountId: target.id, text: src.text, scheduledAt: null, platform: other, mediaCount: media.length, videoSeconds: video });
   if ('error' in input) return { error: input.error };
   const id = createScheduledPost(ownerId, target.id, input.text, Date.now(), media);
