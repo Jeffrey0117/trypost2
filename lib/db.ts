@@ -506,6 +506,8 @@ function initPublishingTables(d: DatabaseSync): void {
     );
   `);
   if (!accountCols.some(c => c.name === 'post_slots')) d.exec("ALTER TABLE threads_accounts ADD COLUMN post_slots TEXT NOT NULL DEFAULT ''");
+  // 排隊中: time comes from the account's 發文時段 and is re-flowed when those change (0 = a fixed time you picked)
+  if (!postCols.some(c => c.name === 'queued')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN queued INTEGER NOT NULL DEFAULT 0');
   if (!postCols.some(c => c.name === 'kind')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN kind TEXT NOT NULL DEFAULT 'post'");
 }
 

@@ -707,3 +707,22 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .brutal-main label.composer-net { display: inline-flex; align-items: center; gap: 3px; height: auto; padding: 0 !important; border: 0 !important; background: none !important; color: var(--ink) !important; font-size: 0.7rem; font-weight: 500 !important; cursor: pointer; user-select: none; }
 .composer-net input { width: 12px; height: 12px; margin: 0; accent-color: var(--ink); }
 .composer-brand__nets { gap: 6px; }
+
+.composer__queued { margin: 0; border-radius: 10px; background: #eaf6ee; padding: 0.55rem 0.8rem; font-size: 0.83rem; color: #1f5f35; }
+.up-mini__q { margin-left: 0.35rem; border-radius: 999px; background: var(--hover); padding: 0 6px; font-size: 0.68rem; font-style: normal; font-weight: 500; color: var(--muted); }
+
+/* 發完的視窗: one line per account, small text actions, two buttons at the bottom */
+.send-box h2 { display: inline-flex; align-items: center; gap: 0.4rem; }
+.send-list { gap: 0.6rem !important; }
+.send-list li { align-items: center !important; }
+.send-line { display: flex; align-items: center; gap: 0.6rem; font-size: 0.88rem; }
+.send-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.send-line .send-ok, .send-line .send-bad { flex: none; }
+.send-act { display: inline-flex; align-items: center; gap: 0.25rem; margin: 0 0 0 auto !important; border: 0; background: none; padding: 0; font-size: 0.8rem !important; color: var(--muted) !important; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); cursor: pointer; white-space: nowrap; }
+.send-act:hover { color: var(--ink) !important; }
+.send-list .send-bar { margin-top: 0.4rem; }
+.send-offers { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.send-offers .send-act { margin: 0 !important; }
+.send-box footer { gap: 0.5rem; align-items: center; }
+.send-again { border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); padding: 0.5rem 1.1rem; font-size: 0.9rem; font-weight: 600; color: var(--ink); cursor: pointer; }
+.send-again:hover { background: var(--hover); }

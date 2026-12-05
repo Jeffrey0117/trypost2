@@ -5,7 +5,7 @@ import { listAccounts } from '@/lib/accounts';
 import { publicMediaUrl, saveImage, validateOwnedMedia } from '@/lib/media';
 import { isVideoName, saveVideo, videoDuration } from '@/lib/video';
 import { createScheduledPost, getOwnedPosts, listPostsInRange, publishDuePosts, validatePostInput } from '@/lib/manual-posts';
-import { nextSlotForAccount } from '@/lib/slots';
+import { nextQueueSlot, nextSlotForAccount } from '@/lib/slots';
 
 /**
  * Hand a post over from the owner's own tool (AutoReel, 拍吧).
@@ -29,7 +29,9 @@ export async function POST(req: NextRequest) {
   if (!account) return NextResponse.json({ error: `trypost2 沒有連 ${platform} @${username}` }, { status: 404 });
 
   const when = String(form.get('when') || form.get('scheduledAt') || 'now');
-  const scheduledAt = when === 'now' ? null : when === 'next' ? nextSlotForAccount(account.id, form.get('slots')) : Number(when);
+  // "next" without its own slots joins the account's queue (re-flowed when its 發文時段 change); with slots it is a fixed time.
+  const queued = when === 'next' && !form.get('slots');
+  const scheduledAt = when === 'now' ? null : queued ? nextQueueSlot(account.id) : when === 'next' ? nextSlotForAccount(account.id, form.get('slots')) : Number(when);
 
   // No file is fine for a text-only Threads post; Instagram's own rule (needs media) is checked below.
   const files = form.getAll('file').filter((f): f is File => typeof f !== 'string');
@@ -51,7 +53,7 @@ export async function POST(req: NextRequest) {
   if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
 
   const at = input.scheduledAt ?? Date.now();
-  const id = createScheduledPost(owner, account.id, input.text, at, media);
+  const id = createScheduledPost(owner, account.id, input.text, at, media, 'post', queued);
   if (input.scheduledAt === null) void publishDuePosts(id).catch(() => undefined);
   return NextResponse.json({ id, scheduledAt: at });
 }

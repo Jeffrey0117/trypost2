@@ -5,7 +5,7 @@ import { listAccounts } from '@/lib/accounts';
 import { cancelScheduledPost, createScheduledPost, getOwnedPosts, listScheduledPosts, ownedPostInfo, publishDuePosts, updateScheduledPost, validatePostInput } from '@/lib/manual-posts';
 import { validateOwnedMedia } from '@/lib/media';
 import { videoDuration } from '@/lib/video';
-import { nextSlotForAccount } from '@/lib/slots';
+import { nextQueueSlot } from '@/lib/slots';
 import { parseRuleInput, saveRule } from '@/lib/auto-reply-store';
 import { splitMedia, mediaShapeError, type PostKind } from '@/lib/post-media';
 
@@ -52,10 +52,11 @@ export async function POST(req: NextRequest) {
     const kind: PostKind = body?.story === true && platform === 'instagram' ? 'story' : 'post';
     // A video's cover image is not a second item; Threads/IG see "one video".
     const mediaCount = video ? 1 : media.length;
-    const scheduledAt = body?.scheduledAt === 'queue' ? nextSlotForAccount(Number(accountId)) : body?.scheduledAt;
+    const queued = body?.scheduledAt === 'queue';
+    const scheduledAt = queued ? nextQueueSlot(Number(accountId)) : body?.scheduledAt;
     const input = validatePostInput({ accountId, text: body?.text, scheduledAt, platform, mediaCount: kind === 'story' ? media.length : mediaCount, videoSeconds, kind });
     if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
-    inputs.push({ ...input, kind });
+    inputs.push({ ...input, kind, queued });
   }
   // Optional: "this post — when someone comments (with a keyword), reply / DM". One rule per created post.
   const ar = body?.autoReply;
@@ -67,7 +68,7 @@ export async function POST(req: NextRequest) {
   const created: number[] = [];
   for (const input of inputs) {
     try {
-      created.push(createScheduledPost(session.sub, input.accountId, input.text, input.scheduledAt ?? Date.now(), media, input.kind));
+      created.push(createScheduledPost(session.sub, input.accountId, input.text, input.scheduledAt ?? Date.now(), media, input.kind, input.queued));
     } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : '建立失敗' }, { status: 400 });
     }

@@ -4,6 +4,7 @@ import { publishPost, type PublishOutcome } from './meta-publish';
 
 import type { Platform } from './accounts';
 import { splitMedia, type PostKind } from './post-media';
+import { reflowQueue } from './slots';
 
 // What each platform accepts in one post.
 export const PLATFORM_LIMITS: Record<Platform, { label: string; maxText: number; maxImages: number; needsImage: boolean; maxVideoSec: number }> = {
@@ -23,6 +24,8 @@ export interface ScheduledPost {
   text: string;
   media: string[];
   kind: PostKind;
+  /** 1 = 排隊中 (time follows the account's 發文時段), 0 = fixed time */
+  queued: number;
   scheduled_at: number;
   status: ScheduledPostStatus;
   threads_url: string | null;
@@ -53,18 +56,18 @@ export function validatePostInput(input: { accountId: unknown; text: unknown; sc
 // Every function taking ownerId only touches posts whose account belongs to that owner.
 const OWNED = 'account_id IN (SELECT id FROM threads_accounts WHERE owner_id = ?)';
 
-export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number, media: string[] = [], kind: PostKind = 'post'): number {
+export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number, media: string[] = [], kind: PostKind = 'post', queued = false): number {
   const db = getDb();
   const owned = db.prepare('SELECT 1 FROM threads_accounts WHERE id = ? AND owner_id = ?').get(accountId, ownerId);
   if (!owned) throw new Error('找不到這個帳號');
-  const result = db.prepare('INSERT INTO scheduled_posts (account_id, text, media, kind, scheduled_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(accountId, text, JSON.stringify(media), kind, scheduledAt, 'scheduled', Date.now());
+  const result = db.prepare('INSERT INTO scheduled_posts (account_id, text, media, kind, queued, scheduled_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(accountId, text, JSON.stringify(media), kind, queued ? 1 : 0, scheduledAt, 'scheduled', Date.now());
   return Number(result.lastInsertRowid);
 }
 
 export function listScheduledPosts(ownerId: string, limit = 200): ScheduledPost[] {
   const rows = getDb().prepare(`
-    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.kind, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
+    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.kind, p.queued, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
     FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
     WHERE p.status <> 'cancelled' AND a.owner_id = ?
     ORDER BY CASE WHEN p.status IN ('scheduled', 'publishing') THEN 0 ELSE 1 END, p.scheduled_at DESC
@@ -96,7 +99,11 @@ export function getOwnedPosts(ownerId: string, ids: number[]): { id: number; sta
 
 /** Removes a post that has not gone out. Posted ones stay as history. */
 export function cancelScheduledPost(ownerId: string, id: number): boolean {
-  const result = getDb().prepare(`UPDATE scheduled_posts SET status = 'cancelled' WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`).run(id, ownerId);
+  const db = getDb();
+  const row = db.prepare('SELECT account_id, queued FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; queued: number } | undefined;
+  const result = db.prepare(`UPDATE scheduled_posts SET status = 'cancelled' WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`).run(id, ownerId);
+  // The ones behind it move up.
+  if (result.changes > 0 && row?.queued) reflowQueue(row.account_id);
   return result.changes > 0;
 }
 
@@ -153,7 +160,7 @@ export async function publishDuePosts(onlyId?: number): Promise<void> {
 /** Calendar view for the owner's own tools: every post (any status but cancelled) whose time falls in [from, to). */
 export function listPostsInRange(ownerId: string, from: number, to: number, limit = 1000): ScheduledPost[] {
   const rows = getDb().prepare(`
-    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.kind, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
+    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.kind, p.queued, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
     FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
     WHERE p.status <> 'cancelled' AND a.owner_id = ? AND COALESCE(p.posted_at, p.scheduled_at) >= ? AND COALESCE(p.posted_at, p.scheduled_at) < ?
     ORDER BY COALESCE(p.posted_at, p.scheduled_at)
@@ -164,7 +171,7 @@ export function listPostsInRange(ownerId: string, from: number, to: number, limi
 
 /** Move a not-yet-sent (or failed) post to a new time, keeping its text. "now" = due immediately. */
 export function reschedulePost(ownerId: string, id: number, scheduledAt: number): boolean {
-  const result = getDb().prepare(`UPDATE scheduled_posts SET scheduled_at = ?, status = 'scheduled', error = NULL WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`)
+  const result = getDb().prepare(`UPDATE scheduled_posts SET scheduled_at = ?, queued = 0, status = 'scheduled', error = NULL WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`)
     .run(scheduledAt, id, ownerId);
   return result.changes > 0;
 }

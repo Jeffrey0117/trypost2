@@ -38,3 +38,31 @@ export function nextSlotForAccount(accountId: number, slots?: unknown, now = Dat
     .get(accountId) as { last: number | null } | undefined;
   return pickNextSlot(now, row?.last ?? null, parseSlots(slots));
 }
+
+function accountSlots(accountId: number): number[] {
+  const own = getDb().prepare('SELECT post_slots FROM threads_accounts WHERE id = ?').get(accountId) as { post_slots: string } | undefined;
+  return parseSlots(own?.post_slots ?? '');
+}
+
+/** Where a new 排隊中 post goes: the slot after the account's last queued post (fixed-time posts don't push it back). */
+export function nextQueueSlot(accountId: number, now = Date.now()): number {
+  const row = getDb().prepare("SELECT MAX(scheduled_at) AS last FROM scheduled_posts WHERE account_id = ? AND queued = 1 AND status IN ('scheduled', 'publishing')")
+    .get(accountId) as { last: number | null } | undefined;
+  return pickNextSlot(now, row?.last ?? null, accountSlots(accountId));
+}
+
+/** Lays the account's 排隊中 posts out again on its current 發文時段, keeping their order (after a 時段 change or a removal). */
+export function reflowQueue(accountId: number, now = Date.now()): number {
+  const db = getDb();
+  const slots = accountSlots(accountId);
+  const rows = db.prepare("SELECT id FROM scheduled_posts WHERE account_id = ? AND queued = 1 AND status = 'scheduled' ORDER BY scheduled_at, id").all(accountId) as { id: number }[];
+  const busy = db.prepare("SELECT MAX(scheduled_at) AS t FROM scheduled_posts WHERE account_id = ? AND queued = 1 AND status = 'publishing'").get(accountId) as { t: number | null };
+  const update = db.prepare("UPDATE scheduled_posts SET scheduled_at = ? WHERE id = ? AND status = 'scheduled'");
+  let after = Math.max(now + LEAD_MS, busy.t ?? 0);
+  for (const row of rows) {
+    const at = nextSlotAfter(after, slots);
+    update.run(at, row.id);
+    after = at;
+  }
+  return rows.length;
+}

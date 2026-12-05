@@ -21,6 +21,7 @@ export function SlotSetting({ account }: { account: Account }) {
     setBusy(false);
     if (!res.ok) { setNotice(data.error || '存不起來'); return; }
     setEditing(null);
+    setNotice(data.moved ? `排隊中的 ${data.moved} 篇已照新時段重排` : '');
     void reload();
   };
 

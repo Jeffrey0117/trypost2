@@ -67,6 +67,9 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [story, setStory] = useState(false);
+  // how many went into the queue from this window, and where the last one landed
+  const [queued, setQueued] = useState(0);
+  const [lastQueued, setLastQueued] = useState('');
   // 這篇的自動回覆 (optional): keywords empty = every comment
   const [arOn, setArOn] = useState(false);
   const [arKeywords, setArKeywords] = useState('');
@@ -163,8 +166,19 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     setBusy(false);
     if (!res.ok) { setError(data.error || '送出失敗'); return; }
     void reload();
-    const firstAt = ((data.posts || []) as { scheduled_at: number }[])[0]?.scheduled_at;
-    setNotice(scheduledAt === null ? '' : firstAt ? `已排進 ${new Date(firstAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}` : '已排程');
+    const made = (data.posts || []) as { id: number; scheduled_at: number }[];
+    const firstAt = made[0]?.scheduled_at;
+    const at = (ms: number) => new Date(ms).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+    if (scheduledAt === 'queue') {
+      // 狂塞模式: stay open with the same accounts, clear the content, say where it went.
+      setQueued(q => q + 1);
+      setLastQueued(firstAt ? at(firstAt) : '');
+      setText(''); setImages([]); setStory(false);
+      setArOn(false); setArKeywords(''); setArReplies(['', '', '']); setArDm('');
+      editor.current?.focus();
+      return;
+    }
+    setNotice(scheduledAt === null ? '' : firstAt ? `已排進 ${at(firstAt)}` : '已排程');
     if (scheduledAt === null) {
       const ids = ((data.posts || []) as { id: number }[]).map(p => p.id);
       setSendJob({ ids, kind: hasVideo ? 'video' : images.length ? 'image' : 'text', startedAt: Date.now() });
@@ -224,6 +238,9 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             <span className="composer__channels-hint">{chosen.length ? brandsOf(chosen).map(b => `@${b[0].username}（${b.map(a => a.platform === 'instagram' ? 'IG' : 'Threads').join(' + ')}）`).join('、') : '點頭像選帳號，同名的 Threads 和 IG 會一起選'}</span>
           </div>
 
+          {queued > 0 && (
+            <p className="composer__queued">✓ 已排隊 {queued} 篇{lastQueued && `，最後一篇預計 ${lastQueued} 發`}。繼續寫下一篇，或關掉視窗。時間跟著帳號的發文時段走，改時段會自動重排。</p>
+          )}
           <div className="composer__card">
             <textarea ref={editor} value={text} onChange={e => setText(e.target.value)} onPaste={onPaste} placeholder="想說什麼？（圖片、影片可以直接貼上或拖進來）" aria-label="貼文內容" className="composer__text" />
             {(images.length > 0 || uploading > 0) && (

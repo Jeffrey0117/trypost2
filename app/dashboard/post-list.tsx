@@ -108,7 +108,7 @@ export function UpcomingMini({ posts }: { posts: Post[] }) {
         <li key={post.id}>
           {post.media[0] ? <span className="up-mini__thumb"><MediaThumb name={post.media[0]} /></span> : <span className="up-mini__thumb up-mini__thumb--text">文</span>}
           <span className="up-mini__body">
-            <b>{isSending(post) ? '發送中…' : shortTime(post.scheduled_at)}{post.kind === 'story' && ' · 限時動態'}</b>
+            <b>{isSending(post) ? '發送中…' : shortTime(post.scheduled_at)}{post.queued ? <em className="up-mini__q" title="跟著發文時段走，改時段會自動重排">排隊</em> : null}{post.kind === 'story' && ' · 限時動態'}</b>
             <span>{post.text.split('\n').find(l => l.trim()) || '（沒有文字）'}</span>
           </span>
           {post.status === 'scheduled' && !isSending(post) && <button type="button" className="post-link" onClick={() => { if (confirm('確定刪掉這篇排程？')) void act('DELETE', post); }}>刪除</button>}

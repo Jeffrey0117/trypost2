@@ -16,6 +16,8 @@ export interface Post {
   text: string;
   media: string[];
   kind?: 'post' | 'story';
+  /** 1 = 排隊中: time follows the account's 發文時段 */
+  queued?: number;
   scheduled_at: number;
   status: PostStatus;
   threads_url: string | null;

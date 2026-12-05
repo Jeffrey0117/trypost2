@@ -3,6 +3,7 @@ import { initDB } from '@/lib/db';
 import { requireSameOrigin, requireUser } from '@/lib/auth';
 import { listAccounts, MAX_PERSONA_LENGTH, removeAccount, setPersona, setPostSlots } from '@/lib/accounts';
 import { formatMinutes, MAX_SLOTS, parseSlots } from '@/lib/slot-times';
+import { reflowQueue } from '@/lib/slots';
 import { getThreadsAppConfig } from '@/lib/threads-oauth';
 import { getInstagramAppConfig, instagramRedirectUri } from '@/lib/instagram-oauth';
 
@@ -30,7 +31,8 @@ export async function PATCH(req: NextRequest) {
     if (!Array.isArray(body.slots) || body.slots.length === 0 || body.slots.length > MAX_SLOTS) return NextResponse.json({ error: `一天 1 到 ${MAX_SLOTS} 篇` }, { status: 400 });
     const slots = parseSlots(body.slots).map(formatMinutes).join(',');
     if (!setPostSlots(session.sub, id, slots)) return NextResponse.json({ error: '找不到這個帳號' }, { status: 404 });
-    return NextResponse.json({ success: true, slots });
+    const moved = reflowQueue(id);
+    return NextResponse.json({ success: true, slots, moved });
   }
   if (typeof body?.persona !== 'string' || [...body.persona].length > MAX_PERSONA_LENGTH) return NextResponse.json({ error: `人設最多 ${MAX_PERSONA_LENGTH} 字` }, { status: 400 });
   if (!setPersona(session.sub, id, body.persona.trim())) return NextResponse.json({ error: '找不到這個帳號' }, { status: 404 });

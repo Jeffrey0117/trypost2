@@ -33,3 +33,14 @@ assert.equal(spreadSlots(5).length, 5);
 assert.deepEqual(parse('21:00,9:30,bad').map(formatMinutes), ['09:30', '21:00']);
 assert.deepEqual(parse('').map(formatMinutes), ['12:00', '20:00']);
 console.log('ok slots');
+
+// Queue: after N posts at slots 12:00/20:00, re-flowing onto 09:00 keeps order and spacing.
+import { nextSlotAfter } from '../lib/slots';
+{
+  const base = Date.UTC(2026, 11, 5, 0, 0) - 8 * 3600_000; // 2026-12-05 00:00 Taipei
+  const slots = [9 * 60];
+  let after = base;
+  const times = [0, 1, 2].map(() => (after = nextSlotAfter(after, slots)));
+  assert.deepEqual(times.map(t => new Date(t + 8 * 3600_000).toISOString().slice(0, 16)), ['2026-12-05T09:00', '2026-12-06T09:00', '2026-12-07T09:00']);
+  console.log('ok queue');
+}
