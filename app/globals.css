@@ -680,3 +680,15 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .brutal-sidebar .sidebar-channels { min-height: 0; overflow-y: auto; }
   .brutal-main { height: 100dvh; }
 }
+
+/* composer: smaller editor; optional per-post auto-reply under it */
+.brutal-main textarea.composer__text { min-height: 9rem; }
+.composer__ar { border-radius: 12px; border: 1px dashed var(--line-strong); padding: 0.6rem 0.85rem; }
+.composer__ar.is-on { border-style: solid; background: var(--card); }
+.composer__ar-toggle { display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; cursor: pointer; user-select: none; }
+.composer__ar-toggle input { width: 15px; height: 15px; }
+.composer__ar-toggle small { color: var(--muted); }
+.composer__ar-body { display: grid; gap: 0.5rem; margin-top: 0.6rem; }
+.composer__ar-body input, .composer__ar-body textarea { width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); padding: 0.45rem 0.65rem; font-size: 0.88rem; color: var(--ink); resize: vertical; }
+.composer__ar-body small { font-size: 0.75rem; color: var(--muted); }
+.ar-rule__post { margin: 0.15rem 0 0; font-size: 0.78rem; color: var(--muted); }

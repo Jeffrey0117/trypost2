@@ -483,6 +483,9 @@ function initPublishingTables(d: DatabaseSync): void {
   // 'post' (feed / Reel / Threads) or 'story' (IG 限時動態)
   // 一天幾篇、幾點: "12:00,20:00"; empty = defaults
   // 成效: why insights can't be read (usually "needs 重新授權"); cleared on the next successful read / reconnect
+  // An auto-reply rule can be for ONE post (set from the composer): post_id = scheduled_posts.id
+  const ruleCols = d.prepare("SELECT name FROM pragma_table_info('auto_reply_rules')").all() as { name: string }[];
+  if (!ruleCols.some(c => c.name === 'post_id')) d.exec('ALTER TABLE auto_reply_rules ADD COLUMN post_id INTEGER');
   if (!accountCols.some(c => c.name === 'stats_error')) d.exec("ALTER TABLE threads_accounts ADD COLUMN stats_error TEXT NOT NULL DEFAULT ''");
   d.exec(`
     CREATE TABLE IF NOT EXISTS account_followers (

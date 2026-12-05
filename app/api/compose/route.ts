@@ -6,6 +6,7 @@ import { cancelScheduledPost, createScheduledPost, getOwnedPosts, listScheduledP
 import { validateOwnedMedia } from '@/lib/media';
 import { videoDuration } from '@/lib/video';
 import { nextSlotForAccount } from '@/lib/slots';
+import { parseRuleInput, saveRule } from '@/lib/auto-reply-store';
 import { splitMedia, mediaShapeError, type PostKind } from '@/lib/post-media';
 
 function guard(req: NextRequest, write: boolean): Session | NextResponse {
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = guard(req, true);
   if (session instanceof NextResponse) return session;
-  const body = await req.json().catch(() => null) as { accountIds?: unknown; text?: unknown; media?: unknown; scheduledAt?: unknown; story?: unknown } | null;
+  const body = await req.json().catch(() => null) as { accountIds?: unknown; text?: unknown; media?: unknown; scheduledAt?: unknown; story?: unknown; autoReply?: { keywords?: unknown; reply?: unknown; dm?: unknown } } | null;
   const media = validateOwnedMedia(session.sub, body?.media);
   if (!media) return NextResponse.json({ error: '圖片不對，請重新上傳' }, { status: 400 });
   const shape = mediaShapeError(media);
@@ -56,6 +57,12 @@ export async function POST(req: NextRequest) {
     if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
     inputs.push({ ...input, kind });
   }
+  // Optional: "this post — when someone comments (with a keyword), reply / DM". One rule per created post.
+  const ar = body?.autoReply;
+  const replyText = typeof ar?.reply === 'string' ? ar.reply.trim() : '';
+  const dmText = typeof ar?.dm === 'string' ? ar.dm.trim() : '';
+  if (ar && !replyText && !dmText) return NextResponse.json({ error: '自動回覆要填回覆或私訊其中一個' }, { status: 400 });
+  if (ar && !replyText && inputs.some(i => platformOf.get(i.accountId) === 'threads')) return NextResponse.json({ error: 'Threads 只能公開回覆，自動回覆要填「回覆」' }, { status: 400 });
   const created: number[] = [];
   for (const input of inputs) {
     try {
@@ -63,6 +70,13 @@ export async function POST(req: NextRequest) {
     } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : '建立失敗' }, { status: 400 });
     }
+  }
+  if (ar) {
+    inputs.forEach((input, i) => {
+      if (input.kind === 'story') return; // stories have no comments
+      const rule = parseRuleInput({ accountId: input.accountId, keywords: ar.keywords, replies: replyText ? [replyText] : [], dmText });
+      if (!('error' in rule)) saveRule(session.sub, { ...rule, postId: created[i] });
+    });
   }
   if (inputs[0].scheduledAt === null) {
     publishInBackground(created);

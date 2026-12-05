@@ -76,6 +76,7 @@ export default function AutoReplyPage() {
             <ChannelAvatar username={rule.username} platform={rule.platform} size={40} src={avatarOf(rule.account_id)} />
             <div className="ar-rule__body">
               <p className="ar-rule__when"><b>@{rule.username}</b> 有人留言{rule.keywords.length ? <>含 {rule.keywords.map(k => <span key={k} className="ar-chip ar-chip--static">{k}</span>)}</> : '（每則）'}</p>
+              {rule.post_id && <p className="ar-rule__post">只限這篇：{(rule.post_text || '').split(/\r?\n/).find(l => l.trim())?.slice(0, 40) || '（貼文已刪）'}</p>}
               {rule.replies.length > 0 && <p className="ar-rule__then">公開回 {quote(rule.replies[0])}{rule.replies.length > 1 && <span className="text-gray-400"> 等 {rule.replies.length} 種說法</span>}</p>}
               {rule.dm_text && <p className="ar-rule__then">私訊 {quote(rule.dm_text)}</p>}
               <p className="ar-hint">{rule.once_per_user ? '同一個人只回一次' : '每則都回'}</p>

@@ -9,6 +9,8 @@ import { ChannelAvatar } from '../channel-avatar';
 export interface Rule {
   id: number; account_id: number; username: string; platform: 'threads' | 'instagram'; enabled: boolean;
   keywords: string[]; replies: string[]; dm_text: string; once_per_user: boolean; last_error: string | null;
+  /** Set = only this one post (made from the composer). */
+  post_id?: number | null; post_text?: string | null;
 }
 
 const MAX_VARIANTS = 5;

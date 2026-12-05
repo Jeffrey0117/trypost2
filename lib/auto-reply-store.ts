@@ -20,11 +20,15 @@ export interface AutoReplyRule {
   once_per_user: boolean;
   last_error: string | null;
   active_since: number;
+  /** Set when the rule is for one post only (made from the composer); null = every recent post of the account. */
+  post_id: number | null;
+  post_text: string | null;
 }
 
 interface RuleRow {
   id: number; account_id: number; username: string; platform: 'threads' | 'instagram'; enabled: number; keywords: string;
   replies: string; dm_text: string; once_per_user: number; last_error: string | null; active_since: number;
+  post_id: number | null; post_text: string | null;
 }
 
 const parseList = (json: string): string[] => {
@@ -39,7 +43,8 @@ const toRule = (row: RuleRow): AutoReplyRule => ({
   replies: parseList(row.replies),
 });
 
-const SELECT = `SELECT r.id, r.account_id, a.username, a.platform, r.enabled, r.keywords, r.replies, r.dm_text, r.once_per_user, r.last_error, r.active_since
+const SELECT = `SELECT r.id, r.account_id, a.username, a.platform, r.enabled, r.keywords, r.replies, r.dm_text, r.once_per_user, r.last_error, r.active_since,
+  r.post_id, (SELECT p.text FROM scheduled_posts p WHERE p.id = r.post_id) AS post_text
   FROM auto_reply_rules r JOIN threads_accounts a ON a.id = r.account_id`;
 
 export function listRules(ownerId: string): AutoReplyRule[] {
@@ -51,7 +56,7 @@ export function listEnabledRules(): AutoReplyRule[] {
   return (getDb().prepare(`${SELECT} WHERE r.enabled = 1`).all() as unknown as RuleRow[]).map(toRule);
 }
 
-export interface RuleInput { id?: number; accountId: number; enabled: boolean; keywords: string[]; replies: string[]; dmText: string; oncePerUser: boolean }
+export interface RuleInput { id?: number; accountId: number; enabled: boolean; keywords: string[]; replies: string[]; dmText: string; oncePerUser: boolean; postId?: number }
 
 const clean = (list: unknown, max: number, maxLen: number): string[] | null => {
   if (!Array.isArray(list)) return null;
@@ -85,8 +90,8 @@ export function saveRule(ownerId: string, input: RuleInput): AutoReplyRule | { e
   const values = [input.accountId, input.enabled ? 1 : 0, JSON.stringify(input.keywords), JSON.stringify(input.replies), dmText, input.oncePerUser ? 1 : 0];
 
   if (input.id === undefined) {
-    const res = db.prepare(`INSERT INTO auto_reply_rules (account_id, enabled, keywords, replies, dm_text, once_per_user, owner_id, active_since, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, ownerId, now, now);
+    const res = db.prepare(`INSERT INTO auto_reply_rules (account_id, enabled, keywords, replies, dm_text, once_per_user, owner_id, active_since, created_at, post_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, ownerId, now, now, input.postId ?? null);
     logAudit('auto_reply_created', `owner=${ownerId} rule=${res.lastInsertRowid}`);
     return getRule(ownerId, Number(res.lastInsertRowid))!;
   }

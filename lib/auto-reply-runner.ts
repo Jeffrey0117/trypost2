@@ -108,7 +108,16 @@ async function runRule(rule: AutoReplyRule): Promise<void> {
   if ('error' in account) { setRuleError(rule.id, account.error); return; }
   let replied = 0;
   try {
-    for (const postId of await latestPosts(account)) {
+    // A rule made for one post watches only that post, once it has gone out.
+    let postIds: string[];
+    if (rule.post_id) {
+      const post = getDb().prepare("SELECT threads_id FROM scheduled_posts WHERE id = ? AND account_id = ? AND status = 'posted'").get(rule.post_id, rule.account_id) as { threads_id: string | null } | undefined;
+      if (!post?.threads_id) return;
+      postIds = [post.threads_id];
+    } else {
+      postIds = await latestPosts(account);
+    }
+    for (const postId of postIds) {
       for (const comment of await commentsOn(account, postId)) {
         recordSeen(rule.account_id, comment);
         if (replied >= MAX_REPLIES_PER_RUN) return;

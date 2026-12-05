@@ -67,6 +67,11 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [story, setStory] = useState(false);
+  // 這篇的自動回覆 (optional): keywords empty = every comment
+  const [arOn, setArOn] = useState(false);
+  const [arKeywords, setArKeywords] = useState('');
+  const [arReply, setArReply] = useState('');
+  const [arDm, setArDm] = useState('');
   const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -150,7 +155,8 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     setError('');
     const scheduledAt = mode === 'now' ? null : scheduled && when ? new Date(when).getTime() : 'queue';
     setBusy(true);
-    const res = await fetch('/api/compose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountIds: selected, text, media: images, scheduledAt, story: asStory }) });
+    const res = await fetch('/api/compose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountIds: selected, text, media: images, scheduledAt, story: asStory,
+      autoReply: arOn ? { keywords: arKeywords.split(/[,，、s]+/).map(k => k.trim()).filter(Boolean), reply: arReply, dm: arDm } : undefined }) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) { setError(data.error || '送出失敗'); return; }
@@ -164,7 +170,9 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     closeComposer();
   };
 
-  const storyProblem = asStory && images.length !== 1 ? '限時動態只能放一張圖或一支影片' : '';
+  const hasThreads = chosen.some(a => a.platform === 'threads');
+  const arProblem = !arOn ? '' : !arReply.trim() && !(hasInstagram && arDm.trim()) ? '自動回覆要填回覆內容' : hasThreads && !arReply.trim() ? 'Threads 只能公開回覆，要填「回覆」' : '';
+  const storyProblem = asStory && images.length !== 1 ? '限時動態只能放一張圖或一支影片' : arProblem;
   const canSubmit = selected.length > 0 && dirty && !needsImage && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0;
   const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : storyProblem || (images.length > maxImages && !hasVideo ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '');
 
@@ -246,6 +254,21 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
               <input ref={fileInput} type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" multiple hidden onChange={e => { void upload([...(e.target.files || [])]); e.target.value = ''; }} />
               <span className={`ml-auto text-xs ${length > maxText ? 'text-red-700' : 'text-gray-500'}`}>{length} / {maxText}</span>
             </div>
+          </div>
+
+          <div className={`composer__ar ${arOn ? 'is-on' : ''}`}>
+            <label className="composer__ar-toggle">
+              <input type="checkbox" checked={arOn} onChange={e => setArOn(e.target.checked)} />
+              這篇有人留言就自動回覆<small>（選填）</small>
+            </label>
+            {arOn && (
+              <div className="composer__ar-body">
+                <input value={arKeywords} onChange={e => setArKeywords(e.target.value)} placeholder="關鍵字，例如：+1、想要（空白 = 每則留言都回）" aria-label="關鍵字" />
+                <textarea value={arReply} onChange={e => setArReply(e.target.value)} rows={2} placeholder="公開回覆，例如：私訊你了！" aria-label="公開回覆" />
+                {hasInstagram && <textarea value={arDm} onChange={e => setArDm(e.target.value)} rows={2} placeholder="IG 私訊（選填），例如：資料在這 https://…" aria-label="IG 私訊" />}
+                <small>同一個人只回一次。可以到「自動回覆」頁改或關掉。</small>
+              </div>
+            )}
           </div>
 
           {asStory && <p className="text-xs text-gray-500">限時動態只放一張圖或一支影片，不會帶文字（IG 不支援）；24 小時後消失。Threads 帳號照常發成貼文。</p>}
