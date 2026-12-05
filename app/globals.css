@@ -675,10 +675,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 /* desktop: the sidebar is exactly one screen tall and stays put; only its channel list scrolls, the page scrolls on the right */
 @media (min-width: 768px) {
-  .brutal-app { height: 100dvh; }
+  /* the page itself scrolls (smoothest); the sidebar is pinned with sticky */
+  .brutal-app { overflow: visible !important; align-items: flex-start; }
   .brutal-sidebar { height: 100dvh; position: sticky; top: 0; }
   .brutal-sidebar .sidebar-channels { min-height: 0; overflow-y: auto; }
-  .brutal-main { height: 100dvh; }
+  .brutal-main { overflow: visible !important; min-height: 100dvh; }
 }
 
 /* composer: smaller editor; optional per-post auto-reply under it */
