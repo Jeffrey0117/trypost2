@@ -37,6 +37,16 @@ function uploadWithProgress(file: File, onProgress: (pct: number) => void): Prom
   });
 }
 
+/** Accounts with the same username on Threads and IG are one brand. Order kept as given. */
+function brandsOf(accounts: Account[]): Account[][] {
+  const groups = new Map<string, Account[]>();
+  for (const a of accounts) {
+    const key = a.username.toLowerCase();
+    groups.set(key, [...(groups.get(key) ?? []), a].sort((x, y) => (x.platform === 'threads' ? 0 : 1) - (y.platform === 'threads' ? 0 : 1)));
+  }
+  return [...groups.values()];
+}
+
 export function ComposerDialog() {
   const { composer, accounts } = useDashboard();
   if (!composer || !accounts) return null;
@@ -50,6 +60,8 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [images, setImages] = useState<string[]>([]);
   const [pending, setPending] = useState<Upload[]>([]);
   const uploading = pending.length;
+  // 加入排程 = into the account's queue (next free daily slot). A fixed time only when you ask for one
+  // (or opened the composer from a calendar day).
   const [scheduled, setScheduled] = useState(request.at !== null);
   const [when, setWhen] = useState(request.at !== null ? toLocalInput(request.at) : '');
   const [busy, setBusy] = useState(false);
@@ -86,6 +98,11 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     return () => document.removeEventListener('keydown', onKey);
   }, [close]);
 
+  // One click on a brand's avatar picks all of its networks (Threads + IG of the same name); click again to drop them.
+  const toggleBrand = (brand: Account[]) => {
+    const ids = brand.map(a => a.id);
+    setSelected(current => ids.some(id => current.includes(id)) ? current.filter(id => !ids.includes(id)) : [...current, ...ids]);
+  };
   const toggle = (id: number) => setSelected(current => current.includes(id) ? current.filter(v => v !== id) : [...current, id]);
 
   const upload = async (files: File[]) => {
@@ -129,17 +146,18 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     if (next && !when) setWhen(toLocalInput(Date.now() + DEFAULT_LEAD_MIN * 60_000));
   };
 
-  const submit = async () => {
+  const submit = async (mode: 'now' | 'later') => {
     setError('');
-    const scheduledAt = scheduled && when ? new Date(when).getTime() : null;
+    const scheduledAt = mode === 'now' ? null : scheduled && when ? new Date(when).getTime() : 'queue';
     setBusy(true);
     const res = await fetch('/api/compose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountIds: selected, text, media: images, scheduledAt, story: asStory }) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) { setError(data.error || '送出失敗'); return; }
     void reload();
-    setNotice(scheduledAt ? '已排程' : '');
-    if (!scheduledAt) {
+    const firstAt = ((data.posts || []) as { scheduled_at: number }[])[0]?.scheduled_at;
+    setNotice(scheduledAt === null ? '' : firstAt ? `已排進 ${new Date(firstAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}` : '已排程');
+    if (scheduledAt === null) {
       const ids = ((data.posts || []) as { id: number }[]).map(p => p.id);
       setSendJob({ ids, kind: hasVideo ? 'video' : images.length ? 'image' : 'text', startedAt: Date.now() });
     }
@@ -147,7 +165,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   };
 
   const storyProblem = asStory && images.length !== 1 ? '限時動態只能放一張圖或一支影片' : '';
-  const canSubmit = selected.length > 0 && dirty && !needsImage && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0 && (!scheduled || Boolean(when));
+  const canSubmit = selected.length > 0 && dirty && !needsImage && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0;
   const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : storyProblem || (images.length > maxImages && !hasVideo ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '');
 
   return (
@@ -160,12 +178,13 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
         <button type="button" className="composer__close" aria-label="關閉" onClick={close}><X className="h-4 w-4" /></button>
         <h2>新貼文</h2>
         <div className="composer__actions">
-          <div className="compose-segment" role="group" aria-label="發文時間">
-            <button type="button" aria-pressed={!scheduled} onClick={() => setMode(false)} className={!scheduled ? 'is-on' : ''}>立即發</button>
-            <button type="button" aria-pressed={scheduled} onClick={() => setMode(true)} className={scheduled ? 'is-on' : ''}>排程</button>
-          </div>
-          <button type="button" disabled={!canSubmit} onClick={() => void submit()} className="flex items-center gap-2 bg-black px-5 py-2 text-sm">
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />}{scheduled ? '排程' : '立即發出'}
+          <button type="button" className="composer__time-link" onClick={() => setMode(!scheduled)}>{scheduled ? '不指定時間' : '指定時間'}</button>
+          <button type="button" disabled={!canSubmit || (scheduled && !when)} onClick={() => void submit('later')} className="composer__queue px-4 py-2 text-sm"
+            title={scheduled ? '排在下面選的時間' : '排進這個帳號的下一個空檔（每天 12:00、20:00，排在已經排好的後面）'}>
+            {scheduled ? '排在這個時間' : '加入排程'}
+          </button>
+          <button type="button" disabled={!canSubmit} onClick={() => void submit('now')} className="flex items-center gap-2 bg-black px-5 py-2 text-sm">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}立即發出
           </button>
         </div>
       </header>
@@ -173,13 +192,26 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
       <div className="composer__body">
         <section className="composer__edit">
           <div className="composer__channels" aria-label="發到哪些帳號">
-            {accounts.map(account => (
-              <button key={account.id} type="button" onClick={() => toggle(account.id)} aria-pressed={selected.includes(account.id)}
-                title={`${PLATFORM_NAME[account.platform]} @${account.username}`} className={`composer-channel ${selected.includes(account.id) ? 'is-on' : ''}`}>
-                <ChannelAvatar username={account.username} platform={account.platform} size={36} src={account.avatar_url} />
-              </button>
-            ))}
-            <span className="composer__channels-hint">{chosen.length ? chosen.map(a => `@${a.username}`).join('、') : '點頭像選帳號'}</span>
+            {brandsOf(accounts).map(brand => {
+              const on = brand.filter(a => selected.includes(a.id));
+              return (
+                <div key={brand[0].username.toLowerCase()} className={`composer-brand ${on.length ? 'is-on' : ''}`}>
+                  <button type="button" className="composer-brand__avatar" onClick={() => toggleBrand(brand)} aria-pressed={on.length > 0}
+                    title={brand.length > 1 ? `@${brand[0].username}：Threads 和 IG 一起選` : `${PLATFORM_NAME[brand[0].platform]} @${brand[0].username}`}>
+                    <ChannelAvatar username={brand[0].username} platform={brand[0].platform} size={36} src={brand[0].avatar_url} />
+                  </button>
+                  <div className="composer-brand__nets">
+                    {brand.map(a => (
+                      <button key={a.id} type="button" onClick={() => toggle(a.id)} aria-pressed={selected.includes(a.id)}
+                        className={`composer-net composer-net--${a.platform} ${selected.includes(a.id) ? 'is-on' : ''}`} title={`${PLATFORM_NAME[a.platform]} @${a.username}`}>
+                        {a.platform === 'instagram' ? 'IG' : 'Threads'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+            <span className="composer__channels-hint">{chosen.length ? brandsOf(chosen).map(b => `@${b[0].username}（${b.map(a => a.platform === 'instagram' ? 'IG' : 'Threads').join(' + ')}）`).join('、') : '點頭像選帳號，同名的 Threads 和 IG 會一起選'}</span>
           </div>
 
           <div className="composer__card">

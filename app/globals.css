@@ -576,3 +576,21 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .composer__story { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: 0.6rem; font-size: 0.82rem; color: var(--ink); cursor: pointer; user-select: none; }
 .composer__story input { width: 15px; height: 15px; }
 .post-kind { border-radius: 999px; background: #fdecf3; padding: 1px 8px; font-size: 0.7rem; color: #b0245e; }
+
+/* composer: preview on the left, editor on the right */
+.composer__body { grid-template-columns: 440px minmax(0, 1fr); }
+.composer__preview { order: -1; border-left: 0; border-right: 1px solid var(--line); }
+@media (max-width: 900px) { .composer__body { grid-template-columns: 1fr; } .composer__preview { order: 1; border-right: 0; } }
+/* composer: one avatar per brand, its networks as small toggles underneath */
+.composer-brand { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.brutal-main .composer-brand__avatar { padding: 2px !important; border: 2px solid transparent !important; border-radius: 999px !important; background: transparent !important; opacity: 0.4; }
+.brutal-main .composer-brand__avatar:hover { opacity: 0.75; background: transparent !important; }
+.brutal-main .composer-brand.is-on .composer-brand__avatar { opacity: 1; border-color: var(--ink) !important; }
+.composer-brand .channel-avatar__badge { display: none; }
+.composer-brand__nets { display: flex; gap: 3px; }
+.brutal-main .composer-net { height: 18px; padding: 0 6px !important; border: 1px solid var(--line-strong) !important; border-radius: 999px !important; background: var(--card) !important; color: var(--muted) !important; font-size: 0.62rem; font-weight: 600 !important; line-height: 1; }
+.brutal-main .composer-net.is-on { border-color: var(--ink) !important; background: var(--ink) !important; color: #fff !important; }
+.brutal-main .composer-net--instagram.is-on { border-color: #d6246e !important; background: #d6246e !important; }
+/* composer header: 指定時間 (link) · 加入排程 (outline) · 立即發出 (black) */
+.brutal-main .composer__time-link { border: 0 !important; background: none !important; padding: 0 0.4rem; font-size: 0.8rem; color: var(--muted) !important; text-decoration: underline; text-underline-offset: 3px; }
+.brutal-main .composer__queue { font-weight: 600 !important; }

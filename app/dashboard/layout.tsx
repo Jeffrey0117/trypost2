@@ -89,10 +89,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
           <Link href="/dashboard/auto-reply" className="sidebar-new sidebar-new--alt"><Zap className="h-5 w-5" />自動回覆</Link>
         </div>
         <nav className="px-3" aria-label="後台選單">
-          <Link href="/dashboard/credentials" className={`brutal-nav-link sidebar-row ${active('/dashboard/credentials')}`}>
-            <Users className="h-4 w-4" strokeWidth={2} />帳號管理
-          </Link>
-          <Link href="/dashboard" className={`brutal-nav-link sidebar-row ${active('/dashboard')}`}>
+          <Link href="/dashboard"className={`brutal-nav-link sidebar-row ${active('/dashboard')}`}>
             <LayoutDashboard className="h-4 w-4" strokeWidth={2} />總覽
           </Link>
           <Link href="/dashboard/auto-reply" className={`brutal-nav-link sidebar-row ${active('/dashboard/auto-reply')}`}>
@@ -101,6 +98,9 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
           <Link href="/dashboard/history" className={`brutal-nav-link sidebar-row ${active('/dashboard/history')}`}>
             <History className="h-4 w-4" strokeWidth={2} />貼文紀錄
             {pending() > 0 && <span className="sidebar-count">{pending()}</span>}
+          </Link>
+          <Link href="/dashboard/credentials" className={`brutal-nav-link sidebar-row ${active('/dashboard/credentials')}`}>
+            <Users className="h-4 w-4" strokeWidth={2} />帳號管理
           </Link>
           <div className="sidebar-sep" />
           <Link href="/dashboard/help" className={`brutal-nav-link sidebar-row ${active('/dashboard/help')}`}>

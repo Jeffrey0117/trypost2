@@ -5,6 +5,7 @@ import { listAccounts } from '@/lib/accounts';
 import { cancelScheduledPost, createScheduledPost, getOwnedPosts, listScheduledPosts, ownedPostInfo, publishDuePosts, updateScheduledPost, validatePostInput } from '@/lib/manual-posts';
 import { validateOwnedMedia } from '@/lib/media';
 import { videoDuration } from '@/lib/video';
+import { DEFAULT_SLOTS, nextSlotForAccount } from '@/lib/slots';
 import { splitMedia, mediaShapeError, type PostKind } from '@/lib/post-media';
 
 function guard(req: NextRequest, write: boolean): Session | NextResponse {
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ posts: listScheduledPosts(session.sub), accounts: listAccounts(session.sub) });
 }
 
-/** Body: { accountIds: number[], text, media?: string[] (uploaded names; a video + one image = video with cover), scheduledAt: epoch ms | null (null = post now), story?: true (IG accounts post it as a 限時動態) } */
+/** Body: { accountIds: number[], text, media?: string[] (uploaded names; a video + one image = video with cover), scheduledAt: epoch ms | null (null = post now) | 'queue' (each account's next free daily slot, behind what is already queued), story?: true (IG accounts post it as a 限時動態) } */
 export async function POST(req: NextRequest) {
   const session = guard(req, true);
   if (session instanceof NextResponse) return session;
@@ -50,7 +51,8 @@ export async function POST(req: NextRequest) {
     const kind: PostKind = body?.story === true && platform === 'instagram' ? 'story' : 'post';
     // A video's cover image is not a second item; Threads/IG see "one video".
     const mediaCount = video ? 1 : media.length;
-    const input = validatePostInput({ accountId, text: body?.text, scheduledAt: body?.scheduledAt, platform, mediaCount: kind === 'story' ? media.length : mediaCount, videoSeconds, kind });
+    const scheduledAt = body?.scheduledAt === 'queue' ? nextSlotForAccount(Number(accountId), DEFAULT_SLOTS) : body?.scheduledAt;
+    const input = validatePostInput({ accountId, text: body?.text, scheduledAt, platform, mediaCount: kind === 'story' ? media.length : mediaCount, videoSeconds, kind });
     if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
     inputs.push({ ...input, kind });
   }
