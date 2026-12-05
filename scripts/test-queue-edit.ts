@@ -31,6 +31,13 @@ async function main() {
   assert.equal(row(ids[2]).scheduled_at, t2);
 
   assert.equal(updateScheduledPost('someone else', ids[1], 'x', t1), false, 'not yours: refused');
+
+  // 每隔 3 小時: order by time (ids[1] at t1, ids[2] at t2, ids[0] far later), first keeps its time, all leave the queue
+  const { respaceScheduledPosts } = await import('../lib/manual-posts');
+  assert.equal(respaceScheduledPosts('someone else', 1, 180), 0, 'not yours: nothing moves');
+  assert.equal(respaceScheduledPosts('me', 1, 180), 3);
+  assert.deepEqual([ids[1], ids[2], ids[0]].map(id => row(id).scheduled_at), [t1, t1 + 3 * 3600_000, t1 + 6 * 3600_000]);
+  assert.ok([ids[0], ids[1], ids[2]].every(id => row(id).queued === 0), 'respaced posts are fixed times');
   db.close();
   console.log('ok queue edit');
 }

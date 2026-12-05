@@ -91,3 +91,36 @@ function QueueEdit({ post, after, onDone }: { post: Post; after?: number; onDone
     </div>
   );
 }
+
+const GAPS: { label: string; minutes: number }[] = [
+  { label: '30 分鐘', minutes: 30 }, { label: '1 小時', minutes: 60 }, { label: '2 小時', minutes: 120 }, { label: '3 小時', minutes: 180 },
+  { label: '4 小時', minutes: 240 }, { label: '6 小時', minutes: 360 }, { label: '8 小時', minutes: 480 }, { label: '12 小時', minutes: 720 },
+];
+
+/** 排程中 header: 每隔 [N] 重排 — the whole list keeps its order, the first keeps its time, the rest follow N apart. */
+export function RespaceControl({ accountId, posts }: { accountId: number; posts: Post[] }) {
+  const { reload, setNotice } = useDashboard();
+  const [gap, setGap] = useState(180);
+  const [busy, setBusy] = useState(false);
+  const waiting = posts.filter(p => p.status === 'scheduled' && !isSending(p));
+  if (waiting.length < 2) return null;
+  const run = async () => {
+    const label = GAPS.find(g => g.minutes === gap)?.label || '';
+    if (!confirm(`${waiting.length} 篇照現在的順序，從 ${formatTime(Math.max(waiting[0].scheduled_at, Date.now()))} 開始，每隔 ${label} 發一篇？`)) return;
+    setBusy(true);
+    const res = await fetch('/api/compose/respace', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId, gapMinutes: gap }) });
+    const data = await res.json().catch(() => ({}));
+    setNotice(res.ok ? '' : data.error || '重排失敗');
+    setBusy(false);
+    void reload();
+  };
+  return (
+    <div className="respace">
+      <span>每隔</span>
+      <select value={gap} onChange={e => setGap(Number(e.target.value))} aria-label="間隔">
+        {GAPS.map(g => <option key={g.minutes} value={g.minutes}>{g.label}</option>)}
+      </select>
+      <button type="button" className="post-pill" disabled={busy} onClick={() => void run()}>重排</button>
+    </div>
+  );
+}

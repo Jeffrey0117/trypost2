@@ -107,6 +107,23 @@ export function cancelScheduledPost(ownerId: string, id: number): boolean {
   return result.changes > 0;
 }
 
+export const RESPACE_MIN_GAP = 10;
+export const RESPACE_MAX_GAP = 24 * 60;
+
+/** 排程中 → 每隔 N 分鐘: keep the current order, the first one keeps its time (or goes soon if that already passed),
+ *  each next one goes gapMinutes after it. They become fixed times, so the 發文時段 queue no longer moves them. */
+export function respaceScheduledPosts(ownerId: string, accountId: number, gapMinutes: number, now = Date.now()): number {
+  const db = getDb();
+  const owned = db.prepare('SELECT 1 FROM threads_accounts WHERE id = ? AND owner_id = ?').get(accountId, ownerId);
+  if (!owned) return 0;
+  const rows = db.prepare("SELECT id, scheduled_at FROM scheduled_posts WHERE account_id = ? AND status = 'scheduled' ORDER BY scheduled_at, id").all(accountId) as { id: number; scheduled_at: number }[];
+  if (rows.length === 0) return 0;
+  const start = Math.max(rows[0].scheduled_at, now + 60_000);
+  const update = db.prepare("UPDATE scheduled_posts SET scheduled_at = ?, queued = 0 WHERE id = ? AND status = 'scheduled'");
+  rows.forEach((row, i) => update.run(start + i * gapMinutes * 60_000, row.id));
+  return rows.length;
+}
+
 /** Edit the words and/or the time. A queued post whose time is changed by hand leaves the queue, and the ones
  *  behind it move up into its slot. Same time = only the words changed, it keeps its place. */
 export function updateScheduledPost(ownerId: string, id: number, text: string, scheduledAt: number): boolean {

@@ -743,3 +743,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .queue-edit textarea:focus { outline: none; border-color: var(--ink); }
 .brutal-main button.post-pill.queue-edit__save, .brutal-main button.post-pill.queue-edit__save:hover:not(:disabled) { background: var(--fill) !important; color: var(--on-fill) !important; border-color: var(--fill) !important; padding: 0 0.9rem; }
 .brutal-main .post-pill.queue-edit__save:disabled { opacity: 0.45; cursor: default; }
+
+/* 排程中: the count stands out, and 每隔 [N] 重排 sits on the right of the heading */
+.brutal-main .posts-head__title span.acct-count--hot { display: inline-flex; align-items: center; justify-content: center; min-width: 1.4rem; height: 1.4rem; padding: 0 0.4rem; border-radius: 999px; background: var(--fill); color: var(--on-fill); font-size: 0.75rem; font-weight: 600; }
+.respace { display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; color: var(--muted); }
+.respace select { height: 28px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 0.4rem; font-size: 0.8rem; background: var(--card); color: var(--ink); }

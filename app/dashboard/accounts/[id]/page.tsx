@@ -9,7 +9,7 @@ import { SlotSetting } from '../../slot-setting';
 import { MiniCalendar, postDayKey } from '../../mini-calendar';
 import { ScheduleCalendar } from '../../schedule-calendar';
 import { PostList, PostsStatus, splitPosts } from '../../post-list';
-import { QueueList } from '../../queue-list';
+import { QueueList, RespaceControl } from '../../queue-list';
 
 // /dashboard/accounts/<id> — one account. Main column: what is queued (fix it, send it now, drop it), then what it
 // posted. Side: post / auto-reply, the account's 發文時段, a small month (picking a day filters both lists).
@@ -24,6 +24,7 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
   if (!account) return <div className="p-6"><p className="text-sm">找不到這個帳號。<Link href="/dashboard" className="text-blue-600">回總覽</Link></p></div>;
 
   const mine = posts.filter(p => p.account_id === account.id);
+  const allUpcoming = splitPosts(mine).upcoming;
   const { upcoming, history } = splitPosts(day ? mine.filter(p => postDayKey(p) === day) : mine);
   const dayLabel = day ? (() => { const [, m, d] = day.split('-').map(Number); return `${m + 1}/${d}`; })() : '';
 
@@ -35,7 +36,8 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
           <PostsStatus posts={mine} />
           {day && <p className="acct-day">只看 {dayLabel}<button type="button" className="post-link text-xs" onClick={() => setDay(null)}>看全部</button></p>}
           <div className="posts-head">
-            <h2 className="posts-head__title">排程中 <span className="acct-count">{upcoming.length || ''}</span></h2>
+            <h2 className="posts-head__title">排程中 {upcoming.length > 0 && <span className="acct-count acct-count--hot">{upcoming.length}</span>}</h2>
+            <div className="posts-head__right"><RespaceControl accountId={account.id} posts={allUpcoming} /></div>
           </div>
           <QueueList posts={upcoming} empty={day ? '這天沒有排程' : '沒有排程中的貼文'} />
           <div className="posts-head acct-history-head">
