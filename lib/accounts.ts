@@ -60,6 +60,7 @@ export function removeAccount(ownerId: string, id: number): boolean {
   const row = db.prepare('SELECT username, platform FROM threads_accounts WHERE id = ? AND owner_id = ?').get(id, ownerId) as { username: string; platform: string } | undefined;
   if (!row) return false;
   db.prepare("UPDATE scheduled_posts SET status = 'cancelled', error = ? WHERE account_id = ? AND status = 'scheduled'").run('帳號已移除', id);
+  db.prepare('DELETE FROM auto_reply_rules WHERE account_id = ? AND owner_id = ?').run(id, ownerId);
   db.prepare('DELETE FROM threads_accounts WHERE id = ? AND owner_id = ?').run(id, ownerId);
   logAudit('account_removed', `owner=${ownerId} ${row.platform} @${row.username}`);
   return true;

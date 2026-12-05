@@ -1,7 +1,9 @@
 // Instagram API with Instagram Login (professional accounts, no Facebook page needed).
 // Credentials come from the Meta app: Instagram > API setup with Instagram login > Instagram app ID / secret.
 export const INSTAGRAM_GRAPH = 'https://graph.instagram.com/v23.0';
-const SCOPES = ['instagram_business_basic', 'instagram_business_content_publish'];
+// comments + messages power auto-reply (public reply to a comment, and a private reply to the commenter).
+const SCOPES = (process.env.INSTAGRAM_SCOPES || 'instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_messages')
+  .split(',').map(s => s.trim()).filter(Boolean);
 
 function publicOrigin(): string {
   return (process.env.APP_PUBLIC_URL || process.env.NEXTAUTH_URL || 'http://localhost:4000').replace(/\/$/, '');

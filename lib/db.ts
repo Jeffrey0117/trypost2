@@ -429,6 +429,30 @@ function initPublishingTables(d: DatabaseSync): void {
       posted_at INTEGER
     );
     CREATE INDEX IF NOT EXISTS idx_scheduled_posts_due ON scheduled_posts(status, scheduled_at);
+    CREATE TABLE IF NOT EXISTS auto_reply_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      account_id INTEGER NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      keywords TEXT NOT NULL DEFAULT '[]',
+      replies TEXT NOT NULL DEFAULT '[]',
+      dm_text TEXT NOT NULL DEFAULT '',
+      once_per_user INTEGER NOT NULL DEFAULT 1,
+      last_error TEXT,
+      active_since INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS auto_reply_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      rule_id INTEGER NOT NULL,
+      comment_id TEXT NOT NULL,
+      commenter TEXT NOT NULL,
+      comment_text TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL,
+      error TEXT,
+      created_at INTEGER NOT NULL,
+      UNIQUE(rule_id, comment_id)
+    );
     CREATE TABLE IF NOT EXISTS media (
       name TEXT PRIMARY KEY,
       owner_id TEXT NOT NULL,

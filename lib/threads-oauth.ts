@@ -22,8 +22,8 @@ export function buildAuthorizeUrl(state: string, options: ThreadsAuthorizeOption
   // Ask only for what posting needs; extra scopes the Meta app has not enabled make the whole login fail.
   // THREADS_SCOPES (comma separated) overrides this when more permissions are wanted.
   const configured = (process.env.THREADS_SCOPES || '').split(',').map(s => s.trim()).filter(Boolean);
-  const scopes = configured.length ? configured : ['threads_basic', 'threads_content_publish'];
-  if (options.includeReplyDiscovery) scopes.push('threads_keyword_search', 'threads_profile_discovery', 'threads_read_replies');
+  const scopes = configured.length ? configured : ['threads_basic', 'threads_content_publish', 'threads_read_replies', 'threads_manage_replies'];
+  if (options.includeReplyDiscovery) scopes.push('threads_keyword_search', 'threads_profile_discovery');
   const params = new URLSearchParams({
     client_id: config.appId,
     redirect_uri: config.redirectUri,

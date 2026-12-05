@@ -311,3 +311,33 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .channel-avatar__img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 999px; object-fit: cover; }
 .sidebar-sep { height: 1px; margin: 0.4rem 0.6rem; background: var(--line); }
 .brutal-sidebar .sidebar-new { height: 3rem; border-radius: 12px; font-size: 0.95rem; font-weight: 600; }
+.sidebar-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.brutal-sidebar .sidebar-actions .sidebar-new { height: 4.25rem; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; text-decoration: none; color: #fff; }
+.brutal-sidebar .sidebar-actions .sidebar-new--alt { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.brutal-sidebar .sidebar-actions .sidebar-new--alt:hover { background: var(--hover); }
+.ar-hint { margin: 0.25rem 0 0; font-size: 0.8rem; color: var(--muted); }
+.ar-list { display: flex; max-width: 46rem; flex-direction: column; gap: 0.75rem; }
+.ar-rule { display: flex; align-items: flex-start; gap: 0.9rem; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line); padding: 1rem 1.1rem; }
+.ar-rule.is-off { opacity: 0.55; }
+.ar-rule__body { flex: 1; min-width: 0; }
+.ar-rule__body p { margin: 0 0 0.2rem; }
+.ar-rule__when { font-size: 0.92rem; }
+.ar-rule__then { font-size: 0.88rem; color: var(--ink); overflow-wrap: anywhere; }
+.ar-rule__side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; }
+.brutal-main .ar-switch { position: relative; width: 2.6rem; height: 1.5rem; border: 0; border-radius: 999px; background: #d6d6d3; padding: 0; cursor: pointer; transition: background 150ms; }
+.ar-switch span { position: absolute; top: 3px; left: 3px; width: 1.125rem; height: 1.125rem; border-radius: 999px; background: #fff; transition: transform 150ms; }
+.brutal-main .ar-switch.is-on { background: #1f9d55; }
+.ar-switch.is-on span { transform: translateX(1.1rem); }
+.ar-chip { display: inline-flex; align-items: center; gap: 0.2rem; margin: 0 0.2rem; border-radius: 999px; background: #eef0f2; padding: 0.1rem 0.55rem; font-size: 0.8rem; }
+.brutal-main .ar-chip button { border: 0; background: transparent; padding: 0; color: var(--muted); cursor: pointer; }
+.ar-editor { display: flex; max-width: 46rem; flex-direction: column; gap: 1.1rem; margin-bottom: 0.75rem; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line-strong); padding: 1.2rem 1.3rem; }
+.ar-step__label { margin: 0 0 0.45rem; font-size: 0.85rem; font-weight: 600; }
+.ar-step__label span { font-weight: 400; color: var(--muted); }
+.ar-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin-top: 0.6rem; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0.4rem 0.5rem; }
+.ar-chips .ar-chip { margin: 0; }
+.brutal-main .ar-chips input { flex: 1; min-width: 10rem; border: 0 !important; outline: none; padding: 0.15rem; font-size: 0.875rem; box-shadow: none !important; }
+.ar-step textarea, .ar-variant textarea { width: 100%; font-size: 0.9rem; }
+.ar-variant { display: flex; align-items: flex-start; gap: 0.4rem; margin-bottom: 0.4rem; }
+.brutal-main .ar-variant button { border: 0; background: transparent; padding: 0.4rem; color: var(--muted); cursor: pointer; }
+.ar-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
+.ar-editor__actions { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; }

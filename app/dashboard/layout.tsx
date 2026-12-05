@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, CalendarDays, History, LogOut, Plus, Users } from 'lucide-react';
+import { BookOpen, CalendarDays, History, LogOut, MessageCircleReply, Plus, Users, Zap } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import { DashboardProvider, PLATFORM_NAME, useDashboard, type Platform } from './dashboard-context';
@@ -79,8 +79,9 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
         <div className="px-5 pb-3 pt-5">
           <Link href="/dashboard" onClick={() => setChannel(null)} className="brutal-brand"><span className="brutal-brand__name">{t.appName}</span></Link>
         </div>
-        <div className="px-3 pb-3">
+        <div className="sidebar-actions px-3 pb-3">
           <button type="button" className="sidebar-new" onClick={() => openComposer()} disabled={!accounts?.length}><Plus className="h-5 w-5" />發布貼文</button>
+          <Link href="/dashboard/auto-reply" className="sidebar-new sidebar-new--alt"><Zap className="h-5 w-5" />自動回覆</Link>
         </div>
         <nav className="px-3" aria-label="後台選單">
           <button type="button" onClick={() => goPosts('calendar')} className={`brutal-nav-link sidebar-row ${onPosts && channel === null && view === 'calendar' ? 'brutal-nav-link--active' : ''}`}>
@@ -91,6 +92,9 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
             <History className="h-4 w-4" strokeWidth={2} />貼文紀錄
           </button>
           <div className="sidebar-sep" />
+          <Link href="/dashboard/auto-reply" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/auto-reply' ? 'brutal-nav-link--active' : ''}`}>
+            <MessageCircleReply className="h-4 w-4" strokeWidth={2} />自動回覆
+          </Link>
           <Link href="/dashboard/credentials" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/credentials' ? 'brutal-nav-link--active' : ''}`}>
             <Users className="h-4 w-4" strokeWidth={2} />帳號
           </Link>

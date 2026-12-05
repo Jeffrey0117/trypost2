@@ -12,6 +12,7 @@ import { runReplyAgentCycle } from './reply-agent';
 import { publishDuePosts } from './manual-posts';
 import { refreshExpiringTokens } from './accounts';
 import { refreshAllProfiles } from './profiles';
+import { runAutoReplies } from './auto-reply-runner';
 
 interface LocalDate {
   year: number;
@@ -107,6 +108,8 @@ export function startScheduler() {
   // Keeps tokens alive for accounts that have not posted in a while.
   cronJobs.push(cron.schedule('17 4 * * *', () => { void refreshExpiringTokens().then(refreshAllProfiles); }, { timezone: config.timezone }));
   void refreshExpiringTokens().then(refreshAllProfiles);
+  // Auto-reply to comments; the emergency stop pauses it too.
+  cronJobs.push(cron.schedule('*/3 * * * *', () => { if (getSetting('kill_switch') !== 'true') void runAutoReplies(); }, { timezone: config.timezone }));
   if (!aiPipelineEnabled()) {
     logAudit('scheduler_started', `timezone=${config.timezone} ai_pipeline=off`);
     return;
