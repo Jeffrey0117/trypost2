@@ -14,8 +14,8 @@ export function QueueList({ posts, empty }: { posts: Post[]; empty: string }) {
   if (posts.length === 0) return <p className="text-sm text-gray-400">{empty}</p>;
   return (
     <div className="bg-white">
-      {posts.map(post => editing === post.id
-        ? <QueueEdit key={post.id} post={post} onDone={() => setEditing(null)} />
+      {posts.map((post, i) => editing === post.id
+        ? <QueueEdit key={post.id} post={post} after={i > 0 ? posts[i - 1].scheduled_at : undefined} onDone={() => setEditing(null)} />
         : <QueueRow key={post.id} post={post} onEdit={() => setEditing(post.id)} />)}
     </div>
   );
@@ -66,7 +66,7 @@ function QueueRow({ post, onEdit }: { post: Post; onEdit: () => void }) {
   );
 }
 
-function QueueEdit({ post, onDone }: { post: Post; onDone: () => void }) {
+function QueueEdit({ post, after, onDone }: { post: Post; after?: number; onDone: () => void }) {
   const patch = usePatch();
   const [text, setText] = useState(post.text);
   const [at, setAt] = useState(toLocalInput(post.scheduled_at));
@@ -81,7 +81,7 @@ function QueueEdit({ post, onDone }: { post: Post; onDone: () => void }) {
   return (
     <div className="post-row queue-edit">
       <textarea value={text} onChange={e => setText(e.target.value)} rows={Math.min(12, Math.max(4, text.split('\n').length + 1))} />
-      <WhenPicker value={at} onChange={setAt} defaultLeadMin={60} resetValue={toLocalInput(post.scheduled_at)} />
+      <WhenPicker value={at} onChange={setAt} defaultLeadMin={60} resetValue={toLocalInput(post.scheduled_at)} after={after} />
       <div className="post-actions">
         {post.queued && at !== toLocalInput(post.scheduled_at) ? <span className="text-xs text-gray-500">改了時間就不跟發文時段排隊</span> : null}
         <span className="ml-auto" />

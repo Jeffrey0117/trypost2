@@ -36,8 +36,9 @@ function describeDelta(minutes: number): string {
   return `${days} 天${restHours ? ` ${restHours} 小時` : ''}後發`;
 }
 
-/** resetValue: where 重設 goes back to (editing a queued post → its original time); default = now + defaultLeadMin. */
-export function WhenPicker({ value, onChange, defaultLeadMin, resetValue }: { value: string; onChange: (value: string) => void; defaultLeadMin: number; resetValue?: string }) {
+/** resetValue: where 重設 goes back to (editing a queued post → its original time); default = now + defaultLeadMin.
+ *  after: the post right before this one (ms) → a 接上一篇 button jumps there, then +N counts from it. */
+export function WhenPicker({ value, onChange, defaultLeadMin, resetValue, after }: { value: string; onChange: (value: string) => void; defaultLeadMin: number; resetValue?: string; after?: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -54,6 +55,7 @@ export function WhenPicker({ value, onChange, defaultLeadMin, resetValue }: { va
       <input type="datetime-local" value={value} onChange={e => onChange(e.target.value)} aria-label="發文時間" className="w-full text-sm" />
       <div className="when-picker__bumps">
         <button type="button" title="跳到現在，再按 +N 就是從現在算" onClick={() => onChange(toLocalInput(nowMs()))}>現在</button>
+        {after !== undefined && <button type="button" title="跳到上一篇的發文時間，再按 +N 就是上一篇之後" onClick={() => onChange(toLocalInput(after))}>接上一篇</button>}
         {BUMPS.map(b => <button key={b.label} type="button" onClick={() => bump(b.minutes)}>{b.label}</button>)}
         <button type="button" className="when-picker__reset" onClick={() => onChange(resetValue ?? toLocalInput(nowMs() + defaultLeadMin * 60_000))}>重設</button>
       </div>
