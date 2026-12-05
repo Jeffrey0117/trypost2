@@ -68,6 +68,15 @@ export default function PostsPage() {
         </div>
       )}
 
+      <div className="posts-accounts" aria-label="點頭像幫這個帳號發文">
+        {accounts.map(account => (
+          <button key={account.id} type="button" className="posts-accounts__item" onClick={() => openComposer(null, [account.id])} title={`幫 @${account.username} 發文`}>
+            <ChannelAvatar username={account.username} platform={account.platform} size={44} src={account.avatar_url} />
+            <span>{account.username}</span>
+          </button>
+        ))}
+      </div>
+
       {view === 'calendar' ? (
         <ScheduleCalendar posts={shown} onPickDay={at => openComposer(at)} />
       ) : (

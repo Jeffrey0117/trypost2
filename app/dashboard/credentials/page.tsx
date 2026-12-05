@@ -11,6 +11,7 @@ import { INVITE_PAGES } from '../invite-links';
 interface Account { id: number; platform: Platform; username: string; display_name: string; avatar_url: string; expires_at: number | null }
 
 const PLATFORMS: Platform[] = ['threads', 'instagram'];
+const META_APPS = 'https://developers.facebook.com/apps/';
 const CONNECT: Record<Platform, string> = { threads: '/api/auth/threads/connect', instagram: '/api/auth/instagram/connect' };
 const isExpired = (ms: number | null) => ms !== null && ms <= Date.now();
 
@@ -59,7 +60,7 @@ function AccountsContent() {
 
   return (
     <div className="p-6">
-      <h1>帳號</h1>
+      <h1>帳號管理</h1>
       {justConnected && !error && <p className="mb-4 text-sm text-green-700">已連上。</p>}
       {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
 
@@ -71,17 +72,11 @@ function AccountsContent() {
             </button>
           ))}
         </div>
-        <div className="accounts-bar__right">
-          {invite && <a href={invite.href} target="_blank" rel="noopener noreferrer" className="invite-link">接受測試邀請<ExternalLink className="h-3.5 w-3.5" /></a>}
-          {configured[tab]
-            ? <a href={CONNECT[tab]} className="flex items-center gap-1.5 bg-black px-4 py-2 text-sm"><Plus className="h-4 w-4" />新增 {PLATFORM_NAME[tab]} 帳號</a>
-            : <span className="text-sm text-red-700">.env 還沒填 {tab === 'threads' ? 'THREADS' : 'INSTAGRAM'}_APP_ID / SECRET</span>}
-        </div>
       </div>
 
       {shown.length === 0 ? (
         <section className="bg-white p-6 text-sm text-gray-500">
-          還沒有 {PLATFORM_NAME[tab]} 帳號。先在 Meta 後台加測試人員、用那個帳號按「接受測試邀請」，再按「新增 {PLATFORM_NAME[tab]} 帳號」。
+          還沒有 {PLATFORM_NAME[tab]} 帳號。照下面三步加。
           {tab === 'instagram' && ' IG 必須是專業帳號（商業或創作者）。'}
         </section>
       ) : (
@@ -101,7 +96,28 @@ function AccountsContent() {
           ))}
         </ul>
       )}
-      <p className="mt-4 text-xs text-gray-500">要連第二個帳號前，先在同一個瀏覽器把 {PLATFORM_NAME[tab]} 切成那個帳號再按新增。</p>
+      <section className="account-steps mt-6">
+        <h2>新增 {PLATFORM_NAME[tab]} 帳號</h2>
+        <ol>
+          <li>
+            <span className="account-steps__n">1</span>
+            <span className="account-steps__text">在 Meta 後台加測試人員<small>你的 App → 應用程式角色 → 角色 → 新增人員 → {tab === 'threads' ? 'Threads' : 'Instagram'} 測試人員，打那個帳號的名字</small></span>
+            <a href={META_APPS} target="_blank" rel="noopener noreferrer" className="invite-link">Meta 後台<ExternalLink className="h-3.5 w-3.5" /></a>
+          </li>
+          <li>
+            <span className="account-steps__n">2</span>
+            <span className="account-steps__text">用登入那個帳號的瀏覽器，接受邀請<small>點右邊，在打開的頁面按「接受」</small></span>
+            {invite && <a href={invite.href} target="_blank" rel="noopener noreferrer" className="invite-link">接受測試邀請<ExternalLink className="h-3.5 w-3.5" /></a>}
+          </li>
+          <li>
+            <span className="account-steps__n">3</span>
+            <span className="account-steps__text">同一個瀏覽器，確認新增<small>會跳去 {PLATFORM_NAME[tab]} 按允許，回來就出現在上面</small></span>
+            {configured[tab]
+              ? <a href={CONNECT[tab]} className="flex items-center gap-1.5 bg-black px-4 py-2 text-sm"><Plus className="h-4 w-4" />新增帳號</a>
+              : <span className="text-sm text-red-700">.env 還沒填 {tab === 'threads' ? 'THREADS' : 'INSTAGRAM'}_APP_ID / SECRET</span>}
+          </li>
+        </ol>
+      </section>
     </div>
   );
 }

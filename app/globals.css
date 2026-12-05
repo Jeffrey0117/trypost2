@@ -30,7 +30,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 /* ---------- shell ---------- */
 .brutal-app { min-height: 100dvh; }
 .brutal-sidebar { width: 13.5rem; border-right: 1px solid var(--line); background: var(--bg); }
-.brutal-brand { display: block; color: var(--ink); text-decoration: none; }
+.brutal-brand { display: flex; align-items: center; gap: 0.55rem; color: var(--ink); text-decoration: none; }
 .brutal-brand__name { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
 .brutal-nav-link { margin-bottom: 2px; border-radius: 8px; color: var(--muted); text-decoration: none; transition: background-color 120ms, color 120ms; }
 .brutal-nav-link:hover { background: var(--hover); color: var(--ink); }
@@ -341,3 +341,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .brutal-main .ar-variant button { border: 0; background: transparent; padding: 0.4rem; color: var(--muted); cursor: pointer; }
 .ar-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
 .ar-editor__actions { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; }
+.posts-accounts { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 1rem; }
+.brutal-main .posts-accounts__item { display: flex; width: 4.5rem; flex-direction: column; align-items: center; gap: 0.35rem; border: 0; border-radius: 10px; background: transparent; padding: 0.4rem 0.2rem; cursor: pointer; color: var(--muted); }
+.brutal-main .posts-accounts__item:hover { background: var(--hover); color: var(--ink); }
+.posts-accounts__item > span:last-child { width: 100%; overflow: hidden; font-size: 0.72rem; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.account-steps { max-width: 46rem; margin-bottom: 1.25rem; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line); padding: 1rem 1.2rem; }
+.account-steps h2 { margin: 0 0 0.75rem; font-size: 1rem; }
+.account-steps ol { display: flex; flex-direction: column; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.account-steps li { display: flex; align-items: center; gap: 0.75rem; font-size: 0.9rem; }
+.account-steps__n { display: grid; width: 1.6rem; height: 1.6rem; flex-shrink: 0; place-items: center; border-radius: 999px; background: var(--ink); color: #fff; font-size: 0.8rem; font-weight: 700; }
+.account-steps__text { flex: 1; }
+.account-steps__text small { display: block; color: var(--muted); font-size: 0.78rem; }

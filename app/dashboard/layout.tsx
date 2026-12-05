@@ -8,6 +8,7 @@ import { I18nProvider, useI18n } from '@/lib/i18n';
 import { DashboardProvider, PLATFORM_NAME, useDashboard, type Platform } from './dashboard-context';
 import { ChannelAvatar, PlatformMark } from './channel-avatar';
 import { ComposerDialog } from './composer-dialog';
+import { BrandMark } from './brand-mark';
 
 // TryPost layout: big "new post" button, the posts view, then every connected channel (click to filter, + to connect).
 // The upstream AI-pipeline pages still exist by URL but are off and hidden.
@@ -77,27 +78,27 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
     <div className="brutal-app flex min-h-[100dvh] overflow-hidden">
       <aside className="brutal-sidebar flex shrink-0 flex-col">
         <div className="px-5 pb-3 pt-5">
-          <Link href="/dashboard" onClick={() => setChannel(null)} className="brutal-brand"><span className="brutal-brand__name">{t.appName}</span></Link>
+          <Link href="/dashboard" onClick={() => setChannel(null)} className="brutal-brand"><BrandMark size={28} /><span className="brutal-brand__name">{t.appName}</span></Link>
         </div>
         <div className="sidebar-actions px-3 pb-3">
           <button type="button" className="sidebar-new" onClick={() => openComposer()} disabled={!accounts?.length}><Plus className="h-5 w-5" />發布貼文</button>
           <Link href="/dashboard/auto-reply" className="sidebar-new sidebar-new--alt"><Zap className="h-5 w-5" />自動回覆</Link>
         </div>
         <nav className="px-3" aria-label="後台選單">
+          <Link href="/dashboard/credentials" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/credentials' ? 'brutal-nav-link--active' : ''}`}>
+            <Users className="h-4 w-4" strokeWidth={2} />帳號管理
+          </Link>
           <button type="button" onClick={() => goPosts('calendar')} className={`brutal-nav-link sidebar-row ${onPosts && channel === null && view === 'calendar' ? 'brutal-nav-link--active' : ''}`}>
             <CalendarDays className="h-4 w-4" strokeWidth={2} />排程月曆
             {pending() > 0 && <span className="sidebar-count">{pending()}</span>}
           </button>
+          <Link href="/dashboard/auto-reply" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/auto-reply' ? 'brutal-nav-link--active' : ''}`}>
+            <MessageCircleReply className="h-4 w-4" strokeWidth={2} />自動回覆
+          </Link>
           <button type="button" onClick={() => goPosts('list')} className={`brutal-nav-link sidebar-row ${onPosts && channel === null && view === 'list' ? 'brutal-nav-link--active' : ''}`}>
             <History className="h-4 w-4" strokeWidth={2} />貼文紀錄
           </button>
           <div className="sidebar-sep" />
-          <Link href="/dashboard/auto-reply" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/auto-reply' ? 'brutal-nav-link--active' : ''}`}>
-            <MessageCircleReply className="h-4 w-4" strokeWidth={2} />自動回覆
-          </Link>
-          <Link href="/dashboard/credentials" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/credentials' ? 'brutal-nav-link--active' : ''}`}>
-            <Users className="h-4 w-4" strokeWidth={2} />帳號
-          </Link>
           <Link href="/dashboard/help" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/help' ? 'brutal-nav-link--active' : ''}`}>
             <BookOpen className="h-4 w-4" strokeWidth={2} />說明
           </Link>

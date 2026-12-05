@@ -30,7 +30,7 @@ interface DashboardState {
   channel: number | null;
   setChannel: (id: number | null) => void;
   composer: ComposerRequest | null;
-  openComposer: (at?: number | null) => void;
+  openComposer: (at?: number | null, accountIds?: number[]) => void;
   closeComposer: () => void;
   view: PostsView;
   setView: (view: PostsView) => void;
@@ -64,8 +64,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     return () => { clearTimeout(first); clearInterval(timer); };
   }, [reload, sending]);
 
-  const openComposer = useCallback((at: number | null = null) => {
-    setComposer({ at, accountIds: channel ? [channel] : [], nonce: Date.now() });
+  const openComposer = useCallback((at: number | null = null, accountIds?: number[]) => {
+    setComposer({ at, accountIds: accountIds ?? (channel ? [channel] : []), nonce: Date.now() });
   }, [channel]);
   const closeComposer = useCallback(() => setComposer(null), []);
 
