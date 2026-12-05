@@ -4,11 +4,10 @@ import { useState } from 'react';
 import { Pencil, Send } from 'lucide-react';
 import { isSending, useDashboard, type Post } from './dashboard-context';
 import { MediaThumb } from './media-thumb';
+import { WhenPicker, toLocalInput } from './when-picker';
 
 // 排程中, full size (an account page's main column): read the whole post, fix the words or the time, send it now, or drop it.
 const formatTime = (ms: number) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
-const pad = (n: number) => String(n).padStart(2, '0');
-const toLocalInput = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
 export function QueueList({ posts, empty }: { posts: Post[]; empty: string }) {
   const [editing, setEditing] = useState<number | null>(null);
@@ -82,8 +81,8 @@ function QueueEdit({ post, onDone }: { post: Post; onDone: () => void }) {
   return (
     <div className="post-row queue-edit">
       <textarea value={text} onChange={e => setText(e.target.value)} rows={Math.min(12, Math.max(4, text.split('\n').length + 1))} />
+      <WhenPicker value={at} onChange={setAt} defaultLeadMin={60} resetValue={toLocalInput(post.scheduled_at)} />
       <div className="post-actions">
-        <label className="queue-edit__time">發文時間 <input type="datetime-local" value={at} onChange={e => setAt(e.target.value)} /></label>
         {post.queued && at !== toLocalInput(post.scheduled_at) ? <span className="text-xs text-gray-500">改了時間就不跟發文時段排隊</span> : null}
         <span className="ml-auto" />
         <button type="button" className="post-link" onClick={onDone}>取消</button>

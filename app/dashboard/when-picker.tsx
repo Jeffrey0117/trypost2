@@ -36,7 +36,8 @@ function describeDelta(minutes: number): string {
   return `${days} 天${restHours ? ` ${restHours} 小時` : ''}後發`;
 }
 
-export function WhenPicker({ value, onChange, defaultLeadMin }: { value: string; onChange: (value: string) => void; defaultLeadMin: number }) {
+/** resetValue: where 重設 goes back to (editing a queued post → its original time); default = now + defaultLeadMin. */
+export function WhenPicker({ value, onChange, defaultLeadMin, resetValue }: { value: string; onChange: (value: string) => void; defaultLeadMin: number; resetValue?: string }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -53,7 +54,7 @@ export function WhenPicker({ value, onChange, defaultLeadMin }: { value: string;
       <input type="datetime-local" value={value} onChange={e => onChange(e.target.value)} aria-label="發文時間" className="w-full text-sm" />
       <div className="when-picker__bumps">
         {BUMPS.map(b => <button key={b.label} type="button" onClick={() => bump(b.minutes)}>{b.label}</button>)}
-        <button type="button" className="when-picker__reset" onClick={() => onChange(toLocalInput(nowMs() + defaultLeadMin * 60_000))}>重設</button>
+        <button type="button" className="when-picker__reset" onClick={() => onChange(resetValue ?? toLocalInput(nowMs() + defaultLeadMin * 60_000))}>重設</button>
       </div>
       <div className="when-picker__hint">
         <span>現在：{new Date(now).toLocaleString('zh-TW', { hour12: false })}</span>

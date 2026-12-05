@@ -741,7 +741,5 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .acct-history-head { margin-top: 1.75rem; }
 .queue-edit textarea { width: 100%; resize: vertical; border: 1px solid var(--line-strong); border-radius: 10px; padding: 0.6rem 0.75rem; font: inherit; font-size: 0.875rem; line-height: 1.6; background: var(--card); color: var(--ink); }
 .queue-edit textarea:focus { outline: none; border-color: var(--ink); }
-.queue-edit__time { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--muted); }
-.queue-edit__time input { height: 28px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 0.5rem; font-size: 0.78rem; background: var(--card); color: var(--ink); }
 .brutal-main button.post-pill.queue-edit__save, .brutal-main button.post-pill.queue-edit__save:hover:not(:disabled) { background: var(--fill) !important; color: var(--on-fill) !important; border-color: var(--fill) !important; padding: 0 0.9rem; }
 .brutal-main .post-pill.queue-edit__save:disabled { opacity: 0.45; cursor: default; }
