@@ -18,12 +18,14 @@ export interface ThreadsAccount {
   avatar_url: string;
   /** The owner's own note: who this account is, its tone, what it posts. */
   persona: string;
+  /** 一天幾篇、幾點: "12:00,20:00"; empty = defaults. */
+  post_slots: string;
   expires_at: number | null;
   created_at: number;
   updated_at: number;
 }
 
-const PUBLIC_COLUMNS = 'id, platform, threads_user_id, username, display_name, avatar_url, persona, expires_at, created_at, updated_at';
+const PUBLIC_COLUMNS = 'id, platform, threads_user_id, username, display_name, avatar_url, persona, post_slots, expires_at, created_at, updated_at';
 export const MAX_PERSONA_LENGTH = 2000;
 
 export function upsertAccount(ownerId: string, input: { platform?: Platform; threadsUserId: string; username: string; token: string; expiresAt: number | null }): ThreadsAccount {
@@ -48,6 +50,12 @@ export function listAccounts(ownerId: string): ThreadsAccount[] {
 
 export function setPersona(ownerId: string, id: number, persona: string): boolean {
   const result = getDb().prepare('UPDATE threads_accounts SET persona = ?, updated_at = ? WHERE id = ? AND owner_id = ?').run(persona, Date.now(), id, ownerId);
+  return result.changes > 0;
+}
+
+/** 一天幾篇、幾點 for one account. Stored as "09:00,13:00,21:00". */
+export function setPostSlots(ownerId: string, id: number, slots: string): boolean {
+  const result = getDb().prepare('UPDATE threads_accounts SET post_slots = ?, updated_at = ? WHERE id = ? AND owner_id = ?').run(slots, Date.now(), id, ownerId);
   return result.changes > 0;
 }
 

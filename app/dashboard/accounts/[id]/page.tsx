@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Maximize2, Pencil, X, Zap } from 'lucide-react';
 import { useDashboard } from '../../dashboard-context';
 import { AccountHeader } from '../../account-header';
+import { SlotSetting } from '../../slot-setting';
 import { MiniCalendar, postDayKey } from '../../mini-calendar';
 import { ScheduleCalendar } from '../../schedule-calendar';
 import { PostList, PostsStatus, UpcomingMini, splitPosts } from '../../post-list';
@@ -42,6 +43,10 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
           <div className="acct-side__actions">
             <button type="button" className="acct-side__primary" onClick={() => openComposer(null, [account.id])}><Pencil className="h-4 w-4" />幫它發文</button>
             <Link href="/dashboard/auto-reply" className="acct-side__ghost"><Zap className="h-4 w-4" />自動回覆</Link>
+          </div>
+          <div className="acct-side__card">
+            <div className="acct-side__title"><span>發文時段</span></div>
+            <SlotSetting key={account.post_slots ?? ''} account={account} />
           </div>
           <div className="acct-side__card">
             <div className="acct-side__title"><span>月曆</span><button type="button" onClick={() => setBigCalendar(true)} title="看大月曆"><Maximize2 className="h-3.5 w-3.5" />放大</button></div>

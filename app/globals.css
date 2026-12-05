@@ -594,3 +594,16 @@ button, a { -webkit-tap-highlight-color: transparent; }
 /* composer header: 指定時間 (link) · 加入排程 (outline) · 立即發出 (black) */
 .brutal-main .composer__time-link { border: 0 !important; background: none !important; padding: 0 0.4rem; font-size: 0.8rem; color: var(--muted) !important; text-decoration: underline; text-underline-offset: 3px; }
 .brutal-main .composer__queue { font-weight: 600 !important; }
+
+/* account page: 發文時段 (一天幾篇、幾點) */
+.slot-set { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; }
+.slot-set > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.slot-set > div:first-child span { color: var(--muted); font-size: 0.8rem; }
+.slot-set--edit { flex-direction: column; align-items: stretch; }
+.slot-set__count { display: flex; align-items: center; gap: 0.5rem; }
+.slot-set__count b { min-width: 1.5rem; text-align: center; font-size: 1.05rem; }
+.brutal-main .slot-set__count button { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0 !important; border-radius: 999px !important; }
+.slot-set__times { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.4rem; }
+.slot-set__times input { width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0.3rem 0.45rem; font-size: 0.85rem; background: var(--card); color: var(--ink); }
+.slot-set__actions { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; }
+.brutal-main .slot-set__save { padding: 0.3rem 1rem !important; border-color: var(--ink) !important; background: var(--ink) !important; color: #fff !important; font-size: 0.82rem; }

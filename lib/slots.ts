@@ -1,22 +1,14 @@
 import { getDb } from './db';
+import { parseSlots } from './slot-times';
+
+export { DEFAULT_SLOTS, parseSlots } from './slot-times';
 
 // "A few posts a day, new ones go to the back of the line": given the account's daily times (Taipei),
 // a new post takes the first time slot after both "now (+lead)" and the account's last scheduled post.
 // Taipei has no daylight saving, so a fixed +08:00 offset is exact.
 const TAIPEI_OFFSET_MS = 8 * 3600_000;
 const DAY_MS = 86400_000;
-export const DEFAULT_SLOTS = ['12:00', '20:00'];
 const LEAD_MS = 5 * 60_000;
-
-/** "12:00,20:00" or ["9:30"] → sorted unique minutes-of-day; bad entries dropped, empty → defaults. */
-export function parseSlots(input: unknown): number[] {
-  const raw = Array.isArray(input) ? input : String(input ?? '').split(',');
-  const mins = raw.map(s => /^\s*(\d{1,2}):(\d{2})\s*$/.exec(String(s)))
-    .filter((m): m is RegExpExecArray => !!m && Number(m[1]) < 24 && Number(m[2]) < 60)
-    .map(m => Number(m[1]) * 60 + Number(m[2]));
-  const unique = [...new Set(mins)].sort((a, b) => a - b).slice(0, 24);
-  return unique.length ? unique : parseSlots(DEFAULT_SLOTS);
-}
 
 /** The first slot strictly after `after` (epoch ms). Pure, for tests. */
 export function nextSlotAfter(after: number, slotMinutes: number[]): number {
@@ -36,7 +28,12 @@ export function pickNextSlot(now: number, latestScheduled: number | null, slotMi
   return nextSlotAfter(floor, slotMinutes);
 }
 
-export function nextSlotForAccount(accountId: number, slots: unknown, now = Date.now()): number {
+/** `slots` given (e.g. by the API) wins; otherwise the account's own 一天幾篇/幾點; otherwise the defaults. */
+export function nextSlotForAccount(accountId: number, slots?: unknown, now = Date.now()): number {
+  if (slots === undefined || slots === null || slots === '') {
+    const own = getDb().prepare('SELECT post_slots FROM threads_accounts WHERE id = ?').get(accountId) as { post_slots: string } | undefined;
+    slots = own?.post_slots ?? '';
+  }
   const row = getDb().prepare("SELECT MAX(scheduled_at) AS last FROM scheduled_posts WHERE account_id = ? AND status IN ('scheduled', 'publishing')")
     .get(accountId) as { last: number | null } | undefined;
   return pickNextSlot(now, row?.last ?? null, parseSlots(slots));

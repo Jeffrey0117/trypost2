@@ -5,7 +5,7 @@ import { listAccounts } from '@/lib/accounts';
 import { cancelScheduledPost, createScheduledPost, getOwnedPosts, listScheduledPosts, ownedPostInfo, publishDuePosts, updateScheduledPost, validatePostInput } from '@/lib/manual-posts';
 import { validateOwnedMedia } from '@/lib/media';
 import { videoDuration } from '@/lib/video';
-import { DEFAULT_SLOTS, nextSlotForAccount } from '@/lib/slots';
+import { nextSlotForAccount } from '@/lib/slots';
 import { splitMedia, mediaShapeError, type PostKind } from '@/lib/post-media';
 
 function guard(req: NextRequest, write: boolean): Session | NextResponse {
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
     const kind: PostKind = body?.story === true && platform === 'instagram' ? 'story' : 'post';
     // A video's cover image is not a second item; Threads/IG see "one video".
     const mediaCount = video ? 1 : media.length;
-    const scheduledAt = body?.scheduledAt === 'queue' ? nextSlotForAccount(Number(accountId), DEFAULT_SLOTS) : body?.scheduledAt;
+    const scheduledAt = body?.scheduledAt === 'queue' ? nextSlotForAccount(Number(accountId)) : body?.scheduledAt;
     const input = validatePostInput({ accountId, text: body?.text, scheduledAt, platform, mediaCount: kind === 'story' ? media.length : mediaCount, videoSeconds, kind });
     if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
     inputs.push({ ...input, kind });

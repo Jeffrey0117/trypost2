@@ -481,6 +481,8 @@ function initPublishingTables(d: DatabaseSync): void {
   const postCols = d.prepare("SELECT name FROM pragma_table_info('scheduled_posts')").all() as { name: string }[];
   if (!postCols.some(c => c.name === 'media')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN media TEXT NOT NULL DEFAULT '[]'");
   // 'post' (feed / Reel / Threads) or 'story' (IG 限時動態)
+  // 一天幾篇、幾點: "12:00,20:00"; empty = defaults
+  if (!accountCols.some(c => c.name === 'post_slots')) d.exec("ALTER TABLE threads_accounts ADD COLUMN post_slots TEXT NOT NULL DEFAULT ''");
   if (!postCols.some(c => c.name === 'kind')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN kind TEXT NOT NULL DEFAULT 'post'");
 }
 

@@ -180,7 +180,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
         <div className="composer__actions">
           <button type="button" className="composer__time-link" onClick={() => setMode(!scheduled)}>{scheduled ? '不指定時間' : '指定時間'}</button>
           <button type="button" disabled={!canSubmit || (scheduled && !when)} onClick={() => void submit('later')} className="composer__queue px-4 py-2 text-sm"
-            title={scheduled ? '排在下面選的時間' : '排進這個帳號的下一個空檔（每天 12:00、20:00，排在已經排好的後面）'}>
+            title={scheduled ? '排在下面選的時間' : '排進每個帳號自己設的下一個時段（排在已經排好的後面；時段在帳號頁設）'}>
             {scheduled ? '排在這個時間' : '加入排程'}
           </button>
           <button type="button" disabled={!canSubmit} onClick={() => void submit('now')} className="flex items-center gap-2 bg-black px-5 py-2 text-sm">

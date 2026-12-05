@@ -23,3 +23,13 @@ assert.equal(mediaShapeError(['v.mp4', 'a.jpg']), null);
 assert.ok(mediaShapeError(['v.mp4', 'a.jpg', 'b.jpg']));
 assert.ok(mediaShapeError(['v.mp4', 'w.mp4']));
 console.log('ok media');
+
+// 一天幾篇 → evenly spread starting times
+import { spreadSlots, parseSlots as parse, formatMinutes } from '../lib/slot-times';
+assert.deepEqual(spreadSlots(1), ['12:00']);
+assert.deepEqual(spreadSlots(2), ['12:00', '20:00']);
+assert.deepEqual(spreadSlots(3), ['09:00', '15:30', '22:00']);
+assert.equal(spreadSlots(5).length, 5);
+assert.deepEqual(parse('21:00,9:30,bad').map(formatMinutes), ['09:30', '21:00']);
+assert.deepEqual(parse('').map(formatMinutes), ['12:00', '20:00']);
+console.log('ok slots');
