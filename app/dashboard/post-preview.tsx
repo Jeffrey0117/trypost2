@@ -6,7 +6,7 @@ import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb } from './media-thumb';
 
 // Live preview per network, like TryPost's right-hand panel. One card per platform picked.
-export function PostPreview({ accounts, text, images }: { accounts: Account[]; text: string; images: string[] }) {
+export function PostPreview({ accounts, text, images, thread = [] }: { accounts: Account[]; text: string; images: string[]; thread?: string[] }) {
   const byPlatform = (['threads', 'instagram'] as Platform[])
     .map(platform => accounts.find(a => a.platform === platform))
     .filter((a): a is Account => Boolean(a));
@@ -25,14 +25,15 @@ export function PostPreview({ accounts, text, images }: { accounts: Account[]; t
           ))}
         </div>
       )}
-      {shown.platform === 'instagram' ? <InstagramCard account={shown} text={text} images={images} /> : <ThreadsCard account={shown} text={text} images={images} />}
+      {shown.platform === 'instagram' ? <InstagramCard account={shown} text={text} images={images} /> : <><ThreadsCard account={shown} text={text} images={images} />
+        {thread.filter(t => t.trim()).map((t, i) => <ThreadsCard key={i} account={shown} text={t} images={[]} reply />)}</>}
     </div>
   );
 }
 
-function ThreadsCard({ account, text, images }: { account: Account; text: string; images: string[] }) {
+function ThreadsCard({ account, text, images, reply = false }: { account: Account; text: string; images: string[]; reply?: boolean }) {
   return (
-    <article className="preview-card preview-card--threads">
+    <article className={`preview-card preview-card--threads${reply ? ' preview-card--reply' : ''}`}>
       <ChannelAvatar username={account.username} platform="threads" size={36} src={account.avatar_url} />
       <div className="min-w-0 flex-1">
         <p className="preview-card__name">{account.username} <span>剛剛</span></p>

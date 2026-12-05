@@ -8,6 +8,7 @@ import { videoDuration } from '@/lib/video';
 import { nextQueueSlot } from '@/lib/slots';
 import { parseRuleInput, saveRule } from '@/lib/auto-reply-store';
 import { splitMedia, mediaShapeError, type PostKind } from '@/lib/post-media';
+import { validateReplies } from '@/lib/post-replies';
 
 function guard(req: NextRequest, write: boolean): Session | NextResponse {
   const session = requireUser(req);
@@ -30,17 +31,19 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ posts: listScheduledPosts(session.sub), accounts: listAccounts(session.sub) });
 }
 
-/** Body: { accountIds: number[], text, media?: string[] (uploaded names; a video + one image = video with cover), scheduledAt: epoch ms | null (null = post now) | 'queue' (each account's next free daily slot, behind what is already queued), story?: true (IG accounts post it as a 限時動態) } */
+/** Body: { accountIds: number[], text, media?: string[] (uploaded names; a video + one image = video with cover), scheduledAt: epoch ms | null (null = post now) | 'queue' (each account's next free daily slot, behind what is already queued), story?: true (IG accounts post it as a 限時動態), thread?: string[] (串文: own follow-up comments, Threads accounts only) } */
 export async function POST(req: NextRequest) {
   const session = guard(req, true);
   if (session instanceof NextResponse) return session;
-  const body = await req.json().catch(() => null) as { accountIds?: unknown; text?: unknown; media?: unknown; scheduledAt?: unknown; story?: unknown; autoReply?: { keywords?: unknown; reply?: unknown; replies?: unknown; dm?: unknown } } | null;
+  const body = await req.json().catch(() => null) as { accountIds?: unknown; text?: unknown; media?: unknown; scheduledAt?: unknown; story?: unknown; thread?: unknown; autoReply?: { keywords?: unknown; reply?: unknown; replies?: unknown; dm?: unknown } } | null;
   const media = validateOwnedMedia(session.sub, body?.media);
   if (!media) return NextResponse.json({ error: '圖片不對，請重新上傳' }, { status: 400 });
   const shape = mediaShapeError(media);
   if (shape) return NextResponse.json({ error: shape }, { status: 400 });
   const { video } = splitMedia(media);
   const videoSeconds = video ? videoDuration(video) : 0;
+  const thread = validateReplies(body?.thread);
+  if ('error' in thread) return NextResponse.json({ error: thread.error }, { status: 400 });
   const accountIds = Array.isArray(body?.accountIds) ? body.accountIds : [];
   if (accountIds.length === 0 || accountIds.length > 20) return NextResponse.json({ error: '至少選一個帳號' }, { status: 400 });
 
@@ -68,7 +71,8 @@ export async function POST(req: NextRequest) {
   const created: number[] = [];
   for (const input of inputs) {
     try {
-      created.push(createScheduledPost(session.sub, input.accountId, input.text, input.scheduledAt ?? Date.now(), media, input.kind, input.queued));
+      created.push(createScheduledPost(session.sub, input.accountId, input.text, input.scheduledAt ?? Date.now(), media, input.kind, input.queued,
+        platformOf.get(input.accountId) === 'threads' ? thread : []));
     } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : '建立失敗' }, { status: 400 });
     }
@@ -86,18 +90,20 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ success: true, posts: getOwnedPosts(session.sub, created) });
 }
 
-/** Body: { id, text, scheduledAt } — edit, reschedule or retry a post that has not gone out. */
+/** Body: { id, text, scheduledAt, thread? } — edit, reschedule or retry a post that has not gone out (thread omitted = keep). */
 export async function PATCH(req: NextRequest) {
   const session = guard(req, true);
   if (session instanceof NextResponse) return session;
-  const body = await req.json().catch(() => null) as { id?: unknown; text?: unknown; scheduledAt?: unknown } | null;
+  const body = await req.json().catch(() => null) as { id?: unknown; text?: unknown; scheduledAt?: unknown; thread?: unknown } | null;
   const id = Number(body?.id);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: '貼文編號不對' }, { status: 400 });
   const info = ownedPostInfo(session.sub, id);
   if (!info) return NextResponse.json({ error: '這篇已經發出或不存在' }, { status: 409 });
   const input = validatePostInput({ accountId: 1, text: body?.text, scheduledAt: body?.scheduledAt, ...info });
   if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
-  if (!updateScheduledPost(session.sub, id, input.text, input.scheduledAt ?? Date.now())) return NextResponse.json({ error: '這篇已經發出或不存在' }, { status: 409 });
+  const thread = body?.thread === undefined ? undefined : validateReplies(body.thread);
+  if (thread && 'error' in thread) return NextResponse.json({ error: thread.error }, { status: 400 });
+  if (!updateScheduledPost(session.sub, id, input.text, input.scheduledAt ?? Date.now(), info.platform === 'threads' ? thread : undefined)) return NextResponse.json({ error: '這篇已經發出或不存在' }, { status: 409 });
   if (input.scheduledAt === null) publishInBackground([id]);
   return NextResponse.json({ success: true });
 }

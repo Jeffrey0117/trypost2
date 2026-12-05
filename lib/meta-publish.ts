@@ -170,3 +170,25 @@ export async function publishPost(accountId: number, text: string, media: string
   if ('error' in created) return { posted: false, error: created.error, uncertain: false };
   return publishContainer(p, account, created.id);
 }
+
+const REPLY_PAUSE_MS = 3000;
+
+/** 串文: after a Threads post goes out, its follow-ups go one under the other (each a reply to the one before).
+ *  Stops at the first failure and says which one; the post itself stays up. Returns null when all went out. */
+export async function publishThreadsChain(accountId: number, rootId: string, replies: string[], pause = REPLY_PAUSE_MS): Promise<string | null> {
+  if (replies.length === 0) return null;
+  const account = await getAccountToken(accountId);
+  if ('error' in account) return account.error;
+  if (account.platform !== 'threads') return null;
+  let parent = rootId;
+  for (const [i, text] of replies.entries()) {
+    if (pause) await new Promise(resolve => setTimeout(resolve, pause));
+    const created = await createContainer(THREADS, account, { media_type: 'TEXT', text, reply_to_id: parent })
+      .catch((error: unknown) => ({ error: error instanceof Error ? error.message : '連線中斷' }));
+    if ('error' in created) return `第 ${i + 1} 則留言沒發出去：${created.error}`;
+    const out = await publishContainer(THREADS, account, created.id);
+    if (!out.posted) return `第 ${i + 1} 則留言沒發出去：${out.error}`;
+    parent = out.threadsId;
+  }
+  return null;
+}

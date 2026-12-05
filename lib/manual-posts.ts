@@ -1,10 +1,11 @@
 import { getDb, getSetting, logAudit } from './db';
 import { accountOwner, notifyOwner } from './push';
-import { publishPost, type PublishOutcome } from './meta-publish';
+import { publishPost, publishThreadsChain, type PublishOutcome } from './meta-publish';
 
 import type { Platform } from './accounts';
 import { splitMedia, type PostKind } from './post-media';
 import { reflowQueue } from './slots';
+import { parseReplies } from './post-replies';
 
 // What each platform accepts in one post.
 export const PLATFORM_LIMITS: Record<Platform, { label: string; maxText: number; maxImages: number; needsImage: boolean; maxVideoSec: number }> = {
@@ -30,6 +31,10 @@ export interface ScheduledPost {
   status: ScheduledPostStatus;
   threads_url: string | null;
   error: string | null;
+  /** 串文: own follow-up comments (Threads), sent after the post one under the other */
+  replies: string[];
+  /** Which follow-up did not go out, if one failed (the post itself is up). */
+  reply_error: string | null;
   created_at: number;
   posted_at: number | null;
 }
@@ -56,24 +61,24 @@ export function validatePostInput(input: { accountId: unknown; text: unknown; sc
 // Every function taking ownerId only touches posts whose account belongs to that owner.
 const OWNED = 'account_id IN (SELECT id FROM threads_accounts WHERE owner_id = ?)';
 
-export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number, media: string[] = [], kind: PostKind = 'post', queued = false): number {
+export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number, media: string[] = [], kind: PostKind = 'post', queued = false, replies: string[] = []): number {
   const db = getDb();
   const owned = db.prepare('SELECT 1 FROM threads_accounts WHERE id = ? AND owner_id = ?').get(accountId, ownerId);
   if (!owned) throw new Error('找不到這個帳號');
-  const result = db.prepare('INSERT INTO scheduled_posts (account_id, text, media, kind, queued, scheduled_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(accountId, text, JSON.stringify(media), kind, queued ? 1 : 0, scheduledAt, 'scheduled', Date.now());
+  const result = db.prepare('INSERT INTO scheduled_posts (account_id, text, media, kind, queued, replies, scheduled_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(accountId, text, JSON.stringify(media), kind, queued ? 1 : 0, JSON.stringify(replies), scheduledAt, 'scheduled', Date.now());
   return Number(result.lastInsertRowid);
 }
 
 export function listScheduledPosts(ownerId: string, limit = 200): ScheduledPost[] {
   const rows = getDb().prepare(`
-    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.kind, p.queued, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
+    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.kind, p.queued, p.scheduled_at, p.status, p.threads_url, p.error, p.replies, p.reply_error, p.created_at, p.posted_at
     FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
     WHERE p.status <> 'cancelled' AND a.owner_id = ?
     ORDER BY CASE WHEN p.status IN ('scheduled', 'publishing') THEN 0 ELSE 1 END, p.scheduled_at DESC
     LIMIT ?
-  `).all(ownerId, limit) as unknown as (Omit<ScheduledPost, 'media'> & { media: string })[];
-  return rows.map(row => ({ ...row, media: parseMedia(row.media) }));
+  `).all(ownerId, limit) as unknown as (Omit<ScheduledPost, 'media' | 'replies'> & { media: string; replies: string })[];
+  return rows.map(row => ({ ...row, media: parseMedia(row.media), replies: parseReplies(row.replies) }));
 }
 
 function parseMedia(value: string | null): string[] {
@@ -121,21 +126,32 @@ export function respaceScheduledPosts(ownerId: string, accountId: number, gapMin
 
 /** Edit the words and/or the time. A queued post whose time is changed by hand leaves the queue, and the ones
  *  behind it move up into its slot. Same time = only the words changed, it keeps its place. */
-export function updateScheduledPost(ownerId: string, id: number, text: string, scheduledAt: number): boolean {
+export function updateScheduledPost(ownerId: string, id: number, text: string, scheduledAt: number, replies?: string[]): boolean {
   const db = getDb();
   const row = db.prepare('SELECT account_id, queued, scheduled_at FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; queued: number; scheduled_at: number } | undefined;
   const leavesQueue = !!row?.queued && row.scheduled_at !== scheduledAt;
   const result = db.prepare(`UPDATE scheduled_posts SET text = ?, scheduled_at = ?, status = 'scheduled', error = NULL, queued = ? WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`)
     .run(text, scheduledAt, leavesQueue ? 0 : (row?.queued ?? 0), id, ownerId);
+  if (result.changes > 0 && replies) db.prepare('UPDATE scheduled_posts SET replies = ? WHERE id = ?').run(JSON.stringify(replies), id);
   if (result.changes > 0 && leavesQueue && row) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
   return result.changes > 0;
+}
+
+/** 串文: the post is up, now its follow-ups. A failure is noted on the post (and pushed), the post stays. */
+async function sendThreadReplies(id: number, accountId: number, rootId: string, replies: string[]): Promise<void> {
+  if (replies.length === 0) return;
+  const problem = await publishThreadsChain(accountId, rootId, replies).catch((error: unknown) => (error instanceof Error ? error.message : '留言發送出錯'));
+  getDb().prepare('UPDATE scheduled_posts SET reply_error = ? WHERE id = ?').run(problem, id);
+  if (!problem) return;
+  const owner = accountOwner(accountId);
+  if (owner) void notifyOwner(owner, { title: '貼文發了，留言沒接完', body: problem.slice(0, 180) });
 }
 
 async function publishOne(id: number): Promise<void> {
   const db = getDb();
   const claimed = db.prepare("UPDATE scheduled_posts SET status = 'publishing', attempted_at = ? WHERE id = ? AND status = 'scheduled'").run(Date.now(), id);
   if (claimed.changes === 0) return;
-  const row = db.prepare('SELECT account_id, text, media, kind FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; text: string; media: string; kind: PostKind };
+  const row = db.prepare('SELECT account_id, text, media, kind, replies FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; text: string; media: string; kind: PostKind; replies: string };
 
   let outcome: PublishOutcome;
   try {
@@ -148,6 +164,7 @@ async function publishOne(id: number): Promise<void> {
     db.prepare("UPDATE scheduled_posts SET status = 'posted', threads_id = ?, threads_url = ?, posted_at = ?, error = NULL WHERE id = ?")
       .run(outcome.threadsId, outcome.url, Date.now(), id);
     logAudit('manual_post_published', `id=${id}`);
+    await sendThreadReplies(id, row.account_id, outcome.threadsId, parseReplies(row.replies));
     return;
   }
   const status = outcome.uncertain ? 'unknown' : 'failed';

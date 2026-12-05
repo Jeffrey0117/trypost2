@@ -22,6 +22,10 @@ export interface Post {
   status: PostStatus;
   threads_url: string | null;
   error: string | null;
+  /** 串文: own follow-up comments (Threads) */
+  replies?: string[];
+  /** Which follow-up did not go out (the post is up) */
+  reply_error?: string | null;
   posted_at: number | null;
 }
 export interface SendJob { ids: number[]; kind: 'text' | 'image' | 'video'; startedAt: number }

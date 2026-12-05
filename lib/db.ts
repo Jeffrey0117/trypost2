@@ -513,6 +513,9 @@ function initPublishingTables(d: DatabaseSync): void {
   // 排隊中: time comes from the account's 發文時段 and is re-flowed when those change (0 = a fixed time you picked)
   if (!postCols.some(c => c.name === 'queued')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN queued INTEGER NOT NULL DEFAULT 0');
   if (!postCols.some(c => c.name === 'kind')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN kind TEXT NOT NULL DEFAULT 'post'");
+  // 串文: the author's own follow-up comments (JSON array, Threads only), and which one failed if any
+  if (!postCols.some(c => c.name === 'replies')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN replies TEXT NOT NULL DEFAULT '[]'");
+  if (!postCols.some(c => c.name === 'reply_error')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN reply_error TEXT');
 }
 
 // threads_accounts now also holds Instagram accounts (threads_user_id = the platform's user id).

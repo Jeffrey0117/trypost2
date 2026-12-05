@@ -76,6 +76,8 @@ export function PostList({ posts, empty, showAccount = true }: { posts: Post[]; 
               </div>
             )}
             {post.error && post.status !== 'posted' && <p className="mt-2 text-xs text-red-700">{post.error}</p>}
+            {post.status === 'posted' && (post.replies?.length ?? 0) > 0 && <p className="mt-2 text-xs text-gray-500">串了 {post.replies?.length} 則留言{post.reply_error ? '' : '，都發出去了'}</p>}
+            {post.reply_error && <p className="mt-1 text-xs text-red-700">{post.reply_error}</p>}
             <div className="post-actions">
               {post.status === 'posted' && post.threads_url && <a href={post.threads_url} target="_blank" rel="noopener noreferrer" className="post-pill"><ArrowUpRight className="h-3.5 w-3.5" />看貼文</a>}
               {target && <CrossButton post={post} target={target} onClick={(p, t) => setConfirming({ post: p, target: t })} />}

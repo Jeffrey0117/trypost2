@@ -756,3 +756,16 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .respace input[type="time"] { height: 28px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 0.35rem; font-size: 0.8rem; background: var(--card); color: var(--ink); }
 .respace__sep { color: var(--faint); }
 .slot-set__note { margin: 0.25rem 0 0; font-size: 0.75rem; color: var(--muted); }
+
+/* 串文: follow-up comment boxes chained under the post (composer + editing a queued post) */
+.thread-replies { display: flex; flex-direction: column; gap: 0.5rem; margin-left: 1.1rem; padding-left: 1rem; border-left: 2px solid var(--line-strong); }
+.thread-replies__item { position: relative; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); }
+.thread-replies__item textarea { display: block; width: 100%; resize: vertical; border: 0 !important; background: transparent; padding: 0.6rem 0.75rem 0.2rem; font: inherit; font-size: 0.875rem; line-height: 1.6; color: var(--ink); outline: none; }
+.thread-replies__meta { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0 0.6rem 0.4rem; font-size: 0.72rem; color: var(--muted); }
+.brutal-main .thread-replies__meta button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 999px; }
+.brutal-main .thread-replies__add { display: inline-flex; align-self: flex-start; align-items: center; gap: 0.3rem; height: 28px; padding: 0 0.75rem; border-radius: 999px; font-size: 0.8rem; color: var(--muted); }
+.thread-peek { margin-top: 0.5rem; }
+.brutal-main .thread-peek__toggle { border: 0 !important; background: none !important; padding: 0; font-size: 0.78rem; color: var(--muted) !important; }
+.thread-peek ol { margin: 0.4rem 0 0 0.3rem; padding-left: 0.9rem; border-left: 2px solid var(--line-strong); list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
+.thread-peek li { white-space: pre-wrap; font-size: 0.85rem; color: var(--muted); }
+.preview-card--reply { margin-top: 0.5rem; margin-left: 1.25rem; }

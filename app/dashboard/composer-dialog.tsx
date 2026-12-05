@@ -5,6 +5,7 @@ import { ImagePlus, Loader2, X } from 'lucide-react';
 import { useDashboard, PLATFORM_NAME, type Account, type ComposerRequest, type Platform } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb, isVideo } from './media-thumb';
+import { ThreadReplies, threadProblem } from './thread-replies';
 import { PostPreview } from './post-preview';
 import { WhenPicker, toLocalInput } from './when-picker';
 
@@ -67,6 +68,8 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [story, setStory] = useState(false);
+  // 串文: own follow-up comments under the post (Threads accounts only)
+  const [thread, setThread] = useState<string[]>([]);
   // how many went into the queue from this window, and where the last one landed
   const [queued, setQueued] = useState(0);
   const [lastQueued, setLastQueued] = useState('');
@@ -161,6 +164,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     const scheduledAt = mode === 'now' ? null : scheduled && when ? new Date(when).getTime() : 'queue';
     setBusy(true);
     const res = await fetch('/api/compose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountIds: selected, text, media: images, scheduledAt, story: asStory,
+      thread: hasThreads ? thread : [],
       autoReply: arOn ? { keywords: arKeywords.split(/[,，、\s]+/).map(k => k.trim()).filter(Boolean), replies: arReplies.map(r => r.trim()).filter(Boolean), dm: arDm } : undefined }) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
@@ -173,7 +177,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
       // 狂塞模式: stay open with the same accounts, clear the content, say where it went.
       setQueued(q => q + 1);
       setLastQueued(firstAt ? at(firstAt) : '');
-      setText(''); setImages([]); setStory(false);
+      setText(''); setImages([]); setStory(false); setThread([]);
       setArOn(false); setArKeywords(''); setArReplies(['', '', '']); setArDm('');
       editor.current?.focus();
       return;
@@ -188,7 +192,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
 
   const hasThreads = chosen.some(a => a.platform === 'threads');
   const arProblem = !arOn ? '' : !arReply.trim() && !(hasInstagram && arDm.trim()) ? '自動回覆要填回覆內容' : hasThreads && !arReply.trim() ? 'Threads 只能公開回覆，要填「回覆」' : '';
-  const storyProblem = asStory && images.length !== 1 ? '限時動態只能放一張圖或一支影片' : arProblem;
+  const storyProblem = asStory && images.length !== 1 ? '限時動態只能放一張圖或一支影片' : arProblem || (hasThreads ? threadProblem(thread) : '');
   const canSubmit = selected.length > 0 && dirty && !needsImage && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0;
   const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : storyProblem || (images.length > maxImages && !hasVideo ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '');
 
@@ -265,6 +269,9 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             </div>
           </div>
 
+          {hasThreads && <ThreadReplies replies={thread} onChange={setThread} />}
+          {hasThreads && hasInstagram && thread.some(t => t.trim()) && <p className="text-xs text-gray-500">接的留言只發在 Threads，IG 只發主文。</p>}
+
           <div className={`composer__ar ${arOn ? 'is-on' : ''}`}>
             <label className="composer__ar-toggle">
               <input type="checkbox" checked={arOn} onChange={e => setArOn(e.target.checked)} />
@@ -292,7 +299,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
         </section>
 
         <aside className="composer__preview" aria-label="預覽">
-          <PostPreview accounts={chosen} text={text} images={images} />
+          <PostPreview accounts={chosen} text={text} images={images} thread={thread} />
         </aside>
       </div>
       <footer className="composer__foot">
