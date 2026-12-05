@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { getDb, getSetting, setSetting } from './db';
 
 // Browser push notifications: the owner opts in per browser, and gets told when something needs them
