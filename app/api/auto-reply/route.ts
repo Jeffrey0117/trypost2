@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { initDB } from '@/lib/db';
 import { requireSameOrigin, requireUser } from '@/lib/auth';
-import { deleteRule, listLog, listRules, parseRuleInput, saveRule } from '@/lib/auto-reply-store';
+import { autoReplyStats, deleteRule, listLog, listRules, parseRuleInput, saveRule } from '@/lib/auto-reply-store';
 
 // Auto-reply rules for the signed-in person's own accounts.
 export async function GET(req: NextRequest) {
   const session = requireUser(req);
   if (!session) return NextResponse.json({ error: '請先登入' }, { status: 401 });
   initDB();
-  return NextResponse.json({ rules: listRules(session.sub), log: listLog(session.sub) });
+  return NextResponse.json({ rules: listRules(session.sub), log: listLog(session.sub), stats: autoReplyStats(session.sub) });
 }
 
 /** Create (no id) or update (with id) a rule. */

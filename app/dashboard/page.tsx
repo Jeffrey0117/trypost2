@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
-import { isSending, useDashboard, PLATFORM_NAME, type Post, type PostStatus } from './dashboard-context';
+import { isSending, useDashboard, type Post, type PostStatus } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 import { ScheduleCalendar } from './schedule-calendar';
 import { MediaThumb } from './media-thumb';
+import { AccountHeader } from './account-header';
 
 const STATUS: Record<PostStatus, { label: string; tone: string }> = {
   scheduled: { label: '排程中', tone: 'bg-gray-100' },
@@ -18,7 +19,7 @@ const STATUS: Record<PostStatus, { label: string; tone: string }> = {
 const formatTime = (ms: number) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
 
 export default function PostsPage() {
-  const { accounts, posts, reload, channel, setChannel, openComposer, notice, setNotice, view, setView } = useDashboard();
+  const { accounts, posts, reload, channel, openComposer, notice, setNotice, view, setView } = useDashboard();
 
   const act = async (method: 'DELETE' | 'PATCH', post: Post) => {
     const res = method === 'DELETE'
@@ -48,11 +49,9 @@ export default function PostsPage() {
 
   return (
     <div className="p-6">
+      {current && <AccountHeader key={current.id} account={current} />}
       <div className="posts-head">
-        {current ? (
-          <h1 className="posts-head__title"><ChannelAvatar username={current.username} platform={current.platform} size={32} src={current.avatar_url} />@{current.username}<span>{PLATFORM_NAME[current.platform]}</span></h1>
-        ) : <h1 className="posts-head__title">貼文</h1>}
-        {current && <button type="button" className="post-link text-xs" onClick={() => setChannel(null)}>看全部頻道</button>}
+        {current ? <h2 className="posts-head__title">@{current.username} 的貼文</h2> : <h1 className="posts-head__title">貼文</h1>}
         <div className="posts-head__right">
           <div className="compose-segment" role="tablist" aria-label="檢視方式">
             <button type="button" role="tab" aria-selected={view === 'calendar'} className={view === 'calendar' ? 'is-on' : ''} onClick={() => setView('calendar')}>月曆</button>
@@ -69,14 +68,16 @@ export default function PostsPage() {
         </div>
       )}
 
-      <div className="posts-accounts" aria-label="點頭像幫這個帳號發文">
-        {accounts.map(account => (
-          <button key={account.id} type="button" className="posts-accounts__item" onClick={() => openComposer(null, [account.id])} title={`幫 @${account.username} 發文`}>
-            <ChannelAvatar username={account.username} platform={account.platform} size={44} src={account.avatar_url} />
-            <span>{account.username}</span>
-          </button>
-        ))}
-      </div>
+      {!current && (
+        <div className="posts-accounts" aria-label="點頭像幫這個帳號發文">
+          {accounts.map(account => (
+            <button key={account.id} type="button" className="posts-accounts__item" onClick={() => openComposer(null, [account.id])} title={`幫 @${account.username} 發文`}>
+              <ChannelAvatar username={account.username} platform={account.platform} size={44} src={account.avatar_url} />
+              <span>{account.username}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {view === 'calendar' ? (
         <ScheduleCalendar posts={shown} onPickDay={at => openComposer(at)} />

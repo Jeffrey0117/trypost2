@@ -143,3 +143,11 @@ export function finishComment(ruleId: number, commentId: string, status: 'sent' 
 export function setRuleError(ruleId: number, error: string | null): void {
   getDb().prepare('UPDATE auto_reply_rules SET last_error = ? WHERE id = ?').run(error, ruleId);
 }
+
+/** Per account: how many rules are switched on, and how many comments were answered in total. */
+export function autoReplyStats(ownerId: string): { account_id: number; rules: number; replied: number }[] {
+  return getDb().prepare(`SELECT r.account_id,
+      SUM(CASE WHEN r.enabled = 1 THEN 1 ELSE 0 END) AS rules,
+      (SELECT COUNT(*) FROM auto_reply_log l JOIN auto_reply_rules r2 ON r2.id = l.rule_id WHERE r2.account_id = r.account_id AND l.status IN ('sent', 'partial')) AS replied
+    FROM auto_reply_rules r WHERE r.owner_id = ? GROUP BY r.account_id`).all(ownerId) as unknown as { account_id: number; rules: number; replied: number }[];
+}

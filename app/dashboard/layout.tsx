@@ -10,6 +10,7 @@ import { ChannelAvatar, PlatformMark } from './channel-avatar';
 import { ComposerDialog } from './composer-dialog';
 import { BrandMark } from './brand-mark';
 import { PushToggle } from './push-toggle';
+import { SendProgress } from './send-progress';
 
 // TryPost layout: big "new post" button, the posts view, then every connected channel (click to filter, + to connect).
 // The upstream AI-pipeline pages still exist by URL but are off and hidden.
@@ -37,6 +38,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <DashboardProvider>
         <DashboardShell settings={settings}>{children}</DashboardShell>
         <ComposerDialog />
+        <SendProgress />
       </DashboardProvider>
     </I18nProvider>
   );

@@ -21,6 +21,7 @@ export interface Post {
   posted_at: number | null;
 }
 export type PostsView = 'calendar' | 'list';
+export interface SendJob { ids: number[]; kind: 'text' | 'image' | 'video'; startedAt: number }
 export interface ComposerRequest { at: number | null; accountIds: number[]; nonce: number }
 
 interface DashboardState {
@@ -33,6 +34,8 @@ interface DashboardState {
   openComposer: (at?: number | null, accountIds?: number[]) => void;
   closeComposer: () => void;
   view: PostsView;
+  sendJob: SendJob | null;
+  setSendJob: (job: SendJob | null) => void;
   setView: (view: PostsView) => void;
   notice: string;
   setNotice: (message: string) => void;
@@ -47,6 +50,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [composer, setComposer] = useState<ComposerRequest | null>(null);
   const [notice, setNotice] = useState('');
   const [view, setView] = useState<PostsView>('calendar');
+  const [sendJob, setSendJob] = useState<SendJob | null>(null);
 
   const reload = useCallback(async () => {
     const res = await fetch('/api/compose').catch(() => null);
@@ -69,8 +73,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   }, [channel]);
   const closeComposer = useCallback(() => setComposer(null), []);
 
-  const value = useMemo(() => ({ accounts, posts, reload, channel, setChannel, composer, openComposer, closeComposer, view, setView, notice, setNotice }),
-    [accounts, posts, reload, channel, composer, openComposer, closeComposer, view, notice]);
+  const value = useMemo(() => ({ accounts, posts, reload, channel, setChannel, composer, openComposer, closeComposer, view, setView, sendJob, setSendJob, notice, setNotice }),
+    [accounts, posts, reload, channel, composer, openComposer, closeComposer, view, sendJob, notice]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

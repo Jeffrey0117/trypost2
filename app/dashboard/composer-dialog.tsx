@@ -16,6 +16,27 @@ const LIMITS: Record<Platform, { maxText: number; maxImages: number; needsImage:
 };
 const DEFAULT_LEAD_MIN = 5;
 
+interface Upload { id: number; pct: number; video: boolean }
+
+/** fetch() cannot report upload progress; XHR can. Resolves with the JSON body either way. */
+function uploadWithProgress(file: File, onProgress: (pct: number) => void): Promise<{ ok: boolean; data: { name?: string; error?: string } }> {
+  return new Promise(resolve => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/media');
+    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100))); };
+    xhr.upload.onload = () => onProgress(100);
+    xhr.onload = () => {
+      let data: { name?: string; error?: string } = {};
+      try { data = JSON.parse(xhr.responseText); } catch { data = { error: xhr.status === 413 ? '檔案太大' : '上傳失敗' }; }
+      resolve({ ok: xhr.status >= 200 && xhr.status < 300, data });
+    };
+    xhr.onerror = () => resolve({ ok: false, data: { error: '網路斷了，再傳一次' } });
+    const form = new FormData();
+    form.append('file', file);
+    xhr.send(form);
+  });
+}
+
 export function ComposerDialog() {
   const { composer, accounts } = useDashboard();
   if (!composer || !accounts) return null;
@@ -23,11 +44,12 @@ export function ComposerDialog() {
 }
 
 function Composer({ request, accounts }: { request: ComposerRequest; accounts: Account[] }) {
-  const { closeComposer, reload, setNotice } = useDashboard();
+  const { closeComposer, reload, setNotice, setSendJob } = useDashboard();
   const [selected, setSelected] = useState<number[]>(request.accountIds.length ? request.accountIds : accounts.length === 1 ? [accounts[0].id] : []);
   const [text, setText] = useState('');
   const [images, setImages] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(0);
+  const [pending, setPending] = useState<Upload[]>([]);
+  const uploading = pending.length;
   const [scheduled, setScheduled] = useState(request.at !== null);
   const [when, setWhen] = useState(request.at !== null ? toLocalInput(request.at) : '');
   const [busy, setBusy] = useState(false);
@@ -67,13 +89,12 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     const room = maxImages - images.length;
     if (files.length > room) setError(`一篇最多 ${maxImages} 張圖`);
     for (const file of files.slice(0, Math.max(room, 0))) {
-      setUploading(n => n + 1);
-      const form = new FormData();
-      form.append('file', file);
-      const res = await fetch('/api/media', { method: 'POST', body: form }).catch(() => null);
-      const data = res ? await res.json().catch(() => ({})) : {};
-      setUploading(n => n - 1);
-      if (!res?.ok || !data.name) { setError(data.error || '上傳失敗'); continue; }
+      const id = Date.now() + Math.random();
+      const video = file.type.startsWith('video/');
+      setPending(list => [...list, { id, pct: 0, video }]);
+      const { ok, data } = await uploadWithProgress(file, pct => setPending(list => list.map(u => u.id === id ? { ...u, pct } : u)));
+      setPending(list => list.filter(u => u.id !== id));
+      if (!ok || !data.name) { setError(data.error || '上傳失敗'); continue; }
       setImages(current => [...current, data.name as string]);
     }
   };
@@ -98,6 +119,10 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     if (!res.ok) { setError(data.error || '送出失敗'); return; }
     void reload();
     setNotice(scheduledAt ? '已排程' : '');
+    if (!scheduledAt) {
+      const ids = ((data.posts || []) as { id: number }[]).map(p => p.id);
+      setSendJob({ ids, kind: hasVideo ? 'video' : images.length ? 'image' : 'text', startedAt: Date.now() });
+    }
     closeComposer();
   };
 
@@ -142,7 +167,13 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
                     <button type="button" aria-label="移除" onClick={() => setImages(current => current.filter(n => n !== name))}><X className="h-3 w-3" /></button>
                   </div>
                 ))}
-                {uploading > 0 && <div className="compose-thumb compose-thumb--loading" title="影片要處理一下，長片會久一點"><Loader2 className="h-4 w-4 animate-spin" /></div>}
+                {pending.map(u => (
+                  <div key={u.id} className="compose-thumb compose-thumb--loading">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>{u.pct < 100 ? `上傳 ${u.pct}%` : u.video ? '轉檔中…' : '處理中…'}</span>
+                    {u.pct < 100 && <i style={{ width: `${u.pct}%` }} />}
+                  </div>
+                ))}
               </div>
             )}
             <div className="composer__toolbar">
