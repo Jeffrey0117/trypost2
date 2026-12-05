@@ -48,7 +48,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useI18n();
-  const { accounts, posts, channel, setChannel, openComposer, view, setView } = useDashboard();
+  const { accounts, posts, channel, openComposer } = useDashboard();
   const [killSwitchOverride, setKillSwitchOverride] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const killSwitch = killSwitchOverride ?? settings.kill_switch === 'true';
@@ -67,42 +67,43 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
   };
 
   const pending = (accountId?: number) => posts.filter(p => p.status === 'scheduled' && (accountId === undefined || p.account_id === accountId)).length;
-  const pickChannel = (id: number | null) => {
-    setChannel(id);
-    if (pathname !== '/dashboard') router.push('/dashboard');
-  };
-  const goPosts = (next: 'calendar' | 'list') => { setView(next); pickChannel(null); };
-  const onPosts = pathname === '/dashboard';
-  // Show one network at a time; follow the selected channel's network.
-  const [tabChoice, setTab] = useState<Platform>('threads');
-  const tab = accounts?.find(a => a.id === channel)?.platform ?? tabChoice;
+  // Show one network at a time. Opening an account switches the tab to its network once;
+  // after that the tabs are yours to click (they used to be locked to the open account — the "輪流失效" bug).
+  const channelPlatform = accounts?.find(a => a.id === channel)?.platform ?? null;
+  const [tab, setTab] = useState<Platform>('threads');
+  const [followed, setFollowed] = useState<number | null>(null);
+  if (channel !== followed) {
+    setFollowed(channel);
+    if (channelPlatform && channelPlatform !== tab) setTab(channelPlatform);
+  }
+  const active = (href: string) => pathname === href ? 'brutal-nav-link--active' : '';
 
   return (
     <div className="brutal-app flex min-h-[100dvh] overflow-hidden">
       <aside className="brutal-sidebar flex shrink-0 flex-col">
         <div className="px-5 pb-3 pt-5">
-          <Link href="/dashboard" onClick={() => setChannel(null)} className="brutal-brand"><BrandMark size={28} /><span className="brutal-brand__name">{t.appName}</span></Link>
+          <Link href="/dashboard" className="brutal-brand"><BrandMark size={28} /><span className="brutal-brand__name">{t.appName}</span></Link>
         </div>
         <div className="sidebar-actions px-3 pb-3">
           <button type="button" className="sidebar-new" onClick={() => openComposer()} disabled={!accounts?.length}><Plus className="h-5 w-5" />發布貼文</button>
           <Link href="/dashboard/auto-reply" className="sidebar-new sidebar-new--alt"><Zap className="h-5 w-5" />自動回覆</Link>
         </div>
         <nav className="px-3" aria-label="後台選單">
-          <Link href="/dashboard/credentials" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/credentials' ? 'brutal-nav-link--active' : ''}`}>
+          <Link href="/dashboard/credentials" className={`brutal-nav-link sidebar-row ${active('/dashboard/credentials')}`}>
             <Users className="h-4 w-4" strokeWidth={2} />帳號管理
           </Link>
-          <button type="button" onClick={() => goPosts('calendar')} className={`brutal-nav-link sidebar-row ${onPosts && channel === null && view === 'calendar' ? 'brutal-nav-link--active' : ''}`}>
+          <Link href="/dashboard" className={`brutal-nav-link sidebar-row ${active('/dashboard')}`}>
             <LayoutDashboard className="h-4 w-4" strokeWidth={2} />總覽
-            {pending() > 0 && <span className="sidebar-count">{pending()}</span>}
-          </button>
-          <Link href="/dashboard/auto-reply" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/auto-reply' ? 'brutal-nav-link--active' : ''}`}>
+          </Link>
+          <Link href="/dashboard/auto-reply" className={`brutal-nav-link sidebar-row ${active('/dashboard/auto-reply')}`}>
             <MessageCircleReply className="h-4 w-4" strokeWidth={2} />自動回覆
           </Link>
-          <button type="button" onClick={() => goPosts('list')} className={`brutal-nav-link sidebar-row ${onPosts && channel === null && view === 'list' ? 'brutal-nav-link--active' : ''}`}>
+          <Link href="/dashboard/history" className={`brutal-nav-link sidebar-row ${active('/dashboard/history')}`}>
             <History className="h-4 w-4" strokeWidth={2} />貼文紀錄
-          </button>
+            {pending() > 0 && <span className="sidebar-count">{pending()}</span>}
+          </Link>
           <div className="sidebar-sep" />
-          <Link href="/dashboard/help" className={`brutal-nav-link sidebar-row ${pathname === '/dashboard/help' ? 'brutal-nav-link--active' : ''}`}>
+          <Link href="/dashboard/help" className={`brutal-nav-link sidebar-row ${active('/dashboard/help')}`}>
             <BookOpen className="h-4 w-4" strokeWidth={2} />說明
           </Link>
         </nav>
@@ -118,12 +119,12 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
         <ul className="sidebar-channels flex-1 px-3" aria-label="頻道">
           {accounts?.filter(a => a.platform === tab).map(account => (
             <li key={account.id}>
-              <button type="button" onClick={() => pickChannel(channel === account.id ? null : account.id)} title={`${PLATFORM_NAME[account.platform]} @${account.username}`}
-                className={`brutal-nav-link sidebar-row ${onPosts && channel === account.id ? 'brutal-nav-link--active' : ''}`}>
+              <Link href={`/dashboard/accounts/${account.id}`} title={`${PLATFORM_NAME[account.platform]} @${account.username}`}
+                className={`brutal-nav-link sidebar-row ${channel === account.id ? 'brutal-nav-link--active' : ''}`}>
                 <ChannelAvatar username={account.username} platform={account.platform} size={26} src={account.avatar_url} />
                 <span className="sidebar-channel__name">{account.username}</span>
                 {pending(account.id) > 0 && <span className="sidebar-count">{pending(account.id)}</span>}
-              </button>
+              </Link>
             </li>
           ))}
           {accounts && !accounts.some(a => a.platform === tab) && <li className="px-3 py-2 text-xs" style={{ color: 'var(--faint)' }}>還沒有 {PLATFORM_NAME[tab]} 帳號，按上面的 +</li>}

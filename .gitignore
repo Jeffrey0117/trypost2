@@ -55,3 +55,6 @@ next-env.d.ts
 .pkg-hash
 .pm2-ecosystem.json
 .pm2-*.cjs
+
+# scripts/buildcheck.sh scratch build
+.buildcheck/

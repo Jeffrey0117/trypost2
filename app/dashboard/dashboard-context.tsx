@@ -1,9 +1,10 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 
-// TryPost-style shell state: the sidebar lists channels (accounts), picking one filters the posts view,
-// and "新增貼文" opens the full-screen composer from anywhere.
+// Shell state shared by every dashboard page: accounts, posts, the composer and the sending popup.
+// Which account is open is the URL (/dashboard/accounts/<id>), not hidden state — every page has its own address.
 export type Platform = 'threads' | 'instagram';
 export interface Account { id: number; username: string; platform: Platform; expires_at: number | null; display_name?: string; avatar_url?: string }
 export type PostStatus = 'scheduled' | 'publishing' | 'posted' | 'failed' | 'unknown';
@@ -20,7 +21,6 @@ export interface Post {
   error: string | null;
   posted_at: number | null;
 }
-export type PostsView = 'calendar' | 'list';
 export interface SendJob { ids: number[]; kind: 'text' | 'image' | 'video'; startedAt: number }
 export interface ComposerRequest { at: number | null; accountIds: number[]; nonce: number }
 
@@ -33,10 +33,8 @@ interface DashboardState {
   composer: ComposerRequest | null;
   openComposer: (at?: number | null, accountIds?: number[]) => void;
   closeComposer: () => void;
-  view: PostsView;
   sendJob: SendJob | null;
   setSendJob: (job: SendJob | null) => void;
-  setView: (view: PostsView) => void;
   notice: string;
   setNotice: (message: string) => void;
 }
@@ -46,10 +44,13 @@ const Ctx = createContext<DashboardState | null>(null);
 export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
-  const [channel, setChannel] = useState<number | null>(null);
+  const pathname = usePathname();
+  const router = useRouter();
+  const match = /^\/dashboard\/accounts\/(\d+)/.exec(pathname || '');
+  const channel = match ? Number(match[1]) : null;
+  const setChannel = useCallback((id: number | null) => { router.push(id ? `/dashboard/accounts/${id}` : '/dashboard'); }, [router]);
   const [composer, setComposer] = useState<ComposerRequest | null>(null);
   const [notice, setNotice] = useState('');
-  const [view, setView] = useState<PostsView>('calendar');
   const [sendJob, setSendJob] = useState<SendJob | null>(null);
 
   const reload = useCallback(async () => {
@@ -73,8 +74,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   }, [channel]);
   const closeComposer = useCallback(() => setComposer(null), []);
 
-  const value = useMemo(() => ({ accounts, posts, reload, channel, setChannel, composer, openComposer, closeComposer, view, setView, sendJob, setSendJob, notice, setNotice }),
-    [accounts, posts, reload, channel, composer, openComposer, closeComposer, view, sendJob, notice]);
+  const value = useMemo(() => ({ accounts, posts, reload, channel, setChannel, composer, openComposer, closeComposer, sendJob, setSendJob, notice, setNotice }),
+    [accounts, posts, reload, channel, setChannel, composer, openComposer, closeComposer, sendJob, notice]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

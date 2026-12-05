@@ -21,7 +21,7 @@ const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 const HEAT = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac'];
 
 export function OverviewPage() {
-  const { accounts, openComposer, setChannel, setView } = useDashboard();
+  const { accounts, openComposer, setChannel } = useDashboard();
   const [data, setData] = useState<Overview | null>(null);
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export function OverviewPage() {
         <button type="button" onClick={() => openComposer()}><span className="ov-ic ov-ic--main"><Send className="h-5 w-5" /></span>發貼文</button>
         <Link href="/dashboard/auto-reply"><span className="ov-ic"><Zap className="h-5 w-5" /></span>自動回覆</Link>
         <Link href="/dashboard/credentials"><span className="ov-ic"><Users className="h-5 w-5" /></span>帳號管理</Link>
-        <button type="button" onClick={() => setView('list')}><span className="ov-ic"><History className="h-5 w-5" /></span>貼文紀錄</button>
+        <Link href="/dashboard/history"><span className="ov-ic"><History className="h-5 w-5" /></span>貼文紀錄</Link>
       </div>
 
       <section className="ov-card">

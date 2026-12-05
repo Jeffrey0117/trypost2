@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { ExternalLink, Plus } from 'lucide-react';
 import { useDashboard, PLATFORM_NAME, type Platform } from '../dashboard-context';
 import { ChannelAvatar, PlatformMark } from '../channel-avatar';
@@ -25,7 +25,6 @@ function oauthMessage(error: string | null, platform: Platform): string {
 
 function AccountsContent() {
   const params = useSearchParams();
-  const router = useRouter();
   const { reload, setChannel } = useDashboard();
   const returnedFrom: Platform = params.get('platform') === 'instagram' ? 'instagram' : 'threads';
   const [accounts, setAccounts] = useState<Account[] | null>(null);
@@ -52,7 +51,7 @@ function AccountsContent() {
     void reload();
   };
 
-  const viewPosts = (account: Account) => { setChannel(account.id); router.push('/dashboard'); };
+  const viewPosts = (account: Account) => setChannel(account.id);
 
   if (accounts === null) return <div className="p-6 text-gray-500">載入中…</div>;
   const shown = accounts.filter(a => a.platform === tab);
