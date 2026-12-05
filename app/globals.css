@@ -672,3 +672,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .user-menu__pop button, .user-menu__items > * { display: flex; align-items: center; gap: 0.6rem; width: 100%; border: 0; border-radius: 8px; background: transparent; padding: 0.5rem 0.6rem; font-size: 0.85rem; color: var(--ink); text-align: left; cursor: pointer; }
 .user-menu__pop button:hover { background: var(--hover); }
 .user-menu__out { margin-top: 0.35rem; color: var(--muted) !important; }
+
+/* desktop: the sidebar is exactly one screen tall and stays put; only its channel list scrolls, the page scrolls on the right */
+@media (min-width: 768px) {
+  .brutal-app { height: 100dvh; }
+  .brutal-sidebar { height: 100dvh; position: sticky; top: 0; }
+  .brutal-sidebar .sidebar-channels { min-height: 0; overflow-y: auto; }
+  .brutal-main { height: 100dvh; }
+}
