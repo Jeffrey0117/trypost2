@@ -3,10 +3,11 @@
 import { useState } from 'react';
 import { Minus, Pencil, Plus } from 'lucide-react';
 import { useDashboard, type Account } from './dashboard-context';
-import { formatMinutes, MAX_SLOTS, parseSlots, spreadSlots } from '@/lib/slot-times';
+import { DEFAULT_QUIET, formatMinutes, MAX_SLOTS, parseSlots, spreadSlots } from '@/lib/slot-times';
 
 // 一天幾篇、幾點 for one account. 「加入排程」 puts each new post into the next of these times,
 // behind what is already queued. Changing the count spreads the times evenly; then adjust any of them.
+// When the account runs 每隔 N (set from 排程中「重排」), the card says so; saving daily times here switches back.
 export function SlotSetting({ account }: { account: Account }) {
   const { reload, setNotice } = useDashboard();
   const saved = parseSlots(account.post_slots || '').map(formatMinutes);
@@ -25,10 +26,14 @@ export function SlotSetting({ account }: { account: Account }) {
     void reload();
   };
 
+  const gap = account.queue_gap || 0;
   if (!editing) {
+    const qs = account.quiet_start ?? DEFAULT_QUIET.start, qe = account.quiet_end ?? DEFAULT_QUIET.end;
     return (
       <div className="slot-set">
-        <div><b>每天 {saved.length} 篇</b><span>{saved.join('、')}</span></div>
+        {gap > 0
+          ? <div><b>每隔 {gap < 60 ? `${gap} 分鐘` : `${gap / 60} 小時`}</b><span>{qs === qe ? '半夜也發' : `${formatMinutes(qs)}–${formatMinutes(qe)} 不發`}</span></div>
+          : <div><b>每天 {saved.length} 篇</b><span>{saved.join('、')}</span></div>}
         <button type="button" className="post-pill" onClick={() => setEditing(saved)}><Pencil className="h-3.5 w-3.5" />修改</button>
       </div>
     );
@@ -50,6 +55,7 @@ export function SlotSetting({ account }: { account: Account }) {
           <input key={i} type="time" value={t} aria-label={`第 ${i + 1} 篇幾點`} onChange={e => setEditing(editing.map((v, j) => j === i ? e.target.value : v))} />
         ))}
       </div>
+      {gap > 0 && <p className="slot-set__note">存了就改回每天固定時間，排隊的文照這些時間重排</p>}
       <div className="slot-set__actions">
         <button type="button" className="post-link" onClick={() => setEditing(null)} disabled={busy}>取消</button>
         <button type="button" className="slot-set__save" onClick={() => void save()} disabled={busy}>{busy ? '存…' : '存'}</button>

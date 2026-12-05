@@ -20,6 +20,11 @@ export interface ThreadsAccount {
   persona: string;
   /** 一天幾篇、幾點: "12:00,20:00"; empty = defaults. */
   post_slots: string;
+  /** 每隔 N 分鐘 mode; 0 = the daily 發文時段 above. */
+  queue_gap: number;
+  /** Never posts between these (minutes of day, Taipei) in 每隔 N mode. */
+  quiet_start: number;
+  quiet_end: number;
   /** Set when 成效 numbers can't be read (missing insights permission) — shown as 要重新授權. */
   stats_error: string;
   expires_at: number | null;
@@ -27,7 +32,7 @@ export interface ThreadsAccount {
   updated_at: number;
 }
 
-const PUBLIC_COLUMNS = 'id, platform, threads_user_id, username, display_name, avatar_url, persona, post_slots, stats_error, expires_at, created_at, updated_at';
+const PUBLIC_COLUMNS = 'id, platform, threads_user_id, username, display_name, avatar_url, persona, post_slots, queue_gap, quiet_start, quiet_end, stats_error, expires_at, created_at, updated_at';
 export const MAX_PERSONA_LENGTH = 2000;
 
 export function upsertAccount(ownerId: string, input: { platform?: Platform; threadsUserId: string; username: string; token: string; expiresAt: number | null }): ThreadsAccount {
@@ -55,9 +60,9 @@ export function setPersona(ownerId: string, id: number, persona: string): boolea
   return result.changes > 0;
 }
 
-/** 一天幾篇、幾點 for one account. Stored as "09:00,13:00,21:00". */
+/** 一天幾篇、幾點 for one account (stored as "09:00,13:00,21:00"); saving it switches the account back from 每隔 N. */
 export function setPostSlots(ownerId: string, id: number, slots: string): boolean {
-  const result = getDb().prepare('UPDATE threads_accounts SET post_slots = ?, updated_at = ? WHERE id = ? AND owner_id = ?').run(slots, Date.now(), id, ownerId);
+  const result = getDb().prepare('UPDATE threads_accounts SET post_slots = ?, queue_gap = 0, updated_at = ? WHERE id = ? AND owner_id = ?').run(slots, Date.now(), id, ownerId);
   return result.changes > 0;
 }
 

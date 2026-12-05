@@ -1,5 +1,5 @@
-// Editing a queued post on a throwaway database: words only → keeps its place; new time → leaves the queue
-// and the ones behind it move up. Run: npm run test:queue
+// The queue on a throwaway database: editing (words only keeps its place, a new time leaves the line),
+// 每隔 N 重排 and appending, quiet hours, removing from the middle. Run: npm run test:queue
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -32,12 +32,37 @@ async function main() {
 
   assert.equal(updateScheduledPost('someone else', ids[1], 'x', t1), false, 'not yours: refused');
 
-  // 每隔 3 小時: order by time (ids[1] at t1, ids[2] at t2, ids[0] far later), first keeps its time, all leave the queue
+  // 每隔 3 小時重排 (quiet 01:00–08:00): order by time (ids[1] at t1 = 09:00, ids[2], ids[0]); first keeps its time;
+  // the account switches to 每隔 3 小時 and everything waiting joins the line.
   const { respaceScheduledPosts } = await import('../lib/manual-posts');
-  assert.equal(respaceScheduledPosts('someone else', 1, 180), 0, 'not yours: nothing moves');
-  assert.equal(respaceScheduledPosts('me', 1, 180), 3);
-  assert.deepEqual([ids[1], ids[2], ids[0]].map(id => row(id).scheduled_at), [t1, t1 + 3 * 3600_000, t1 + 6 * 3600_000]);
-  assert.ok([ids[0], ids[1], ids[2]].every(id => row(id).queued === 0), 'respaced posts are fixed times');
+  const H = 3600_000;
+  assert.equal(respaceScheduledPosts('someone else', 1, 180, 60, 480), 0, 'not yours: nothing moves');
+  assert.equal(respaceScheduledPosts('me', 1, 180, 60, 480), 3);
+  assert.deepEqual([ids[1], ids[2], ids[0]].map(id => row(id).scheduled_at), [t1, t1 + 3 * H, t1 + 6 * H]);
+  assert.ok([ids[0], ids[1], ids[2]].every(id => row(id).queued === 1), 'respaced posts follow the line');
+
+  // 加入排程 now appends 3 h after the last one (18:00, 21:00, 00:00) and skips the quiet hours (03:00 → 08:00)
+  const more = [4, 5, 6, 7].map(n => createScheduledPost('me', 1, 'post ' + n, nextQueueSlot(1), [], 'post', true));
+  assert.deepEqual(more.map(id => row(id).scheduled_at), [t1 + 9 * H, t1 + 12 * H, t1 + 15 * H, t1 + 23 * H]);
+
+  // remove the 12:00 one: everything behind moves up one step, still 3 h apart
+  const { cancelScheduledPost } = await import('../lib/manual-posts');
+  assert.ok(cancelScheduledPost('me', ids[2]));
+  assert.deepEqual([ids[1], ids[0], ...more].map(id => row(id).scheduled_at), [t1, t1 + 3 * H, t1 + 6 * H, t1 + 9 * H, t1 + 12 * H, t1 + 15 * H]);
+
+  // saving daily 發文時段 switches the account back
+  const { setPostSlots } = await import('../lib/accounts');
+  assert.ok(setPostSlots('me', 1, '09:00'));
+  assert.equal((db.prepare('SELECT queue_gap FROM threads_accounts WHERE id = 1').get() as { queue_gap: number }).queue_gap, 0);
+
+  // quiet hours, pure: 01:00–08:00 and a window across midnight (23:00–07:00)
+  const { skipQuiet, isQuiet } = await import('../lib/slot-times');
+  const at = (hh: number, mm = 0) => Date.UTC(2026, 11, 6, hh - 8, mm);
+  assert.equal(skipQuiet(at(3, 20), 60, 480), at(8));
+  assert.equal(skipQuiet(at(9), 60, 480), at(9));
+  assert.equal(skipQuiet(at(23, 30), 1380, 420), at(31), '23:30 → next day 07:00');
+  assert.equal(skipQuiet(at(6, 59), 1380, 420), at(7));
+  assert.equal(isQuiet(at(3), 0, 0), false, 'start == end: never quiet');
   db.close();
   console.log('ok queue edit');
 }

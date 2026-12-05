@@ -9,7 +9,8 @@ import { SlotSetting } from '../../slot-setting';
 import { MiniCalendar, postDayKey } from '../../mini-calendar';
 import { ScheduleCalendar } from '../../schedule-calendar';
 import { PostList, PostsStatus, splitPosts } from '../../post-list';
-import { QueueList, RespaceControl } from '../../queue-list';
+import { QueueList } from '../../queue-list';
+import { RespaceControl } from '../../respace-control';
 
 // /dashboard/accounts/<id> — one account. Main column: what is queued (fix it, send it now, drop it), then what it
 // posted. Side: post / auto-reply, the account's 發文時段, a small month (picking a day filters both lists).
@@ -37,7 +38,7 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
           {day && <p className="acct-day">只看 {dayLabel}<button type="button" className="post-link text-xs" onClick={() => setDay(null)}>看全部</button></p>}
           <div className="posts-head">
             <h2 className="posts-head__title">排程中 {upcoming.length > 0 && <span className="acct-count acct-count--hot">{upcoming.length}</span>}</h2>
-            <div className="posts-head__right"><RespaceControl accountId={account.id} posts={allUpcoming} /></div>
+            <div className="posts-head__right"><RespaceControl key={`${account.id}-${account.queue_gap}-${account.quiet_start}-${account.quiet_end}`} account={account} posts={allUpcoming} /></div>
           </div>
           <QueueList posts={upcoming} empty={day ? '這天沒有排程' : '沒有排程中的貼文'} />
           <div className="posts-head acct-history-head">

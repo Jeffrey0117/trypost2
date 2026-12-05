@@ -753,3 +753,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .brutal-main .composer__head .composer__close { margin-left: auto; }
 .composer__foot { display: flex; justify-content: flex-end; padding: 0.75rem 1.5rem; border-top: 1px solid var(--line); background: var(--card); }
 .composer__foot .composer__actions { margin-left: 0; }
+.respace input[type="time"] { height: 28px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 0.35rem; font-size: 0.8rem; background: var(--card); color: var(--ink); }
+.respace__sep { color: var(--faint); }
+.slot-set__note { margin: 0.25rem 0 0; font-size: 0.75rem; color: var(--muted); }

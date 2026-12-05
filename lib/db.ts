@@ -506,6 +506,10 @@ function initPublishingTables(d: DatabaseSync): void {
     );
   `);
   if (!accountCols.some(c => c.name === 'post_slots')) d.exec("ALTER TABLE threads_accounts ADD COLUMN post_slots TEXT NOT NULL DEFAULT ''");
+  // 每隔 N 分鐘 mode (0 = the daily 發文時段) and the hours it never posts in (minutes of day, Taipei; start == end = none)
+  if (!accountCols.some(c => c.name === 'queue_gap')) d.exec('ALTER TABLE threads_accounts ADD COLUMN queue_gap INTEGER NOT NULL DEFAULT 0');
+  if (!accountCols.some(c => c.name === 'quiet_start')) d.exec('ALTER TABLE threads_accounts ADD COLUMN quiet_start INTEGER NOT NULL DEFAULT 60');
+  if (!accountCols.some(c => c.name === 'quiet_end')) d.exec('ALTER TABLE threads_accounts ADD COLUMN quiet_end INTEGER NOT NULL DEFAULT 480');
   // 排隊中: time comes from the account's 發文時段 and is re-flowed when those change (0 = a fixed time you picked)
   if (!postCols.some(c => c.name === 'queued')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN queued INTEGER NOT NULL DEFAULT 0');
   if (!postCols.some(c => c.name === 'kind')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN kind TEXT NOT NULL DEFAULT 'post'");

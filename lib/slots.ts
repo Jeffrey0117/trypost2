@@ -1,11 +1,12 @@
 import { getDb } from './db';
-import { parseSlots } from './slot-times';
+import { nextByGap, parseSlots, skipQuiet } from './slot-times';
 
 export { DEFAULT_SLOTS, parseSlots } from './slot-times';
 
-// "A few posts a day, new ones go to the back of the line": given the account's daily times (Taipei),
-// a new post takes the first time slot after both "now (+lead)" and the account's last scheduled post.
-// Taipei has no daylight saving, so a fixed +08:00 offset is exact.
+// Where 「加入排程」 posts go. Each account has one of two rules:
+//  - 發文時段 (queue_gap = 0): a few fixed times a day; a new post takes the first one after the last queued post.
+//  - 每隔 N 分鐘 (queue_gap = N): a new post goes N minutes after the account's last scheduled post, skipping the
+//    quiet hours. Taipei has no daylight saving, so a fixed +08:00 offset is exact.
 const TAIPEI_OFFSET_MS = 8 * 3600_000;
 const DAY_MS = 86400_000;
 const LEAD_MS = 5 * 60_000;
@@ -28,39 +29,65 @@ export function pickNextSlot(now: number, latestScheduled: number | null, slotMi
   return nextSlotAfter(floor, slotMinutes);
 }
 
-/** `slots` given (e.g. by the API) wins; otherwise the account's own 一天幾篇/幾點; otherwise the defaults. */
+interface Rule { slots: number[]; gap: number; quietStart: number; quietEnd: number }
+
+function accountRule(accountId: number): Rule {
+  const row = getDb().prepare('SELECT post_slots, queue_gap, quiet_start, quiet_end FROM threads_accounts WHERE id = ?').get(accountId) as
+    { post_slots: string; queue_gap: number; quiet_start: number; quiet_end: number } | undefined;
+  return { slots: parseSlots(row?.post_slots ?? ''), gap: row?.queue_gap ?? 0, quietStart: row?.quiet_start ?? 60, quietEnd: row?.quiet_end ?? 480 };
+}
+
+/** 每隔 N: N after the last scheduled post (any kind), or after the last one that went out; never sooner than now + lead. */
+function nextByGapForAccount(accountId: number, rule: Rule, now: number): number {
+  const db = getDb();
+  const pending = db.prepare("SELECT MAX(scheduled_at) AS t FROM scheduled_posts WHERE account_id = ? AND status IN ('scheduled', 'publishing')").get(accountId) as { t: number | null };
+  const sent = pending.t === null
+    ? (db.prepare("SELECT MAX(posted_at) AS t FROM scheduled_posts WHERE account_id = ? AND status = 'posted'").get(accountId) as { t: number | null }).t
+    : null;
+  const last = pending.t ?? sent;
+  const at = last === null ? now + LEAD_MS : Math.max(last + rule.gap * 60_000, now + LEAD_MS);
+  return skipQuiet(at, rule.quietStart, rule.quietEnd);
+}
+
+/** `slots` given (e.g. by the API) wins; otherwise the account's own rule. */
 export function nextSlotForAccount(accountId: number, slots?: unknown, now = Date.now()): number {
-  if (slots === undefined || slots === null || slots === '') {
-    const own = getDb().prepare('SELECT post_slots FROM threads_accounts WHERE id = ?').get(accountId) as { post_slots: string } | undefined;
-    slots = own?.post_slots ?? '';
-  }
+  if (slots === undefined || slots === null || slots === '') return nextQueueSlot(accountId, now);
   const row = getDb().prepare("SELECT MAX(scheduled_at) AS last FROM scheduled_posts WHERE account_id = ? AND status IN ('scheduled', 'publishing')")
     .get(accountId) as { last: number | null } | undefined;
   return pickNextSlot(now, row?.last ?? null, parseSlots(slots));
 }
 
-function accountSlots(accountId: number): number[] {
-  const own = getDb().prepare('SELECT post_slots FROM threads_accounts WHERE id = ?').get(accountId) as { post_slots: string } | undefined;
-  return parseSlots(own?.post_slots ?? '');
-}
-
-/** Where a new 排隊中 post goes: the slot after the account's last queued post (fixed-time posts don't push it back). */
+/** Where a new 排隊中 post goes under the account's rule. */
 export function nextQueueSlot(accountId: number, now = Date.now()): number {
+  const rule = accountRule(accountId);
+  if (rule.gap > 0) return nextByGapForAccount(accountId, rule, now);
   const row = getDb().prepare("SELECT MAX(scheduled_at) AS last FROM scheduled_posts WHERE account_id = ? AND queued = 1 AND status IN ('scheduled', 'publishing')")
     .get(accountId) as { last: number | null } | undefined;
-  return pickNextSlot(now, row?.last ?? null, accountSlots(accountId));
+  return pickNextSlot(now, row?.last ?? null, rule.slots);
 }
 
-/** Lays the account's 排隊中 posts out again on its current 發文時段, keeping their order (after a 時段 change or a removal). */
-export function reflowQueue(accountId: number, now = Date.now()): number {
+/** Lays the account's 排隊中 posts out again in their order (after a rule change or a removal).
+ *  startAt: where the first one may go (每隔 N: the freed slot of a removed post, so the rest close the gap). */
+export function reflowQueue(accountId: number, now = Date.now(), startAt?: number): number {
   const db = getDb();
-  const slots = accountSlots(accountId);
-  const rows = db.prepare("SELECT id FROM scheduled_posts WHERE account_id = ? AND queued = 1 AND status = 'scheduled' ORDER BY scheduled_at, id").all(accountId) as { id: number }[];
+  const rule = accountRule(accountId);
+  const rows = db.prepare("SELECT id, scheduled_at FROM scheduled_posts WHERE account_id = ? AND queued = 1 AND status = 'scheduled' ORDER BY scheduled_at, id").all(accountId) as { id: number; scheduled_at: number }[];
+  if (rows.length === 0) return 0;
   const busy = db.prepare("SELECT MAX(scheduled_at) AS t FROM scheduled_posts WHERE account_id = ? AND queued = 1 AND status = 'publishing'").get(accountId) as { t: number | null };
   const update = db.prepare("UPDATE scheduled_posts SET scheduled_at = ? WHERE id = ? AND status = 'scheduled'");
+  if (rule.gap > 0) {
+    const first = Math.min(startAt ?? rows[0].scheduled_at, rows[0].scheduled_at);
+    const floor = Math.max(now + LEAD_MS, busy.t === null ? 0 : busy.t + rule.gap * 60_000);
+    let at = skipQuiet(Math.max(first, floor), rule.quietStart, rule.quietEnd);
+    rows.forEach((row, i) => {
+      if (i > 0) at = nextByGap(at, rule.gap, rule.quietStart, rule.quietEnd);
+      update.run(at, row.id);
+    });
+    return rows.length;
+  }
   let after = Math.max(now + LEAD_MS, busy.t ?? 0);
   for (const row of rows) {
-    const at = nextSlotAfter(after, slots);
+    const at = nextSlotAfter(after, rule.slots);
     update.run(at, row.id);
     after = at;
   }

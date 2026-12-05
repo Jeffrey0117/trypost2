@@ -24,3 +24,31 @@ export function spreadSlots(n: number): string[] {
   const step = (end - start) / (count - 1);
   return Array.from({ length: count }, (_, i) => formatMinutes(Math.round((start + i * step) / 30) * 30));
 }
+
+// ---- 每隔 N mode: posts N minutes apart, never inside the quiet hours ----
+const TAIPEI_OFFSET_MS = 8 * 3600_000;
+const DAY_MS = 86400_000;
+export const DEFAULT_QUIET = { start: 60, end: 480 }; // 01:00–08:00
+export const MIN_GAP = 10;
+export const MAX_GAP = 24 * 60;
+
+/** Minutes after midnight (Taipei) of an instant. */
+export const minuteOfDay = (at: number) => Math.floor((((at + TAIPEI_OFFSET_MS) % DAY_MS) + DAY_MS) % DAY_MS / 60_000);
+
+/** Inside [start, end) — the window may wrap midnight (23:00–07:00). start == end = no quiet hours. */
+export function isQuiet(at: number, start: number, end: number): boolean {
+  if (start === end) return false;
+  const m = minuteOfDay(at);
+  return start < end ? m >= start && m < end : m >= start || m < end;
+}
+
+/** If `at` falls in the quiet hours, push it to when they end; otherwise leave it. */
+export function skipQuiet(at: number, start: number, end: number): number {
+  if (!isQuiet(at, start, end)) return at;
+  const m = minuteOfDay(at);
+  const wait = ((end - m) + 1440) % 1440;
+  return at - (at % 60_000) + wait * 60_000;
+}
+
+/** The time N minutes after `prev`, out of the quiet hours. */
+export const nextByGap = (prev: number, gapMinutes: number, quietStart: number, quietEnd: number) => skipQuiet(prev + gapMinutes * 60_000, quietStart, quietEnd);

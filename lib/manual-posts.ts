@@ -100,28 +100,23 @@ export function getOwnedPosts(ownerId: string, ids: number[]): { id: number; sta
 /** Removes a post that has not gone out. Posted ones stay as history. */
 export function cancelScheduledPost(ownerId: string, id: number): boolean {
   const db = getDb();
-  const row = db.prepare('SELECT account_id, queued FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; queued: number } | undefined;
+  const row = db.prepare('SELECT account_id, queued, scheduled_at FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; queued: number; scheduled_at: number } | undefined;
   const result = db.prepare(`UPDATE scheduled_posts SET status = 'cancelled' WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`).run(id, ownerId);
-  // The ones behind it move up.
-  if (result.changes > 0 && row?.queued) reflowQueue(row.account_id);
+  // The ones behind it move up (每隔 N: into its slot).
+  if (result.changes > 0 && row?.queued) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
   return result.changes > 0;
 }
 
-export const RESPACE_MIN_GAP = 10;
-export const RESPACE_MAX_GAP = 24 * 60;
-
-/** 排程中 → 每隔 N 分鐘: keep the current order, the first one keeps its time (or goes soon if that already passed),
- *  each next one goes gapMinutes after it. They become fixed times, so the 發文時段 queue no longer moves them. */
-export function respaceScheduledPosts(ownerId: string, accountId: number, gapMinutes: number, now = Date.now()): number {
+/** 排程中「每隔 N 重排」: the account switches to 每隔 N (with its quiet hours) and every waiting post joins the line
+ *  in its current order — the first keeps its time (or goes soon if that passed), the rest follow N apart.
+ *  From now on 加入排程 appends N after the last one. */
+export function respaceScheduledPosts(ownerId: string, accountId: number, gapMinutes: number, quietStart: number, quietEnd: number, now = Date.now()): number {
   const db = getDb();
-  const owned = db.prepare('SELECT 1 FROM threads_accounts WHERE id = ? AND owner_id = ?').get(accountId, ownerId);
-  if (!owned) return 0;
-  const rows = db.prepare("SELECT id, scheduled_at FROM scheduled_posts WHERE account_id = ? AND status = 'scheduled' ORDER BY scheduled_at, id").all(accountId) as { id: number; scheduled_at: number }[];
-  if (rows.length === 0) return 0;
-  const start = Math.max(rows[0].scheduled_at, now + 60_000);
-  const update = db.prepare("UPDATE scheduled_posts SET scheduled_at = ?, queued = 0 WHERE id = ? AND status = 'scheduled'");
-  rows.forEach((row, i) => update.run(start + i * gapMinutes * 60_000, row.id));
-  return rows.length;
+  const owned = db.prepare('UPDATE threads_accounts SET queue_gap = ?, quiet_start = ?, quiet_end = ?, updated_at = ? WHERE id = ? AND owner_id = ?')
+    .run(gapMinutes, quietStart, quietEnd, now, accountId, ownerId);
+  if (owned.changes === 0) return 0;
+  db.prepare("UPDATE scheduled_posts SET queued = 1 WHERE account_id = ? AND status = 'scheduled'").run(accountId);
+  return reflowQueue(accountId, now);
 }
 
 /** Edit the words and/or the time. A queued post whose time is changed by hand leaves the queue, and the ones
@@ -132,7 +127,7 @@ export function updateScheduledPost(ownerId: string, id: number, text: string, s
   const leavesQueue = !!row?.queued && row.scheduled_at !== scheduledAt;
   const result = db.prepare(`UPDATE scheduled_posts SET text = ?, scheduled_at = ?, status = 'scheduled', error = NULL, queued = ? WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`)
     .run(text, scheduledAt, leavesQueue ? 0 : (row?.queued ?? 0), id, ownerId);
-  if (result.changes > 0 && leavesQueue && row) reflowQueue(row.account_id);
+  if (result.changes > 0 && leavesQueue && row) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
   return result.changes > 0;
 }
 
