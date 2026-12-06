@@ -872,3 +872,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .brutal-main .cross-add button, .cross-add button { display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid var(--line-strong) !important; border-radius: 999px; background: var(--card) !important; color: var(--ink) !important; padding: 0.3rem 0.8rem; font-size: 0.82rem; cursor: pointer; }
 .cross-add span { font-size: 0.78rem; color: var(--muted); }
 .cross-text { display: block; width: 100%; margin: 0 0 0.5rem; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 0.85rem; line-height: 1.5; resize: vertical; outline: none; }
+/* the app's own confirm window (askConfirm): above the composer too */
+.confirm-overlay { z-index: 90; }
+.confirm-box { width: min(24rem, 100%); }
+.confirm-box__msg { margin: 0; font-size: 0.9rem; line-height: 1.6; color: var(--muted); white-space: pre-wrap; }
+.cross-go.confirm-box__danger { background: #b42318; color: #fff; }

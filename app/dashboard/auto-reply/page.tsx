@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { useDashboard } from '../dashboard-context';
 import { ChannelAvatar } from '../channel-avatar';
+import { askConfirm } from '../confirm-dialog';
 import { RuleEditor, type Rule } from './rule-editor';
 
 // Auto-reply: a short list of rules written as sentences, plus what was answered lately.
@@ -45,7 +46,7 @@ export default function AutoReplyPage() {
   };
 
   const remove = async (rule: Rule) => {
-    if (!confirm('刪掉這條自動回覆？')) return;
+    if (!await askConfirm('這篇之後的留言就不會自動回了。', { title: '刪掉這條自動回覆？', ok: '刪除', danger: true })) return;
     await fetch(`/api/auto-reply?id=${rule.id}`, { method: 'DELETE' });
     void load();
   };

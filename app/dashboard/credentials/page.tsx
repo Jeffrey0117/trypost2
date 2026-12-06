@@ -6,6 +6,7 @@ import { ExternalLink, Plus } from 'lucide-react';
 import { useDashboard, PLATFORM_NAME, type Platform } from '../dashboard-context';
 import { ChannelAvatar, PlatformMark } from '../channel-avatar';
 import { INVITE_PAGES } from '../invite-links';
+import { askConfirm } from '../confirm-dialog';
 
 // Account hub: one tab per network, one clean row per account (picture, @name, real name, actions), like Instagram's own list.
 interface Account { id: number; platform: Platform; username: string; display_name: string; avatar_url: string; expires_at: number | null; stats_error?: string }
@@ -46,7 +47,7 @@ function AccountsContent() {
   useEffect(() => { const t = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t); }, [load]);
 
   const remove = async (account: Account) => {
-    if (!confirm(`移除 ${PLATFORM_NAME[account.platform]} @${account.username}？這個帳號排程中的貼文會一起取消。`)) return;
+    if (!await askConfirm('這個帳號排程中的貼文會一起取消。', { title: `移除 ${PLATFORM_NAME[account.platform]} @${account.username}？`, ok: '移除', danger: true })) return;
     const res = await fetch(`/api/accounts?id=${account.id}`, { method: 'DELETE' });
     if (!res.ok) setError((await res.json().catch(() => ({}))).error || '移除失敗');
     void load();

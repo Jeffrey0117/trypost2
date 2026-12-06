@@ -9,6 +9,7 @@ import { ThreadReplies, threadProblem } from './thread-replies';
 import { PostPreview } from './post-preview';
 import { WhenPicker, toLocalInput } from './when-picker';
 import { uploadWithProgress } from './upload';
+import { askConfirm } from './confirm-dialog';
 
 // TryPost's composer: full screen, channels on top, editor on the left, live preview on the right.
 // Mirrors PLATFORM_LIMITS on the server; the server re-checks.
@@ -85,7 +86,9 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const hasCover = hasVideo && images.some(n => !isVideo(n));
   const canAddMore = hasVideo ? !hasCover : images.length < maxImages;
 
-  const close = useCallback(() => { if (!dirty || confirm(edit ? '改的還沒存，確定關掉？' : '還沒送出，確定關掉？')) closeComposer(); }, [dirty, edit, closeComposer]);
+  const close = useCallback(async () => {
+    if (!dirty || await askConfirm(edit ? '改的內容會不見。' : '寫的內容會不見。', { title: edit ? '改的還沒存，確定關掉？' : '還沒送出，確定關掉？', ok: '關掉', danger: true })) closeComposer();
+  }, [dirty, edit, closeComposer]);
 
   useEffect(() => {
     editor.current?.focus();
@@ -313,7 +316,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
         {edit ? (
         <div className="composer__actions">
           <button type="button" className="composer__time-link" onClick={close}>取消</button>
-          <button type="button" disabled={!canSubmit} onClick={() => { if (confirm('現在就發這篇？')) void saveEdit(true); }} className="composer__queue px-4 py-2 text-sm">現在發</button>
+          <button type="button" disabled={!canSubmit} onClick={() => { void askConfirm('不等排程時間，馬上發出去。', { title: '現在就發這篇？', ok: '現在發' }).then(yes => { if (yes) void saveEdit(true); }); }} className="composer__queue px-4 py-2 text-sm">現在發</button>
           <button type="button" disabled={!canSubmit || !when} onClick={() => void saveEdit(false)} className="flex items-center gap-2 bg-black px-5 py-2 text-sm">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}儲存
           </button>

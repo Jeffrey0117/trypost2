@@ -11,6 +11,7 @@ import { ComposerDialog } from './composer-dialog';
 import { BrandMark } from './brand-mark';
 import { UserMenu } from './user-menu';
 import { SendProgress } from './send-progress';
+import { ConfirmHost } from './confirm-dialog';
 
 // TryPost layout: big "new post" button, the posts view, then every connected channel (click to filter, + to connect).
 // The upstream AI-pipeline pages still exist by URL but are off and hidden.
@@ -39,6 +40,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <DashboardShell settings={settings}>{children}</DashboardShell>
         <ComposerDialog />
         <SendProgress />
+        <ConfirmHost />
       </DashboardProvider>
     </I18nProvider>
   );

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Send, RefreshCw, AlertCircle } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
+import { askConfirm } from '../confirm-dialog';
 import { labelForStatus, translateUi } from '@/lib/ui-translations';
 
 interface Post {
@@ -87,7 +88,7 @@ export default function PostsPage() {
   };
 
   const handleDelete = async (postId: number) => {
-    if (!confirm(locale === 'en' ? 'Delete this post?' : '確定刪除這篇貼文？')) return;
+    if (!await askConfirm('刪掉就找不回來了。', { title: locale === 'en' ? 'Delete this post?' : '確定刪除這篇貼文？', ok: '刪除', danger: true })) return;
     await fetch('/api/posts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

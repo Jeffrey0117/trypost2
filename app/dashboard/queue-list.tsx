@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pencil, Send } from 'lucide-react';
 import { isSending, useDashboard, type Post } from './dashboard-context';
 import { MediaThumb } from './media-thumb';
+import { askConfirm } from './confirm-dialog';
 
 // 排程中, newest at the top and the next one to go out at the bottom (posts come in soonest-first).
 // Full size (an account page's main column): read the whole post, open it in the composer to change anything, send it now, or drop it.
@@ -35,7 +36,7 @@ function QueueRow({ post, onEdit }: { post: Post; onEdit: () => void }) {
   const patch = usePatch();
   const sending = isSending(post);
   const remove = async () => {
-    if (!confirm('確定刪掉這篇排程？')) return;
+    if (!await askConfirm('刪掉之後，排在後面的會往前補上。', { title: '刪掉這篇排程？', ok: '刪除', danger: true })) return;
     const res = await fetch(`/api/compose?id=${post.id}`, { method: 'DELETE' });
     setNotice(res.ok ? '' : (await res.json().catch(() => ({}))).error || '刪不掉');
     void reload();
@@ -57,7 +58,7 @@ function QueueRow({ post, onEdit }: { post: Post; onEdit: () => void }) {
       {!sending && post.status === 'scheduled' && (
         <div className="post-actions">
           <button type="button" className="post-pill" onClick={onEdit}><Pencil className="h-3.5 w-3.5" />修改</button>
-          <button type="button" className="post-pill" onClick={() => { if (confirm('現在就發這篇？')) void patch(post, post.text, null); }}><Send className="h-3.5 w-3.5" />現在發</button>
+          <button type="button" className="post-pill" onClick={() => { void askConfirm('不等排程時間，馬上發出去。', { title: '現在就發這篇？', ok: '現在發' }).then(yes => { if (yes) void patch(post, post.text, null); }); }}><Send className="h-3.5 w-3.5" />現在發</button>
           <button type="button" className="post-link" onClick={() => void remove()}>刪除</button>
         </div>
       )}

@@ -3,6 +3,7 @@
 import { isSending, useDashboard, type Post, type PostStatus } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb } from './media-thumb';
+import { askConfirm } from './confirm-dialog';
 import { useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { counterpartOf } from './cross-post';
@@ -82,8 +83,8 @@ export function PostList({ posts, empty, showAccount = true }: { posts: Post[]; 
               {post.status === 'posted' && post.threads_url && <a href={post.threads_url} target="_blank" rel="noopener noreferrer" className="post-pill"><ArrowUpRight className="h-3.5 w-3.5" />看貼文</a>}
               {target && <CrossButton post={post} target={target} onClick={(p, t) => setConfirming({ post: p, target: t })} />}
               {post.status === 'failed' && <button type="button" className="post-link" onClick={() => void act('PATCH', post)}>重新發</button>}
-              {post.status === 'unknown' && <button type="button" className="post-link" onClick={() => { if (confirm('先到平台上確認這篇真的沒發出去，再重新發，不然會重複。要重新發嗎？')) void act('PATCH', post); }}>重新發</button>}
-              {(post.status === 'scheduled' || post.status === 'failed' || post.status === 'unknown') && <button type="button" className="post-link" onClick={() => { if (confirm('確定刪掉這篇？')) void act('DELETE', post); }}>刪除</button>}
+              {post.status === 'unknown' && <button type="button" className="post-link" onClick={() => { void askConfirm('先到平台上確認這篇真的沒發出去，再重新發，不然會重複。', { title: '重新發這篇？', ok: '重新發' }).then(yes => { if (yes) void act('PATCH', post); }); }}>重新發</button>}
+              {(post.status === 'scheduled' || post.status === 'failed' || post.status === 'unknown') && <button type="button" className="post-link" onClick={() => { void askConfirm('刪掉就找不回來了。', { title: '刪掉這篇？', ok: '刪除', danger: true }).then(yes => { if (yes) void act('DELETE', post); }); }}>刪除</button>}
             </div>
           </div>
         );
