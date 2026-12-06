@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { APP_NAME, PublicPage } from './public-page';
 
 // Public home page: what the app is, readable without signing in (Google's OAuth review checks this page).
-// A signed-in visitor is sent straight to /dashboard by proxy.ts.
 // Rendered per request so GOOGLE_SITE_VERIFICATION (root layout) takes effect after a restart, without a rebuild.
 export const dynamic = 'force-dynamic';
 

@@ -20,10 +20,6 @@ export function proxy(req: NextRequest) {
   const publicPaths = ['/login'];
   if (publicPaths.includes(req.nextUrl.pathname)) return NextResponse.next();
 
-  if (token && req.nextUrl.pathname === '/') {
-    return NextResponse.redirect(new URL('/dashboard', req.url));
-  }
-
   return NextResponse.next();
 }
 
