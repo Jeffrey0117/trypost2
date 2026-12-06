@@ -8,6 +8,7 @@ import { MediaThumb, isVideo } from './media-thumb';
 import { ThreadReplies, threadProblem } from './thread-replies';
 import { PostPreview } from './post-preview';
 import { WhenPicker, toLocalInput } from './when-picker';
+import { uploadWithProgress } from './upload';
 
 // TryPost's composer: full screen, channels on top, editor on the left, live preview on the right.
 // Mirrors PLATFORM_LIMITS on the server; the server re-checks.
@@ -20,25 +21,6 @@ const SHORT_NAME: Record<Platform, string> = { threads: 'Threads', instagram: 'I
 const DEFAULT_LEAD_MIN = 5;
 
 interface Upload { id: number; pct: number; video: boolean }
-
-/** fetch() cannot report upload progress; XHR can. Resolves with the JSON body either way. */
-function uploadWithProgress(file: File, onProgress: (pct: number) => void): Promise<{ ok: boolean; data: { name?: string; error?: string } }> {
-  return new Promise(resolve => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/media');
-    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100))); };
-    xhr.upload.onload = () => onProgress(100);
-    xhr.onload = () => {
-      let data: { name?: string; error?: string } = {};
-      try { data = JSON.parse(xhr.responseText); } catch { data = { error: xhr.status === 413 ? '檔案太大' : '上傳失敗' }; }
-      resolve({ ok: xhr.status >= 200 && xhr.status < 300, data });
-    };
-    xhr.onerror = () => resolve({ ok: false, data: { error: '網路斷了，再傳一次' } });
-    const form = new FormData();
-    form.append('file', file);
-    xhr.send(form);
-  });
-}
 
 /** Accounts with the same username on Threads and IG are one brand. Order kept as given. */
 function brandsOf(accounts: Account[]): Account[][] {

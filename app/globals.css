@@ -866,3 +866,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .lp-sub { font-weight: 500; }
 .lp-shot--video { max-width: 56rem; }
 .lp-shot--video video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.08); }
+/* 也發到 IG: add pictures to a text-only post right in the dialog */
+.cross-add { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.7rem; border: 1px dashed var(--line-strong); border-radius: 10px; padding: 0.6rem 0.75rem; }
+.cross-add.is-dragging { border-color: var(--ink); background: var(--hover); }
+.brutal-main .cross-add button, .cross-add button { display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid var(--line-strong) !important; border-radius: 999px; background: var(--card) !important; color: var(--ink) !important; padding: 0.3rem 0.8rem; font-size: 0.82rem; cursor: pointer; }
+.cross-add span { font-size: 0.78rem; color: var(--muted); }

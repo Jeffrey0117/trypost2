@@ -230,7 +230,8 @@ export function reschedulePost(ownerId: string, id: number, scheduledAt: number)
  * "Also post this to Threads / IG": the same text and media, right now, on the owner's account with the same
  * username on the other platform (Jeff connects both sides of each brand). Returns the new post id.
  */
-export function crossPost(ownerId: string, postId: number): { id: number; platform: Platform; username: string } | { error: string } {
+/** media: pictures/video added in the 也發到 dialog (already checked as the owner's), used instead of the post's own. */
+export function crossPost(ownerId: string, postId: number, mediaOverride?: string[]): { id: number; platform: Platform; username: string } | { error: string } {
   const db = getDb();
   const src = db.prepare(`SELECT p.text, p.media, p.kind, a.platform, a.username FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
     WHERE p.id = ? AND a.owner_id = ?`).get(postId, ownerId) as { text: string; media: string; kind: PostKind; platform: Platform; username: string } | undefined;
@@ -241,7 +242,7 @@ export function crossPost(ownerId: string, postId: number): { id: number; platfo
   const target = db.prepare('SELECT id, username FROM threads_accounts WHERE owner_id = ? AND platform = ? AND lower(username) = lower(?)')
     .get(ownerId, other, src.username) as { id: number; username: string } | undefined;
   if (!target) return { error: `沒有連 ${other === 'threads' ? 'Threads' : 'IG'} 的 @${src.username}` };
-  const media = parseMedia(src.media);
+  const media = mediaOverride?.length ? mediaOverride : parseMedia(src.media);
   const videoName = splitMedia(media).video;
   const video = videoName ? (db.prepare('SELECT duration FROM media WHERE name = ?').get(videoName) as { duration: number | null } | undefined)?.duration ?? 0 : 0;
   const input = validatePostInput({ accountId: target.id, text: src.text, scheduledAt: null, platform: other, mediaCount: media.length, videoSeconds: video });

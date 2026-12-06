@@ -76,6 +76,14 @@ async function main() {
   assert.equal(skipQuiet(at(23, 30), 1380, 420), at(31), '23:30 → next day 07:00');
   assert.equal(skipQuiet(at(6, 59), 1380, 420), at(7));
   assert.equal(isQuiet(at(3), 0, 0), false, 'start == end: never quiet');
+  // 也發到 IG from a text-only Threads post: refused without a picture, goes with one added in the dialog
+  const { crossPost } = await import('../lib/manual-posts');
+  db.prepare("INSERT INTO threads_accounts (owner_id, platform, threads_user_id, username, encrypted_token, created_at, updated_at) VALUES ('me', 'instagram', '2', 'a', 'x', ?, ?)").run(now, now);
+  const textOnly = createScheduledPost('me', 1, 'words only', Date.now() + 86_400_000);
+  assert.match((crossPost('me', textOnly) as { error: string }).error, /Instagram/);
+  const made = crossPost('me', textOnly, [pic]);
+  assert.ok(!('error' in made), 'with an added picture it goes');
+  assert.equal((db.prepare('SELECT media FROM scheduled_posts WHERE id = ?').get((made as { id: number }).id) as { media: string }).media, JSON.stringify([pic]));
   db.close();
   console.log('ok queue edit');
 }
