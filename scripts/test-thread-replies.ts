@@ -8,11 +8,15 @@ import path from 'node:path';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tp2-thread-'));
 process.env.THREADS_DATA_DIR = root;
 process.env.TOKEN_ENCRYPTION_KEY = 'test-key-test-key-test-key-12345';
+process.env.PUBLISH_POLL_MS = '1';
 
 interface Call { path: string; params: URLSearchParams }
 const calls: Call[] = [];
 let failOnReplyText = '';
 let nextId = 100;
+// containers Threads is still processing (a link preview): first status read says IN_PROGRESS
+const processing = new Set<string>();
+const publishedBeforeReady: string[] = [];
 
 // Fake Graph API: creating a container returns an id, publishing it returns a post id, permalink reads succeed.
 globalThis.fetch = (async (input: string | URL) => {
@@ -21,9 +25,20 @@ globalThis.fetch = (async (input: string | URL) => {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   if (url.pathname.endsWith('/threads')) {
     if (failOnReplyText && url.searchParams.get('text') === failOnReplyText) return json({ error: { message: 'rate limited' } }, 400);
-    return json({ id: `c${nextId++}` });
+    const id = `c${nextId++}`;
+    if ((url.searchParams.get('text') ?? '').includes('http')) processing.add(id);
+    return json({ id });
   }
-  if (url.pathname.endsWith('/threads_publish')) return json({ id: `p${url.searchParams.get('creation_id')}` });
+  if (url.pathname.endsWith('/threads_publish')) {
+    const id = url.searchParams.get('creation_id') ?? '';
+    if (processing.has(id)) publishedBeforeReady.push(id);
+    return json({ id: `p${id}` });
+  }
+  const container = url.pathname.split('/').pop() ?? '';
+  if (url.searchParams.get('fields')?.includes('status')) {
+    if (processing.has(container)) { processing.delete(container); return json({ status: 'IN_PROGRESS' }); }
+    return json({ status: 'FINISHED' });
+  }
   return json({ permalink: 'https://threads.net/x' });
 }) as typeof fetch;
 
@@ -57,6 +72,12 @@ async function main() {
   const problem = await publishThreadsChain(1, 'root', ['one', 'two', 'three'], 0);
   assert.match(problem ?? '', /第 2 則留言沒發出去/);
   assert.equal(calls.filter(c => c.path.endsWith('/threads')).length, 2, 'the third is not tried');
+
+  // a comment with a link: wait for Threads to finish the preview before publishing it
+  calls.length = 0;
+  failOnReplyText = '';
+  assert.equal(await publishThreadsChain(1, 'root', ['報名 https://example.com/e/1'], 0), null);
+  assert.deepEqual(publishedBeforeReady, [], 'never published while Threads was still processing');
 
   // Instagram: nothing is sent
   calls.length = 0;

@@ -102,7 +102,8 @@ async function threadsContainer(account: AccountToken, fullText: string, media: 
   // A lone #tag on the last line goes out as the post's topic tag (the chip), not as text.
   const { text, topicTag } = splitThreadsTopic(fullText);
   const caption: Record<string, string> = { ...(text ? { text } : {}), ...(topicTag ? { topic_tag: topicTag } : {}) };
-  if (media.length === 0) return createContainer(THREADS, account, { media_type: 'TEXT', ...caption });
+  // Text too: a link in it makes Threads fetch a preview first, and publishing before that says the container doesn't exist.
+  if (media.length === 0) return createReady(THREADS, account, { media_type: 'TEXT', ...caption });
   // A video's extra image is its IG cover; Threads has no cover, so only the video goes.
   const { video } = splitMedia(media);
   if (video) return createReady(THREADS, account, { media_type: 'VIDEO', video_url: publicMediaUrl(video), ...caption }, VIDEO_TIMEOUT_MS);
@@ -187,7 +188,7 @@ export async function publishThreadsChain(accountId: number, rootId: string, rep
   let parent = rootId;
   for (const [i, text] of replies.entries()) {
     if (pause) await new Promise(resolve => setTimeout(resolve, pause));
-    const created = await createContainer(THREADS, account, { media_type: 'TEXT', text, reply_to_id: parent })
+    const created = await createReady(THREADS, account, { media_type: 'TEXT', text, reply_to_id: parent })
       .catch((error: unknown) => ({ error: error instanceof Error ? error.message : '連線中斷' }));
     if ('error' in created) return `第 ${i + 1} 則留言沒發出去：${created.error}`;
     const out = await publishContainer(THREADS, account, created.id);
