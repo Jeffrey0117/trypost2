@@ -43,9 +43,11 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const { closeComposer, reload, setNotice, setSendJob } = useDashboard();
   // 修改: the same window, filled with the post; its account is fixed and the time is always shown.
   const edit = request.edit;
+  // 再排一篇: starts filled from another post; otherwise a normal new post.
+  const from = edit ?? request.copyFrom;
   const [selected, setSelected] = useState<number[]>(request.accountIds.length ? request.accountIds : accounts.length === 1 ? [accounts[0].id] : []);
-  const [text, setText] = useState(edit?.text ?? '');
-  const [images, setImages] = useState<string[]>(edit?.media ?? []);
+  const [text, setText] = useState(from?.text ?? '');
+  const [images, setImages] = useState<string[]>(from?.media ?? []);
   const [pending, setPending] = useState<Upload[]>([]);
   const uploading = pending.length;
   // 加入排程 = into the account's queue (next free daily slot). A fixed time only when you ask for one
@@ -54,9 +56,9 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [when, setWhen] = useState(request.at !== null ? toLocalInput(request.at) : '');
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [story, setStory] = useState(edit?.kind === 'story');
+  const [story, setStory] = useState(from?.kind === 'story');
   // 串文: own follow-up comments under the post (Threads accounts only)
-  const [thread, setThread] = useState<string[]>(edit?.replies ?? []);
+  const [thread, setThread] = useState<string[]>(from?.replies ?? []);
   // how many went into the queue from this window, and where the last one landed
   const [queued, setQueued] = useState(0);
   const [lastQueued, setLastQueued] = useState('');
@@ -80,7 +82,8 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const asStory = story && hasInstagram;
   const length = [...text].length;
   const changed = edit ? text !== edit.text || images.join() !== edit.media.join() || thread.join('\n') !== (edit.replies ?? []).join('\n') || when !== toLocalInput(edit.scheduled_at) : false;
-  const dirty = edit ? changed : text.trim().length > 0 || images.length > 0;
+  const copied = request.copyFrom ? text !== request.copyFrom.text || images.join() !== request.copyFrom.media.join() : true;
+  const dirty = edit ? changed : copied && (text.trim().length > 0 || images.length > 0);
   const hasVideo = images.some(isVideo);
   // A video can take ONE extra image: it becomes the Reel's cover on IG.
   const hasCover = hasVideo && images.some(n => !isVideo(n));
@@ -221,7 +224,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
       onDragOver={onDragOver} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }} onDrop={onDrop}>
       {dragging && <div className="composer-drop">放開就加進來（圖片或影片）</div>}
       <header className="composer__head">
-        <h2>{edit ? '修改貼文' : '發布貼文'}</h2>
+        <h2>{edit ? '修改貼文' : request.copyFrom ? '再排一篇' : '發布貼文'}</h2>
         <button type="button" className="composer__close" aria-label="關閉" onClick={close}><X className="h-4 w-4" /></button>
       </header>
 
@@ -310,7 +313,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             )}
           </div>}
 
-          {asStory && <p className="text-xs text-gray-500">限時動態只放一張圖或一支影片，不會帶文字（IG 不支援）；24 小時後消失。Threads 帳號照常發成貼文。</p>}
+          {asStory && <p className="composer__warn">IG 限時動態<b>只發圖</b>，上面寫的字不會出現（IG 不支援）。圖不是直式的話，會放在中間、背景用同一張圖模糊墊滿，右邊預覽就是發出去的樣子。Threads 帳號照常發成貼文。</p>}
           {hasVideo && hasInstagram && !hasCover && !asStory && <p className="text-xs text-gray-500">想換 IG 封面就再放一張圖，那張會當封面（Threads 不用封面）。</p>}
           {scheduled && <WhenPicker value={when} onChange={setWhen} defaultLeadMin={DEFAULT_LEAD_MIN} resetValue={edit ? toLocalInput(edit.scheduled_at) : undefined} />}
           {edit?.queued && when !== toLocalInput(edit.scheduled_at) ? <p className="text-xs text-gray-500">改了時間就固定在這個時間，不跟著排隊。</p> : null}
@@ -318,7 +321,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
         </section>
 
         <aside className="composer__preview" aria-label="預覽">
-          <PostPreview accounts={chosen} text={text} images={images} thread={thread} />
+          <PostPreview accounts={chosen} text={text} images={images} thread={thread} story={asStory} />
         </aside>
       </div>
       <footer className="composer__foot">

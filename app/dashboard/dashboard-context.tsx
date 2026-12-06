@@ -31,7 +31,7 @@ export interface Post {
 }
 export interface SendJob { ids: number[]; kind: 'text' | 'image' | 'video'; startedAt: number }
 /** edit: 修改 an existing scheduled post in the same window (its account, words, media, 串文 and time). */
-export interface ComposerRequest { at: number | null; accountIds: number[]; nonce: number; edit?: Post }
+export interface ComposerRequest { at: number | null; accountIds: number[]; nonce: number; edit?: Post; copyFrom?: Post }
 
 interface DashboardState {
   accounts: Account[] | null;
@@ -42,6 +42,8 @@ interface DashboardState {
   composer: ComposerRequest | null;
   openComposer: (at?: number | null, accountIds?: number[]) => void;
   editInComposer: (post: Post) => void;
+  /** 再排一篇: a new post starting from this one's words, media and 串文 (same account). */
+  copyInComposer: (post: Post) => void;
   closeComposer: () => void;
   sendJob: SendJob | null;
   setSendJob: (job: SendJob | null) => void;
@@ -85,10 +87,13 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const editInComposer = useCallback((post: Post) => {
     setComposer({ at: post.scheduled_at, accountIds: [post.account_id], nonce: Date.now(), edit: post });
   }, []);
+  const copyInComposer = useCallback((post: Post) => {
+    setComposer({ at: null, accountIds: [post.account_id], nonce: Date.now(), copyFrom: post });
+  }, []);
   const closeComposer = useCallback(() => setComposer(null), []);
 
-  const value = useMemo(() => ({ accounts, posts, reload, channel, setChannel, composer, openComposer, editInComposer, closeComposer, sendJob, setSendJob, notice, setNotice }),
-    [accounts, posts, reload, channel, setChannel, composer, openComposer, editInComposer, closeComposer, sendJob, notice]);
+  const value = useMemo(() => ({ accounts, posts, reload, channel, setChannel, composer, openComposer, editInComposer, copyInComposer, closeComposer, sendJob, setSendJob, notice, setNotice }),
+    [accounts, posts, reload, channel, setChannel, composer, openComposer, editInComposer, copyInComposer, closeComposer, sendJob, notice]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

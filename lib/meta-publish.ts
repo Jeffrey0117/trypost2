@@ -1,7 +1,7 @@
 import { splitThreadsTopic } from './threads-topic';
 import { getAccountToken, type AccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
-import { instagramSafeImage, publicMediaUrl } from './media';
+import { instagramSafeImage, publicMediaUrl, storyImage } from './media';
 import { splitMedia, type PostKind } from './post-media';
 import { publishYouTube } from './youtube-publish';
 
@@ -117,7 +117,7 @@ async function instagramStory(account: AccountToken, media: string[]): Promise<R
   const { video, images } = splitMedia(media);
   if (video) return createReady(INSTAGRAM, account, { media_type: 'STORIES', video_url: publicMediaUrl(video) }, VIDEO_TIMEOUT_MS);
   if (!images[0]) return { error: '限時動態要一張圖或一支影片' };
-  return createReady(INSTAGRAM, account, { media_type: 'STORIES', image_url: publicMediaUrl(await instagramSafeImage(images[0])) });
+  return createReady(INSTAGRAM, account, { media_type: 'STORIES', image_url: publicMediaUrl(await storyImage(images[0])) });
 }
 
 async function instagramContainer(account: AccountToken, text: string, media: string[], kind: PostKind): Promise<Result> {

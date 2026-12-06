@@ -10,7 +10,7 @@ export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_IMAGES = 20;
 const MEDIA_DIR = path.join(DATA_DIR, 'media');
 const NAME_PATTERN = /^[a-f0-9]{32}\.(jpg|png|mp4)$/;
-const SERVE_PATTERN = /^[a-f0-9]{32}(-ig)?\.(jpg|png|mp4)$/;
+const SERVE_PATTERN = /^[a-f0-9]{32}(-ig|-story)?\.(jpg|png|mp4)$/;
 const MAX_EDGE = 2160;
 // Instagram feed images must sit between 4:5 (portrait) and 1.91:1 (landscape).
 const IG_MIN_RATIO = 4 / 5;
@@ -75,6 +75,32 @@ export async function instagramSafeImage(name: string): Promise<string> {
     .jpeg({ quality: 90 }).toBuffer();
   fs.writeFileSync(target, out);
   return padded;
+}
+
+// IG stories are 9:16. Anything else Instagram crops or letterboxes badly, so the picture is placed whole in the
+// middle of a 1080×1920 frame whose background is the same picture, enlarged, blurred and dimmed.
+const STORY_W = 1080;
+const STORY_H = 1920;
+
+export async function storyImage(name: string): Promise<string> {
+  if (!NAME_PATTERN.test(name)) throw new Error('圖片名稱不對');
+  const out = `${name.slice(0, 32)}-story.jpg`;
+  const target = path.join(MEDIA_DIR, out);
+  if (fs.existsSync(target)) return out;
+  const source = fs.readFileSync(path.join(MEDIA_DIR, name));
+  const { width = 0, height = 0 } = await sharp(source).metadata();
+  // already (about) 9:16: just size it
+  if (width && height && Math.abs(width / height - STORY_W / STORY_H) < 0.02) {
+    fs.writeFileSync(target, await sharp(source).flatten({ background: '#000000' }).resize(STORY_W, STORY_H, { fit: 'cover' }).jpeg({ quality: 90 }).toBuffer());
+    return out;
+  }
+  const backdrop = await sharp(source).flatten({ background: '#000000' }).resize(STORY_W, STORY_H, { fit: 'cover' })
+    .blur(40).modulate({ brightness: 0.6 }).toBuffer();
+  const picture = await sharp(source).flatten({ background: '#ffffff' })
+    .resize(STORY_W - 80, STORY_H - 400, { fit: 'inside' }).toBuffer();
+  const frame = await sharp(backdrop).composite([{ input: picture, gravity: 'center' }]).jpeg({ quality: 90 }).toBuffer();
+  fs.writeFileSync(target, frame);
+  return out;
 }
 
 /** Accepts only names this owner uploaded; returns null when any is foreign or malformed. */

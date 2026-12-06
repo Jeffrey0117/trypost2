@@ -878,3 +878,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .confirm-box__msg { margin: 0; font-size: 0.9rem; line-height: 1.6; color: var(--muted); white-space: pre-wrap; }
 .cross-go.confirm-box__danger { background: #b42318; color: #fff; }
 a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* IG 限時動態 preview: 9:16 like the real frame (lib/media.ts storyImage) */
+.preview-story { position: relative; width: min(100%, 300px); aspect-ratio: 9 / 16; margin: 0 auto; overflow: hidden; border-radius: 14px; background: #111; color: #fff; }
+.preview-story__bg { position: absolute; inset: -20px; background-size: cover; background-position: center; filter: blur(18px) brightness(0.6); }
+.preview-story__media { position: absolute; inset: 0; display: grid; place-items: center; padding: 18% 4%; font-size: 0.85rem; color: #bbb; }
+.preview-story__media img, .preview-story__media video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.preview-story header { position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+.composer__warn { margin: 0; border-radius: 8px; background: #fff4e5; padding: 0.55rem 0.75rem; font-size: 0.8rem; line-height: 1.55; color: #8a4b0f; }

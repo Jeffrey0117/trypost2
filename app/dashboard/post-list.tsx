@@ -6,7 +6,7 @@ import { MediaThumb } from './media-thumb';
 import { askConfirm } from './confirm-dialog';
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, CopyPlus } from 'lucide-react';
 import { counterpartOf } from './cross-post';
 import { CrossButton, CrossConfirm } from './cross-confirm';
 import type { Account } from './dashboard-context';
@@ -52,7 +52,7 @@ export function PostsStatus({ posts }: { posts: Post[] }) {
 }
 
 export function PostList({ posts, empty, showAccount = true }: { posts: Post[]; empty: string; showAccount?: boolean }) {
-  const { accounts } = useDashboard();
+  const { accounts, copyInComposer } = useDashboard();
   const { act } = usePostActions();
   // 已發出的 → 「也發到 Threads / IG」(另一邊同名帳號): 先確認, 進度用發送彈窗看
   const [confirming, setConfirming] = useState<{ post: Post; target: Account } | null>(null);
@@ -82,6 +82,7 @@ export function PostList({ posts, empty, showAccount = true }: { posts: Post[]; 
             {post.reply_error && <p className="mt-1 text-xs text-red-700">{post.reply_error}</p>}
             <div className="post-actions">
               {post.status === 'posted' && post.threads_url && <a href={post.threads_url} target="_blank" rel="noopener noreferrer" className="post-pill"><ArrowUpRight className="h-3.5 w-3.5" />看貼文</a>}
+              {post.status !== 'scheduled' && post.status !== 'publishing' && <button type="button" className="post-pill" title="帶著這篇的內容開新的一篇，小改再排" onClick={() => copyInComposer(post)}><CopyPlus className="h-3.5 w-3.5" />再排一篇</button>}
               {target && <CrossButton post={post} target={target} onClick={(p, t) => setConfirming({ post: p, target: t })} />}
               {post.status === 'failed' && <button type="button" className="post-link" onClick={() => void act('PATCH', post)}>重新發</button>}
               {post.status === 'unknown' && <button type="button" className="post-link" onClick={() => { void askConfirm('先到平台上確認這篇真的沒發出去，再重新發，不然會重複。', { title: '重新發這篇？', ok: '重新發' }).then(yes => { if (yes) void act('PATCH', post); }); }}>重新發</button>}

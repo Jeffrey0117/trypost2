@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Pencil, Send } from 'lucide-react';
+import { CopyPlus, Pencil, Send } from 'lucide-react';
 import { isSending, useDashboard, type Post } from './dashboard-context';
 import { MediaThumb } from './media-thumb';
 import { askConfirm } from './confirm-dialog';
@@ -32,7 +32,7 @@ function usePatch() {
 }
 
 function QueueRow({ post, onEdit }: { post: Post; onEdit: () => void }) {
-  const { reload, setNotice } = useDashboard();
+  const { reload, setNotice, copyInComposer } = useDashboard();
   const patch = usePatch();
   const sending = isSending(post);
   const remove = async () => {
@@ -59,6 +59,7 @@ function QueueRow({ post, onEdit }: { post: Post; onEdit: () => void }) {
         <div className="post-actions">
           <button type="button" className="post-pill" onClick={onEdit}><Pencil className="h-3.5 w-3.5" />修改</button>
           <button type="button" className="post-pill" onClick={() => { void askConfirm('不等排程時間，馬上發出去。', { title: '現在就發這篇？', ok: '現在發' }).then(yes => { if (yes) void patch(post, post.text, null); }); }}><Send className="h-3.5 w-3.5" />現在發</button>
+          <button type="button" className="post-pill" title="帶著這篇的內容開新的一篇，小改再排" onClick={() => copyInComposer(post)}><CopyPlus className="h-3.5 w-3.5" />再排一篇</button>
           <button type="button" className="post-link" onClick={() => void remove()}>刪除</button>
         </div>
       )}

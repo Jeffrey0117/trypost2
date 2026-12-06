@@ -6,7 +6,7 @@ import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb } from './media-thumb';
 
 // Live preview per network, like TryPost's right-hand panel. One card per platform picked.
-export function PostPreview({ accounts, text, images, thread = [] }: { accounts: Account[]; text: string; images: string[]; thread?: string[] }) {
+export function PostPreview({ accounts, text, images, thread = [], story = false }: { accounts: Account[]; text: string; images: string[]; thread?: string[]; story?: boolean }) {
   const byPlatform = (['threads', 'instagram', 'youtube'] as Platform[])
     .map(platform => accounts.find(a => a.platform === platform))
     .filter((a): a is Account => Boolean(a));
@@ -25,7 +25,7 @@ export function PostPreview({ accounts, text, images, thread = [] }: { accounts:
           ))}
         </div>
       )}
-      {shown.platform === 'youtube' ? <YouTubeCard account={shown} text={text} images={images} /> : shown.platform === 'instagram' ? <InstagramCard account={shown} text={text} images={images} /> : <><ThreadsCard account={shown} text={text} images={images} />
+      {shown.platform === 'youtube' ? <YouTubeCard account={shown} text={text} images={images} /> : shown.platform === 'instagram' && story ? <StoryCard account={shown} images={images} /> : shown.platform === 'instagram' ? <InstagramCard account={shown} text={text} images={images} /> : <><ThreadsCard account={shown} text={text} images={images} />
         {thread.filter(t => t.trim()).map((t, i) => <ThreadsCard key={i} account={shown} text={t} images={[]} reply />)}</>}
     </div>
   );
@@ -73,6 +73,19 @@ function YouTubeCard({ account, text, images }: { account: Account; text: string
       </div>
       <p className="preview-card__text"><b>{title || <span className="preview-card__placeholder">第一行會是影片標題</span>}</b></p>
       <header><ChannelAvatar username={account.username} platform="youtube" size={30} src={account.avatar_url} /><b>{account.username}</b></header>
+    </article>
+  );
+}
+
+// IG 限時動態 as it will look: 9:16, the picture whole in the middle on a blurred copy of itself, no text.
+function StoryCard({ account, images }: { account: Account; images: string[] }) {
+  const media = images[0];
+  const still = media && !media.endsWith('.mp4');
+  return (
+    <article className="preview-story">
+      {still && <div className="preview-story__bg" style={{ backgroundImage: `url(/api/media/${media})` }} />}
+      <div className="preview-story__media">{media ? <MediaThumb name={media} controls /> : <span>限時動態要一張圖或一支影片</span>}</div>
+      <header><ChannelAvatar username={account.username} platform="instagram" size={26} src={account.avatar_url} /><b>{account.username}</b></header>
     </article>
   );
 }

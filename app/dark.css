@@ -47,3 +47,4 @@ html[data-theme="dark"] .cross-preview { background: var(--hover) !important; }
 html[data-theme="dark"] .post-kind { background: #380e20 !important; color: #e1acc2 !important; }
 html[data-theme="dark"] .ins-warn { background: #33270c !important; color: #ccba9e !important; }
 html[data-theme="dark"] .composer__queued { background: #10381e !important; color: #aac2b2 !important; }
+html[data-theme="dark"] .composer__warn { background: #36240c !important; color: #d3bba4 !important; }
