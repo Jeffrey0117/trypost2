@@ -106,7 +106,7 @@ function AccountsContent() {
         <ol>
           <li>
             <span className="account-steps__n">1</span>
-            <span className="account-steps__text">在 Google Cloud 加測試使用者<small>OAuth 同意畫面 → 目標對象 → 測試使用者 → 新增，打那個頻道登入用的 Gmail</small></span>
+            <span className="account-steps__text">在 Google Cloud 把應用程式發布成正式版<small>Google Auth Platform → 目標對象 → 發布應用程式。停在「測試」的話，授權 7 天就失效</small></span>
             <a href={GOOGLE_CONSENT} target="_blank" rel="noopener noreferrer" className="invite-link">Google Cloud<ExternalLink className="h-3.5 w-3.5" /></a>
           </li>
           <li>
