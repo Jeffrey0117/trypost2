@@ -1,6 +1,7 @@
 import { getDb } from './db';
 import { getAccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
+import { fetchYouTubeChannel } from './youtube-oauth';
 
 // Each account shows its real profile (picture + display name), read from the platform.
 // Meta's picture URLs expire after a few days, so they are re-read daily and after every connect.
@@ -18,6 +19,10 @@ function profileUrl(platform: string, token: string): string {
 }
 
 async function readProfile(platform: string, token: string): Promise<Profile | null> {
+  if (platform === 'youtube') {
+    const channel = await fetchYouTubeChannel(token);
+    return 'error' in channel ? null : { name: channel.title, avatar: channel.avatar };
+  }
   try {
     const data = await (await fetch(profileUrl(platform, token), { signal: AbortSignal.timeout(15000) })).json() as Record<string, unknown>;
     const avatar = data.profile_picture_url ?? data.threads_profile_picture_url;

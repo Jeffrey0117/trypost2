@@ -113,9 +113,9 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
 
         <ChannelsHeader />
         <div className="sidebar-tabs" role="tablist" aria-label="平台">
-          {(['threads', 'instagram'] as Platform[]).map(p => (
+          {(['threads', 'instagram', 'youtube'] as Platform[]).map(p => (
             <button key={p} type="button" role="tab" aria-selected={tab === p} className={tab === p ? 'is-on' : ''} onClick={() => setTab(p)}>
-              <PlatformMark platform={p} size={13} />{p === 'threads' ? 'Threads' : 'IG'}<span>{accounts?.filter(a => a.platform === p).length ?? 0}</span>
+              <PlatformMark platform={p} size={13} />{p === 'threads' ? 'Threads' : p === 'instagram' ? 'IG' : 'YT'}<span>{accounts?.filter(a => a.platform === p).length ?? 0}</span>
             </button>
           ))}
         </div>
@@ -168,6 +168,7 @@ function ChannelsHeader() {
           <div className="sidebar-menu" role="menu">
             <a role="menuitem" href="/api/auth/threads/connect"><PlatformMark platform="threads" size={16} />連 Threads</a>
             <a role="menuitem" href="/api/auth/instagram/connect"><PlatformMark platform="instagram" size={16} />連 Instagram</a>
+            <a role="menuitem" href="/api/auth/youtube/connect"><PlatformMark platform="youtube" size={16} />連 YouTube</a>
           </div>
         )}
       </div>

@@ -3,6 +3,7 @@ import { getAccountToken, type AccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
 import { instagramSafeImage, publicMediaUrl } from './media';
 import { splitMedia, type PostKind } from './post-media';
+import { publishYouTube } from './youtube-publish';
 
 // Both platforms publish the same way: create container(s) → wait until Meta has processed them → publish → read permalink.
 const THREADS_GRAPH = 'https://graph.threads.net/v1.0';
@@ -163,6 +164,7 @@ async function publishContainer(p: Platform, account: AccountToken, creationId: 
 export async function publishPost(accountId: number, text: string, media: string[], kind: PostKind = 'post'): Promise<PublishOutcome> {
   const account = await getAccountToken(accountId);
   if ('error' in account) return { posted: false, error: account.error, uncertain: false };
+  if (account.platform === 'youtube') return publishYouTube(account, text, media);
   const p = account.platform === 'instagram' ? INSTAGRAM : THREADS;
   const created = account.platform === 'instagram'
     ? await instagramContainer(account, text, media, kind)

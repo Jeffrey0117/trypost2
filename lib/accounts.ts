@@ -2,12 +2,13 @@ import { getDb, logAudit } from './db';
 import { decrypt, encrypt, shouldRefreshThreadsToken } from './threads-api';
 import { refreshLongLivedToken } from './threads-oauth';
 import { refreshInstagramToken } from './instagram-oauth';
+import { youtubeAccessToken } from './youtube-oauth';
 
 // Every account belongs to one signed-in person (owner_id = LetMeUse user id). Every query here is scoped by owner.
 // The table is still called threads_accounts; it holds Instagram accounts too (threads_user_id = that platform's user id).
 
-export type Platform = 'threads' | 'instagram';
-export const PLATFORMS: Platform[] = ['threads', 'instagram'];
+export type Platform = 'threads' | 'instagram' | 'youtube';
+export const PLATFORMS: Platform[] = ['threads', 'instagram', 'youtube'];
 
 export interface ThreadsAccount {
   id: number;
@@ -97,6 +98,11 @@ export async function getAccountToken(id: number): Promise<AccountToken | { erro
     return { error: '權杖解不開，請重新連線這個帳號' };
   }
   const base = { platform: row.platform, userId: row.threads_user_id, username: row.username };
+  // YouTube stores the refresh token; each use trades it for a one-hour access token.
+  if (row.platform === 'youtube') {
+    const access = await youtubeAccessToken(token);
+    return 'error' in access ? { error: `@${row.username} ${access.error}` } : { token: access.access_token, ...base };
+  }
   if (row.expires_at && row.expires_at <= Date.now()) return { error: `@${row.username} 的授權過期了，請重新連線` };
   if (!shouldRefreshThreadsToken(row.expires_at ?? undefined)) return { token, ...base };
 

@@ -14,7 +14,9 @@ import { WhenPicker, toLocalInput } from './when-picker';
 const LIMITS: Record<Platform, { maxText: number; maxImages: number; needsImage: boolean }> = {
   threads: { maxText: 500, maxImages: 20, needsImage: false },
   instagram: { maxText: 2200, maxImages: 10, needsImage: true },
+  youtube: { maxText: 5000, maxImages: 2, needsImage: true },
 };
+const SHORT_NAME: Record<Platform, string> = { threads: 'Threads', instagram: 'IG', youtube: 'YT' };
 const DEFAULT_LEAD_MIN = 5;
 
 interface Upload { id: number; pct: number; video: boolean }
@@ -113,7 +115,8 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
 
   // One click on a brand's avatar picks all of its networks (Threads + IG of the same name); click again to drop them.
   const toggleBrand = (brand: Account[]) => {
-    const ids = brand.map(a => a.id);
+    // YouTube only takes a video, so the avatar leaves it out until there is one.
+    const ids = brand.filter(a => a.platform !== 'youtube' || hasVideo).map(a => a.id);
     setSelected(current => ids.some(id => current.includes(id)) ? current.filter(id => !ids.includes(id)) : [...current, ...ids]);
   };
   const toggle = (id: number) => setSelected(current => current.includes(id) ? current.filter(v => v !== id) : [...current, id]);
@@ -191,10 +194,11 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   };
 
   const hasThreads = chosen.some(a => a.platform === 'threads');
+  const needsVideo = chosen.some(a => a.platform === 'youtube') && !hasVideo;
   const arProblem = !arOn ? '' : !arReply.trim() && !(hasInstagram && arDm.trim()) ? '自動回覆要填回覆內容' : hasThreads && !arReply.trim() ? 'Threads 只能公開回覆，要填「回覆」' : '';
   const storyProblem = asStory && images.length !== 1 ? '限時動態只能放一張圖或一支影片' : arProblem || (hasThreads ? threadProblem(thread) : '');
-  const canSubmit = selected.length > 0 && dirty && !needsImage && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0;
-  const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : storyProblem || (images.length > maxImages && !hasVideo ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '');
+  const canSubmit = selected.length > 0 && dirty && !needsImage && !needsVideo && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0;
+  const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : needsVideo ? 'YouTube 只能發影片' : storyProblem || (images.length > maxImages && !hasVideo ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '');
 
   return (
     <>
@@ -222,14 +226,14 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
                     {brand.map(a => (
                       <label key={a.id} className="composer-net" title={`發到 ${PLATFORM_NAME[a.platform]} @${a.username}`}>
                         <input type="checkbox" checked={selected.includes(a.id)} onChange={() => toggle(a.id)} />
-                        {a.platform === 'instagram' ? 'IG' : 'Threads'}
+                        {SHORT_NAME[a.platform]}
                       </label>
                     ))}
                   </div>
                 </div>
               );
             })}
-            <span className="composer__channels-hint">{chosen.length ? brandsOf(chosen).map(b => `@${b[0].username}（${b.map(a => a.platform === 'instagram' ? 'IG' : 'Threads').join(' + ')}）`).join('、') : '點頭像選帳號，同名的 Threads 和 IG 會一起選'}</span>
+            <span className="composer__channels-hint">{chosen.length ? brandsOf(chosen).map(b => `@${b[0].username}（${b.map(a => SHORT_NAME[a.platform]).join(' + ')}）`).join('、') : '點頭像選帳號，同名的 Threads 和 IG 會一起選'}</span>
           </div>
 
           {queued > 0 && (

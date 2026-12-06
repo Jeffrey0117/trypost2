@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 
 // Shell state shared by every dashboard page: accounts, posts, the composer and the sending popup.
 // Which account is open is the URL (/dashboard/accounts/<id>), not hidden state — every page has its own address.
-export type Platform = 'threads' | 'instagram';
+export type Platform = 'threads' | 'instagram' | 'youtube';
 export interface Account { id: number; username: string; platform: Platform; expires_at: number | null; display_name?: string; avatar_url?: string; post_slots?: string; queue_gap?: number; quiet_start?: number; quiet_end?: number; stats_error?: string }
 export type PostStatus = 'scheduled' | 'publishing' | 'posted' | 'failed' | 'unknown';
 export interface Post {
@@ -98,4 +98,4 @@ export function isSending(post: Post): boolean {
   return post.status === 'publishing' || (post.status === 'scheduled' && post.scheduled_at <= Date.now() + 5_000);
 }
 
-export const PLATFORM_NAME: Record<Platform, string> = { threads: 'Threads', instagram: 'Instagram' };
+export const PLATFORM_NAME: Record<Platform, string> = { threads: 'Threads', instagram: 'Instagram', youtube: 'YouTube' };

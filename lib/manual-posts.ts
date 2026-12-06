@@ -8,9 +8,12 @@ import { reflowQueue } from './slots';
 import { parseReplies } from './post-replies';
 
 // What each platform accepts in one post.
-export const PLATFORM_LIMITS: Record<Platform, { label: string; maxText: number; maxImages: number; needsImage: boolean; maxVideoSec: number }> = {
+// YouTube takes only a video (the first line becomes its title, the whole text its description); a vertical one
+// under 3 minutes shows as a Short. An image next to the video (the IG cover) is simply not sent.
+export const PLATFORM_LIMITS: Record<Platform, { label: string; maxText: number; maxImages: number; needsImage: boolean; needsVideo?: boolean; maxVideoSec: number }> = {
   threads: { label: 'Threads', maxText: 500, maxImages: 20, needsImage: false, maxVideoSec: 5 * 60 },
   instagram: { label: 'Instagram', maxText: 2200, maxImages: 10, needsImage: true, maxVideoSec: 15 * 60 },
+  youtube: { label: 'YouTube', maxText: 5000, maxImages: 2, needsImage: true, needsVideo: true, maxVideoSec: 15 * 60 },
 };
 // Videos can take Meta several minutes to process, so give a publish attempt plenty of time before calling it stuck.
 const STALE_PUBLISHING_MS = 30 * 60 * 1000;
@@ -45,6 +48,7 @@ export function validatePostInput(input: { accountId: unknown; text: unknown; sc
   const limits = PLATFORM_LIMITS[input.platform ?? 'threads'];
   const mediaCount = input.mediaCount ?? 0;
   const text = typeof input.text === 'string' ? input.text.trim() : '';
+  if (limits.needsVideo && !((input.videoSeconds ?? 0) > 0)) return { error: `${limits.label} 只能發影片` };
   if (limits.needsImage && mediaCount === 0) return { error: `${limits.label} 一定要有圖片或影片` };
   if (!text && mediaCount === 0) return { error: '內容不能空白' };
   if ([...text].length > limits.maxText) return { error: `${limits.label} 一篇最多 ${limits.maxText} 字` };
@@ -221,6 +225,7 @@ export function crossPost(ownerId: string, postId: number): { id: number; platfo
     WHERE p.id = ? AND a.owner_id = ?`).get(postId, ownerId) as { text: string; media: string; kind: PostKind; platform: Platform; username: string } | undefined;
   if (!src) return { error: '找不到這篇' };
   if (src.kind === 'story') return { error: '限時動態不能轉發' };
+  if (src.platform === 'youtube') return { error: 'YouTube 的片不能轉發' };
   const other: Platform = src.platform === 'instagram' ? 'threads' : 'instagram';
   const target = db.prepare('SELECT id, username FROM threads_accounts WHERE owner_id = ? AND platform = ? AND lower(username) = lower(?)')
     .get(ownerId, other, src.username) as { id: number; username: string } | undefined;

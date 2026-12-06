@@ -6,6 +6,7 @@ import { formatMinutes, MAX_SLOTS, parseSlots } from '@/lib/slot-times';
 import { reflowQueue } from '@/lib/slots';
 import { getThreadsAppConfig } from '@/lib/threads-oauth';
 import { getInstagramAppConfig, instagramRedirectUri } from '@/lib/instagram-oauth';
+import { getYouTubeAppConfig } from '@/lib/youtube-oauth';
 
 export async function GET(req: NextRequest) {
   const session = requireUser(req);
@@ -13,7 +14,7 @@ export async function GET(req: NextRequest) {
   initDB();
   return NextResponse.json({
     accounts: listAccounts(session.sub),
-    configured: { threads: getThreadsAppConfig() !== null, instagram: getInstagramAppConfig() !== null },
+    configured: { threads: getThreadsAppConfig() !== null, instagram: getInstagramAppConfig() !== null, youtube: getYouTubeAppConfig() !== null },
     instagramRedirectUri: instagramRedirectUri(),
   });
 }

@@ -7,7 +7,7 @@ import { MediaThumb } from './media-thumb';
 
 // Live preview per network, like TryPost's right-hand panel. One card per platform picked.
 export function PostPreview({ accounts, text, images, thread = [] }: { accounts: Account[]; text: string; images: string[]; thread?: string[] }) {
-  const byPlatform = (['threads', 'instagram'] as Platform[])
+  const byPlatform = (['threads', 'instagram', 'youtube'] as Platform[])
     .map(platform => accounts.find(a => a.platform === platform))
     .filter((a): a is Account => Boolean(a));
   const [tab, setTab] = useState<Platform | null>(null);
@@ -25,7 +25,7 @@ export function PostPreview({ accounts, text, images, thread = [] }: { accounts:
           ))}
         </div>
       )}
-      {shown.platform === 'instagram' ? <InstagramCard account={shown} text={text} images={images} /> : <><ThreadsCard account={shown} text={text} images={images} />
+      {shown.platform === 'youtube' ? <YouTubeCard account={shown} text={text} images={images} /> : shown.platform === 'instagram' ? <InstagramCard account={shown} text={text} images={images} /> : <><ThreadsCard account={shown} text={text} images={images} />
         {thread.filter(t => t.trim()).map((t, i) => <ThreadsCard key={i} account={shown} text={t} images={[]} reply />)}</>}
     </div>
   );
@@ -58,6 +58,21 @@ function InstagramCard({ account, text, images }: { account: Account; text: stri
       </div>
       {images.length > 1 && <div className="preview-ig-dots">{images.map((name, i) => <i key={name} className={i === 0 ? 'is-on' : ''} />)}</div>}
       <p className="preview-card__text"><b>{account.username}</b> {text || <span className="preview-card__placeholder">說明文字</span>}</p>
+    </article>
+  );
+}
+
+// YouTube: the video, then the first line as its title (that is what YouTube shows), then the channel.
+function YouTubeCard({ account, text, images }: { account: Account; text: string; images: string[] }) {
+  const video = images.find(name => name.endsWith('.mp4'));
+  const title = text.split('\n').map(l => l.trim()).find(Boolean);
+  return (
+    <article className="preview-card preview-card--ig">
+      <div className="preview-ig-image">
+        {video ? <MediaThumb name={video} controls /> : <span>YouTube 只能發影片</span>}
+      </div>
+      <p className="preview-card__text"><b>{title || <span className="preview-card__placeholder">第一行會是影片標題</span>}</b></p>
+      <header><ChannelAvatar username={account.username} platform="youtube" size={30} src={account.avatar_url} /><b>{account.username}</b></header>
     </article>
   );
 }

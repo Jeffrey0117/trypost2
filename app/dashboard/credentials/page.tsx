@@ -10,9 +10,11 @@ import { INVITE_PAGES } from '../invite-links';
 // Account hub: one tab per network, one clean row per account (picture, @name, real name, actions), like Instagram's own list.
 interface Account { id: number; platform: Platform; username: string; display_name: string; avatar_url: string; expires_at: number | null; stats_error?: string }
 
-const PLATFORMS: Platform[] = ['threads', 'instagram'];
+const PLATFORMS: Platform[] = ['threads', 'instagram', 'youtube'];
 const META_APPS = 'https://developers.facebook.com/apps/';
-const CONNECT: Record<Platform, string> = { threads: '/api/auth/threads/connect', instagram: '/api/auth/instagram/connect' };
+const CONNECT: Record<Platform, string> = { threads: '/api/auth/threads/connect', instagram: '/api/auth/instagram/connect', youtube: '/api/auth/youtube/connect' };
+const GOOGLE_CONSENT = 'https://console.cloud.google.com/auth/audience';
+const ENV_NAME: Record<Platform, string> = { threads: 'THREADS_APP_ID / SECRET', instagram: 'INSTAGRAM_APP_ID / SECRET', youtube: 'GOOGLE_CLIENT_ID / SECRET' };
 const isExpired = (ms: number | null) => ms !== null && ms <= Date.now();
 
 function oauthMessage(error: string | null, platform: Platform): string {
@@ -26,9 +28,9 @@ function oauthMessage(error: string | null, platform: Platform): string {
 function AccountsContent() {
   const params = useSearchParams();
   const { reload, setChannel } = useDashboard();
-  const returnedFrom: Platform = params.get('platform') === 'instagram' ? 'instagram' : 'threads';
+  const returnedFrom: Platform = (PLATFORMS as string[]).includes(params.get('platform') || '') ? params.get('platform') as Platform : 'threads';
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [configured, setConfigured] = useState<Record<Platform, boolean>>({ threads: true, instagram: true });
+  const [configured, setConfigured] = useState<Record<Platform, boolean>>({ threads: true, instagram: true, youtube: true });
   const [tab, setTab] = useState<Platform>(returnedFrom);
   const [error, setError] = useState(oauthMessage(params.get('oauth_error'), returnedFrom));
   const justConnected = params.get('oauth_success') === '1';
@@ -38,7 +40,7 @@ function AccountsContent() {
     if (!res.ok) return;
     const data = await res.json();
     setAccounts([...(data.accounts || [])]);
-    setConfigured({ threads: Boolean(data.configured?.threads), instagram: Boolean(data.configured?.instagram) });
+    setConfigured({ threads: Boolean(data.configured?.threads), instagram: Boolean(data.configured?.instagram), youtube: Boolean(data.configured?.youtube) });
   }, []);
 
   useEffect(() => { const t = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t); }, [load]);
@@ -100,6 +102,26 @@ function AccountsContent() {
         </div>
       <section className="account-steps">
         <h2>新增 {PLATFORM_NAME[tab]} 帳號</h2>
+        {tab === 'youtube' ? (
+        <ol>
+          <li>
+            <span className="account-steps__n">1</span>
+            <span className="account-steps__text">在 Google Cloud 加測試使用者<small>OAuth 同意畫面 → 目標對象 → 測試使用者 → 新增，打那個頻道登入用的 Gmail</small></span>
+            <a href={GOOGLE_CONSENT} target="_blank" rel="noopener noreferrer" className="invite-link">Google Cloud<ExternalLink className="h-3.5 w-3.5" /></a>
+          </li>
+          <li>
+            <span className="account-steps__n">2</span>
+            <span className="account-steps__text">連結頻道<small>選那個 Gmail → 看到「Google 尚未驗證這個應用程式」按 繼續 → 全部允許，回來就出現在上面</small></span>
+            {configured.youtube
+              ? <a href={CONNECT.youtube} className="flex items-center gap-1.5 bg-black px-4 py-2 text-sm"><Plus className="h-4 w-4" />新增頻道</a>
+              : <span className="text-sm text-red-700">.env 還沒填 {ENV_NAME.youtube}</span>}
+          </li>
+          <li>
+            <span className="account-steps__n">3</span>
+            <span className="account-steps__text">影片會先是私人<small>YouTube 規定：API 專案通過審核前，上傳的片一律鎖成私人。審核通過後就照排程公開</small></span>
+          </li>
+        </ol>
+        ) : (
         <ol>
           <li>
             <span className="account-steps__n">1</span>
@@ -116,9 +138,10 @@ function AccountsContent() {
             <span className="account-steps__text">同一個瀏覽器，確認新增<small>會跳去 {PLATFORM_NAME[tab]} 按允許，回來就出現在上面</small></span>
             {configured[tab]
               ? <a href={CONNECT[tab]} className="flex items-center gap-1.5 bg-black px-4 py-2 text-sm"><Plus className="h-4 w-4" />新增帳號</a>
-              : <span className="text-sm text-red-700">.env 還沒填 {tab === 'threads' ? 'THREADS' : 'INSTAGRAM'}_APP_ID / SECRET</span>}
+              : <span className="text-sm text-red-700">.env 還沒填 {ENV_NAME[tab]}</span>}
           </li>
         </ol>
+        )}
       </section>
       </div>
     </div>

@@ -52,7 +52,7 @@ async function readFollowers(account: AccountToken): Promise<number> {
 /** Today's follower count for every account. Safe to run often: it overwrites today's row. */
 export async function recordFollowers(now = Date.now()): Promise<void> {
   const db = getDb();
-  const rows = db.prepare('SELECT id FROM threads_accounts').all() as { id: number }[];
+  const rows = db.prepare("SELECT id FROM threads_accounts WHERE platform <> 'youtube'").all() as { id: number }[];
   const day = taipeiDay(now);
   for (const { id } of rows) {
     const account = await getAccountToken(id);
@@ -111,6 +111,7 @@ export async function refreshPostMetrics(now = Date.now()): Promise<void> {
     SELECT p.id, p.account_id, p.threads_id FROM scheduled_posts p
     LEFT JOIN post_metrics m ON m.post_id = p.id
     WHERE p.status = 'posted' AND p.kind = 'post' AND p.threads_id IS NOT NULL AND p.posted_at >= ?
+      AND p.account_id IN (SELECT id FROM threads_accounts WHERE platform <> 'youtube')
       AND (m.fetched_at IS NULL OR m.fetched_at < ?)
     ORDER BY COALESCE(m.fetched_at, 0) LIMIT ?
   `).all(now - METRICS_WINDOW_MS, now - METRICS_REFRESH_MS, METRICS_BATCH) as { id: number; account_id: number; threads_id: string }[];

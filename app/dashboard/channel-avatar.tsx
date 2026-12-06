@@ -1,12 +1,13 @@
 'use client';
 
-import { siInstagram, siThreads } from 'simple-icons';
+import { siInstagram, siThreads, siYoutube } from 'simple-icons';
 import type { Platform } from './dashboard-context';
 
 // The networks' official glyphs (Simple Icons, CC0), white on the brand colour.
 const MARKS: Record<Platform, { title: string; path: string; bg: string; radius: number }> = {
   instagram: { title: 'Instagram', path: siInstagram.path, bg: `#${siInstagram.hex}`, radius: 6 },
   threads: { title: 'Threads', path: siThreads.path, bg: '#000000', radius: 12 },
+  youtube: { title: 'YouTube', path: siYoutube.path, bg: `#${siYoutube.hex}`, radius: 6 },
 };
 
 export function PlatformMark({ platform, size = 14 }: { platform: Platform; size?: number }) {
