@@ -62,6 +62,7 @@ export function runHumanizerLint(text: string, replies: string[], language: 'id'
       cwd: resolveHumanizerLintDir(),
       env: { ...process.env, NODE_NO_WARNINGS: '1' },
       stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
     });
     let stdout = '';
     let stderr = '';

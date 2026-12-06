@@ -250,7 +250,7 @@ function runHermesCli(
 ): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const args = buildHermesCliArgs(config, options);
-    const child = spawn(/* turbopackIgnore: true */ HERMES_BIN, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(/* turbopackIgnore: true */ HERMES_BIN, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     trackHermesChild(child);
     let stdout = '';
     let stderr = '';

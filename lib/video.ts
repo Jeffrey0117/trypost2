@@ -24,7 +24,7 @@ function looksLikeVideo(bytes: Buffer): boolean {
 }
 
 async function probe(file: string): Promise<Probe> {
-  const { stdout } = await run(FFPROBE, ['-v', 'error', '-show_entries', 'format=duration,format_name:stream=codec_type,codec_name,width,height', '-of', 'json', file], { timeout: 30_000 });
+  const { stdout } = await run(FFPROBE, ['-v', 'error', '-show_entries', 'format=duration,format_name:stream=codec_type,codec_name,width,height', '-of', 'json', file], { timeout: 30_000, windowsHide: true });
   const data = JSON.parse(stdout) as { format?: { duration?: string; format_name?: string }; streams?: { codec_type?: string; codec_name?: string; width?: number; height?: number }[] };
   const video = data.streams?.find(s => s.codec_type === 'video');
   if (!video) throw new Error('沒有畫面');
@@ -60,7 +60,8 @@ export async function saveVideo(ownerId: string, bytes: Buffer): Promise<{ name:
     if (info.duration < 3) return { error: '影片至少要 3 秒' };
     if (info.duration > 15 * 60) return { error: '影片最長 15 分鐘' };
     fs.mkdirSync(MEDIA_DIR, { recursive: true });
-    await run(FFMPEG, ffmpegArgs(temp, target, info), { timeout: 5 * 60_000 });
+    // windowsHide: 伺服器在 Windows 上跑, 不加會閃一個 ffmpeg 黑視窗
+    await run(FFMPEG, ffmpegArgs(temp, target, info), { timeout: 5 * 60_000, windowsHide: true });
     getDb().prepare('INSERT INTO media (name, owner_id, created_at, duration) VALUES (?, ?, ?, ?)').run(name, ownerId, Date.now(), info.duration);
     return { name, duration: info.duration };
   } catch (error) {
