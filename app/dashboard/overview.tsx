@@ -32,10 +32,11 @@ export function OverviewPage() {
     return () => { alive = false; clearInterval(t); };
   }, []);
 
+  // Each problem links to where it gets fixed.
   const problems = data ? [
-    data.posts.failed ? `${data.posts.failed} 篇發文失敗` : '',
-    data.accounts.expired ? `${data.accounts.expired} 個帳號授權過期` : '',
-  ].filter(Boolean) : [];
+    data.posts.failed ? { text: `${data.posts.failed} 篇發文失敗`, href: '/dashboard/history?show=failed' } : null,
+    data.accounts.expired ? { text: `${data.accounts.expired} 個帳號授權過期`, href: '/dashboard/credentials' } : null,
+  ].filter((p): p is { text: string; href: string } => p !== null) : [];
 
   return (
     <div className="p-6 ov">
@@ -49,7 +50,7 @@ export function OverviewPage() {
 
       <section className="ov-card">
         <p className={`ov-health ${problems.length ? 'is-bad' : ''}`}>
-          {problems.length ? <><AlertTriangle className="h-4 w-4" />要處理：{problems.join('、')}</> : <><CheckCircle2 className="h-4 w-4" />一切正常</>}
+          {problems.length ? <><AlertTriangle className="h-4 w-4" />要處理：{problems.map((p, i) => <span key={p.href}>{i > 0 && '、'}<Link href={p.href} className="ov-health__link">{p.text} →</Link></span>)}</> : <><CheckCircle2 className="h-4 w-4" />一切正常</>}
         </p>
         <div className="ov-nums">
           <Num value={data?.replies.replied24h} label="自動回覆" sub="近 24 小時" />

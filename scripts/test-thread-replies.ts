@@ -19,10 +19,12 @@ const processing = new Set<string>();
 const publishedBeforeReady: string[] = [];
 
 // Fake Graph API: creating a container returns an id, publishing it returns a post id, permalink reads succeed.
-globalThis.fetch = (async (input: string | URL) => {
+let onPlatform: { id: string; text: string; timestamp: string; permalink: string }[] = [];
+globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
   const url = new URL(String(input));
   calls.push({ path: url.pathname, params: url.searchParams });
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  if (url.pathname.endsWith('/threads') && (init?.method ?? 'GET') === 'GET') return json({ data: onPlatform });
   if (url.pathname.endsWith('/threads')) {
     if (failOnReplyText && url.searchParams.get('text') === failOnReplyText) return json({ error: { message: 'rate limited' } }, 400);
     const id = `c${nextId++}`;
@@ -83,6 +85,20 @@ async function main() {
   calls.length = 0;
   assert.equal(await publishThreadsChain(2, 'root', ['one'], 0), null);
   assert.equal(calls.length, 0);
+
+  // A restart cut a send off right after the publish request: look on Threads instead of guessing.
+  const { publishDuePosts } = await import('../lib/manual-posts');
+  const sentAt = Date.now() - 3 * 60_000;
+  const cut = db.prepare("INSERT INTO scheduled_posts (account_id, text, media, scheduled_at, status, attempted_at, publish_sent_at, created_at) VALUES (1, ?, '[]', ?, 'publishing', ?, ?, ?)");
+  const upId = Number(cut.run('不要小看自己 it went out', sentAt, sentAt, sentAt, sentAt).lastInsertRowid);
+  const iso = new Date(sentAt + 2000).toISOString().replace(/\.\d+Z$/, '+0000');
+  onPlatform = [{ id: 'live1', text: '不要小看自己 it went out', timestamp: iso, permalink: 'https://threads.net/p/live1' }];
+  const longAgo = Date.now() - 11 * 60_000;
+  const goneId = Number(cut.run('this one never showed up', longAgo, longAgo, longAgo, longAgo).lastInsertRowid);
+  await publishDuePosts();
+  const st = (id: number) => db.prepare('SELECT status, threads_url FROM scheduled_posts WHERE id = ?').get(id) as { status: string; threads_url: string | null };
+  assert.deepEqual({ ...st(upId) }, { status: 'posted', threads_url: 'https://threads.net/p/live1' }, 'found on Threads: marked posted with its link');
+  assert.equal(st(goneId).status, 'posted', 'not on Threads 10+ min later: sent again (fake Threads accepts it)');
 
   db.close();
   console.log('ok thread replies');

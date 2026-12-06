@@ -877,3 +877,4 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .confirm-box { width: min(24rem, 100%); }
 .confirm-box__msg { margin: 0; font-size: 0.9rem; line-height: 1.6; color: var(--muted); white-space: pre-wrap; }
 .cross-go.confirm-box__danger { background: #b42318; color: #fff; }
+a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

@@ -5,6 +5,7 @@ import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb } from './media-thumb';
 import { askConfirm } from './confirm-dialog';
 import { useState } from 'react';
+import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { counterpartOf } from './cross-post';
 import { CrossButton, CrossConfirm } from './cross-confirm';
@@ -45,7 +46,7 @@ export function PostsStatus({ posts }: { posts: Post[] }) {
     <div className="posts-status">
       {sending > 0 && <span>發送中 {sending} 篇，好了會變綠色</span>}
       {sending === 0 && notice && <span>{notice}</span>}
-      {failed > 0 && <span className="posts-status__fail">{failed} 篇失敗，原因寫在那篇底下</span>}
+      {failed > 0 && <Link href="/dashboard/history?show=failed" className="posts-status__fail">{failed} 篇失敗，點這裡看是哪幾篇 →</Link>}
     </div>
   );
 }

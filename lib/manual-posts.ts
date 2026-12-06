@@ -6,6 +6,7 @@ import type { Platform } from './accounts';
 import { splitMedia, type PostKind } from './post-media';
 import { reflowQueue } from './slots';
 import { parseReplies } from './post-replies';
+import { reconcileInterruptedPosts } from './publish-reconcile';
 
 // What each platform accepts in one post.
 // YouTube takes only a video (the first line becomes its title, the whole text its description); a vertical one
@@ -194,6 +195,8 @@ export async function publishDuePosts(onlyId?: number): Promise<void> {
   {
     // A crash or restart mid-publish leaves the row in 'publishing'. If the final publish request was never sent,
     // nothing went out: put it back to go again. If it was sent, we cannot know, so flag it instead of resending.
+    // Sends cut off right after the final request: check the platform first (found → posted, long gone → again).
+    await reconcileInterruptedPosts().catch(() => undefined);
     const stale = Date.now() - STALE_PUBLISHING_MS;
     db.prepare("UPDATE scheduled_posts SET status = 'scheduled' WHERE status = 'publishing' AND attempted_at < ? AND publish_sent_at IS NULL").run(stale);
     db.prepare(`UPDATE scheduled_posts SET status = 'unknown', error = '發文中途中斷，請到 ' || (SELECT CASE platform WHEN 'instagram' THEN 'Instagram' WHEN 'youtube' THEN 'YouTube' ELSE 'Threads' END FROM threads_accounts WHERE id = scheduled_posts.account_id) || ' 確認有沒有發出'
