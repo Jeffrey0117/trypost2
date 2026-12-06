@@ -31,7 +31,9 @@ export function CrossConfirm({ post, target, onClose, onSent }: { post: Post; ta
   const fileInput = useRef<HTMLInputElement>(null);
   const canAdd = post.media.length === 0;
   const media = post.media.length ? post.media : added;
-  const length = [...post.text].length;
+  // The words can be changed for this copy only (the original post stays as it is).
+  const [text, setText] = useState(post.text);
+  const length = [...text].length;
   const problem = target.platform === 'instagram' && media.length === 0 ? (canAdd ? 'IG 一定要有圖片或影片：直接貼上、拖進來，或按下面加' : 'IG 一定要有圖片或影片')
     : length > LIMIT[target.platform] ? `${PLATFORM_NAME[target.platform]} 最多 ${LIMIT[target.platform]} 字，這篇有 ${length} 字` : '';
 
@@ -60,7 +62,7 @@ export function CrossConfirm({ post, target, onClose, onSent }: { post: Post; ta
   const go = async () => {
     setBusy(true);
     setError('');
-    const made = await requestCrossPost(post.id, canAdd ? added : []);
+    const made = await requestCrossPost(post.id, canAdd ? added : [], text);
     setBusy(false);
     if ('error' in made) { setError(made.error); return; }
     if (onSent) onSent(made.id); else setSendJob(newJob([made.id], jobKind(post)));
@@ -78,7 +80,7 @@ export function CrossConfirm({ post, target, onClose, onSent }: { post: Post; ta
           <div><b>@{target.username}</b><small>{PLATFORM_NAME[target.platform]} · 現在發</small></div>
         </div>
         <div className="cross-preview">
-          {post.text ? <p>{post.text}</p> : <p className="cross-muted">（沒有文字）</p>}
+          <textarea className="cross-text" value={text} onChange={e => setText(e.target.value)} rows={Math.min(14, Math.max(4, text.split('\n').length + 1))} placeholder="（沒有文字）" aria-label="要發的文字" />
           {media.length > 0 && (
             <div className="compose-images">
               {media.map(name => (

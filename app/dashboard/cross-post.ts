@@ -12,8 +12,8 @@ export const crossLabel = (target: Account) => `也發到 ${PLATFORM_NAME[target
 export const jobKind = (post: Pick<Post, 'media'>): SendJob['kind'] =>
   post.media.some(m => m.endsWith('.mp4')) ? 'video' : post.media.length ? 'image' : 'text';
 
-export async function requestCrossPost(postId: number, media: string[] = []): Promise<{ id: number } | { error: string }> {
-  const res = await fetch('/api/compose/crosspost', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: postId, media }) }).catch(() => null);
+export async function requestCrossPost(postId: number, media: string[] = [], text?: string): Promise<{ id: number } | { error: string }> {
+  const res = await fetch('/api/compose/crosspost', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: postId, media, text }) }).catch(() => null);
   const data = res ? await res.json().catch(() => ({})) : {};
   if (!res?.ok || !data.id) return { error: data.error || '沒發出去' };
   return { id: Number(data.id) };

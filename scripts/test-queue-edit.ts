@@ -84,6 +84,9 @@ async function main() {
   const made = crossPost('me', textOnly, [pic]);
   assert.ok(!('error' in made), 'with an added picture it goes');
   assert.equal((db.prepare('SELECT media FROM scheduled_posts WHERE id = ?').get((made as { id: number }).id) as { media: string }).media, JSON.stringify([pic]));
+  const edited = crossPost('me', textOnly, [pic], 'words for IG');
+  assert.equal((db.prepare('SELECT text FROM scheduled_posts WHERE id = ?').get((edited as { id: number }).id) as { text: string }).text, 'words for IG', 'IG copy takes the edited words');
+  assert.equal((db.prepare('SELECT text FROM scheduled_posts WHERE id = ?').get(textOnly) as { text: string }).text, 'words only', 'original untouched');
   db.close();
   console.log('ok queue edit');
 }
