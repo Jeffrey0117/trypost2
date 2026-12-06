@@ -317,7 +317,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
           </div>}
 
           {asStory && <p className="text-xs text-gray-500">限時動態只放一張圖或一支影片，不會帶文字（IG 不支援）；24 小時後消失。Threads 帳號照常發成貼文。</p>}
-          {hasVideo && !hasCover && !asStory && <p className="text-xs text-gray-500">想換 IG 封面就再放一張圖，那張會當封面（Threads 不用封面）。</p>}
+          {hasVideo && hasInstagram && !hasCover && !asStory && <p className="text-xs text-gray-500">想換 IG 封面就再放一張圖，那張會當封面（Threads 不用封面）。</p>}
           {scheduled && <WhenPicker value={when} onChange={setWhen} defaultLeadMin={DEFAULT_LEAD_MIN} resetValue={edit ? toLocalInput(edit.scheduled_at) : undefined} />}
           {edit?.queued && when !== toLocalInput(edit.scheduled_at) ? <p className="text-xs text-gray-500">改了時間就固定在這個時間，不跟著排隊。</p> : null}
           {(error || problem) && <p role="alert" className={`text-sm ${error ? 'text-red-700' : 'text-gray-500'}`}>{error || problem}</p>}
