@@ -787,6 +787,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .pub__main { padding-bottom: 3rem; font-size: 0.95rem; line-height: 1.75; }
 .pub__main h2 { margin: 2rem 0 0.5rem; font-size: 1.05rem; }
 .pub__main ul, .pub__main ol { padding-left: 1.3rem; }
+.pub__main ul { list-style: disc; }
+.pub__main ol { list-style: decimal; }
 .pub__main li { margin: 0.35rem 0; }
 .pub__main a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .pub__title { margin: 1rem 0 0.75rem; font-size: 1.8rem; letter-spacing: -0.01em; }
