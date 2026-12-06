@@ -94,16 +94,28 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const session = guard(req, true);
   if (session instanceof NextResponse) return session;
-  const body = await req.json().catch(() => null) as { id?: unknown; text?: unknown; scheduledAt?: unknown; thread?: unknown } | null;
+  const body = await req.json().catch(() => null) as { id?: unknown; text?: unknown; scheduledAt?: unknown; thread?: unknown; media?: unknown } | null;
   const id = Number(body?.id);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: '貼文編號不對' }, { status: 400 });
   const info = ownedPostInfo(session.sub, id);
   if (!info) return NextResponse.json({ error: '這篇已經發出或不存在' }, { status: 409 });
-  const input = validatePostInput({ accountId: 1, text: body?.text, scheduledAt: body?.scheduledAt, ...info });
+  // media given = the pictures/video were edited too (same rules as a new post); left out = unchanged.
+  let media: string[] | undefined;
+  let videoSeconds: number | undefined;
+  if (body?.media !== undefined) {
+    const owned = validateOwnedMedia(session.sub, body.media);
+    if (!owned) return NextResponse.json({ error: '圖片不對，請重新上傳' }, { status: 400 });
+    const shape = mediaShapeError(owned);
+    if (shape) return NextResponse.json({ error: shape }, { status: 400 });
+    const { video } = splitMedia(owned);
+    media = owned;
+    videoSeconds = video ? videoDuration(video) : 0;
+  }
+  const input = validatePostInput({ accountId: 1, text: body?.text, scheduledAt: body?.scheduledAt, ...info, ...(media ? { mediaCount: media.length, videoSeconds } : {}) });
   if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
   const thread = body?.thread === undefined ? undefined : validateReplies(body.thread);
   if (thread && 'error' in thread) return NextResponse.json({ error: thread.error }, { status: 400 });
-  if (!updateScheduledPost(session.sub, id, input.text, input.scheduledAt ?? Date.now(), info.platform === 'threads' ? thread : undefined)) return NextResponse.json({ error: '這篇已經發出或不存在' }, { status: 409 });
+  if (!updateScheduledPost(session.sub, id, input.text, input.scheduledAt ?? Date.now(), info.platform === 'threads' ? thread : undefined, media)) return NextResponse.json({ error: '這篇已經發出或不存在' }, { status: 409 });
   if (input.scheduledAt === null) publishInBackground([id]);
   return NextResponse.json({ success: true });
 }

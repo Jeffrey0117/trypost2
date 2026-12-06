@@ -58,9 +58,11 @@ export function ComposerDialog() {
 
 function Composer({ request, accounts }: { request: ComposerRequest; accounts: Account[] }) {
   const { closeComposer, reload, setNotice, setSendJob } = useDashboard();
+  // 修改: the same window, filled with the post; its account is fixed and the time is always shown.
+  const edit = request.edit;
   const [selected, setSelected] = useState<number[]>(request.accountIds.length ? request.accountIds : accounts.length === 1 ? [accounts[0].id] : []);
-  const [text, setText] = useState('');
-  const [images, setImages] = useState<string[]>([]);
+  const [text, setText] = useState(edit?.text ?? '');
+  const [images, setImages] = useState<string[]>(edit?.media ?? []);
   const [pending, setPending] = useState<Upload[]>([]);
   const uploading = pending.length;
   // 加入排程 = into the account's queue (next free daily slot). A fixed time only when you ask for one
@@ -69,9 +71,9 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [when, setWhen] = useState(request.at !== null ? toLocalInput(request.at) : '');
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [story, setStory] = useState(false);
+  const [story, setStory] = useState(edit?.kind === 'story');
   // 串文: own follow-up comments under the post (Threads accounts only)
-  const [thread, setThread] = useState<string[]>([]);
+  const [thread, setThread] = useState<string[]>(edit?.replies ?? []);
   // how many went into the queue from this window, and where the last one landed
   const [queued, setQueued] = useState(0);
   const [lastQueued, setLastQueued] = useState('');
@@ -94,13 +96,14 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const hasInstagram = chosen.some(a => a.platform === 'instagram');
   const asStory = story && hasInstagram;
   const length = [...text].length;
-  const dirty = text.trim().length > 0 || images.length > 0;
+  const changed = edit ? text !== edit.text || images.join() !== edit.media.join() || thread.join('\n') !== (edit.replies ?? []).join('\n') || when !== toLocalInput(edit.scheduled_at) : false;
+  const dirty = edit ? changed : text.trim().length > 0 || images.length > 0;
   const hasVideo = images.some(isVideo);
   // A video can take ONE extra image: it becomes the Reel's cover on IG.
   const hasCover = hasVideo && images.some(n => !isVideo(n));
   const canAddMore = hasVideo ? !hasCover : images.length < maxImages;
 
-  const close = useCallback(() => { if (!dirty || confirm('還沒送出，確定關掉？')) closeComposer(); }, [dirty, closeComposer]);
+  const close = useCallback(() => { if (!dirty || confirm(edit ? '改的還沒存，確定關掉？' : '還沒送出，確定關掉？')) closeComposer(); }, [dirty, edit, closeComposer]);
 
   useEffect(() => {
     editor.current?.focus();
@@ -193,39 +196,56 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     closeComposer();
   };
 
+  // 修改: save (or 現在發) the post in place. Same time = it keeps its place in the queue.
+  const saveEdit = async (now: boolean) => {
+    if (!edit) return;
+    const at = new Date(when).getTime();
+    if (!now && !Number.isFinite(at)) return;
+    setError('');
+    setBusy(true);
+    const res = await fetch('/api/compose', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: edit.id, text, media: images, scheduledAt: now ? null : at, thread: hasThreads ? thread : undefined }) });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) { setError(data.error || '存不了'); return; }
+    void reload();
+    if (now) setSendJob({ ids: [edit.id], kind: hasVideo ? 'video' : images.length ? 'image' : 'text', startedAt: Date.now() });
+    closeComposer();
+  };
+
   const hasThreads = chosen.some(a => a.platform === 'threads');
   const needsVideo = chosen.some(a => a.platform === 'youtube') && !hasVideo;
   const arProblem = !arOn ? '' : !arReply.trim() && !(hasInstagram && arDm.trim()) ? '自動回覆要填回覆內容' : hasThreads && !arReply.trim() ? 'Threads 只能公開回覆，要填「回覆」' : '';
   const storyProblem = asStory && images.length !== 1 ? '限時動態只能放一張圖或一支影片' : arProblem || (hasThreads ? threadProblem(thread) : '');
-  const canSubmit = selected.length > 0 && dirty && !needsImage && !needsVideo && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0;
+  const canSubmit = selected.length > 0 && (edit ? text.trim().length > 0 || images.length > 0 : dirty) && !needsImage && !needsVideo && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0;
   const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : needsVideo ? 'YouTube 只能發影片' : storyProblem || (images.length > maxImages && !hasVideo ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '');
 
   return (
     <>
     <div className="composer-backdrop" onClick={close} aria-hidden="true" />
-    <div className={`composer brutal-main${dragging ? ' is-dragging' : ''}`} role="dialog" aria-modal="true" aria-label="發布貼文"
+    <div className={`composer brutal-main${dragging ? ' is-dragging' : ''}`} role="dialog" aria-modal="true" aria-label={edit ? '修改貼文' : '發布貼文'}
       onDragOver={onDragOver} onDragLeave={e => { if (e.currentTarget === e.target) setDragging(false); }} onDrop={onDrop}>
       {dragging && <div className="composer-drop">放開就加進來（圖片或影片）</div>}
       <header className="composer__head">
-        <h2>發布貼文</h2>
+        <h2>{edit ? '修改貼文' : '發布貼文'}</h2>
         <button type="button" className="composer__close" aria-label="關閉" onClick={close}><X className="h-4 w-4" /></button>
       </header>
 
       <div className="composer__body">
         <section className="composer__edit">
           <div className="composer__channels" aria-label="發到哪些帳號">
-            {brandsOf(accounts).map(brand => {
+            {brandsOf(edit ? accounts.filter(a => a.id === edit.account_id) : accounts).map(brand => {
               const on = brand.filter(a => selected.includes(a.id));
               return (
                 <div key={brand[0].username.toLowerCase()} className={`composer-brand ${on.length ? 'is-on' : ''}`}>
-                  <button type="button" className="composer-brand__avatar" onClick={() => toggleBrand(brand)} aria-pressed={on.length > 0}
+                  <button type="button" className="composer-brand__avatar" disabled={!!edit} onClick={() => toggleBrand(brand)} aria-pressed={on.length > 0}
                     title={brand.length > 1 ? `@${brand[0].username}：Threads 和 IG 一起選` : `${PLATFORM_NAME[brand[0].platform]} @${brand[0].username}`}>
                     <ChannelAvatar username={brand[0].username} platform={brand[0].platform} size={36} src={brand[0].avatar_url} />
                   </button>
                   <div className="composer-brand__nets">
                     {brand.map(a => (
                       <label key={a.id} className="composer-net" title={`發到 ${PLATFORM_NAME[a.platform]} @${a.username}`}>
-                        <input type="checkbox" checked={selected.includes(a.id)} onChange={() => toggle(a.id)} />
+                        <input type="checkbox" checked={selected.includes(a.id)} disabled={!!edit} onChange={() => toggle(a.id)} />
                         {SHORT_NAME[a.platform]}
                       </label>
                     ))}
@@ -233,7 +253,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
                 </div>
               );
             })}
-            <span className="composer__channels-hint">{chosen.length ? brandsOf(chosen).map(b => `@${b[0].username}（${b.map(a => SHORT_NAME[a.platform]).join(' + ')}）`).join('、') : '點頭像選帳號，同名的 Threads 和 IG 會一起選'}</span>
+            <span className="composer__channels-hint">{edit ? '修改這篇排程，帳號不能換' : chosen.length ? brandsOf(chosen).map(b => `@${b[0].username}（${b.map(a => SHORT_NAME[a.platform]).join(' + ')}）`).join('、') : '點頭像選帳號，同名的 Threads 和 IG 會一起選'}</span>
           </div>
 
           {queued > 0 && (
@@ -263,7 +283,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
               <button type="button" onClick={() => fileInput.current?.click()} disabled={!canAddMore} className="flex items-center gap-1.5 px-3 py-1.5 text-sm">
                 <ImagePlus className="h-4 w-4" />{hasVideo ? (hasCover ? '圖片 / 影片' : '加封面圖') : '圖片 / 影片'}{images.length > 0 && !hasVideo && ` ${images.length}/${maxImages}`}
               </button>
-              {hasInstagram && (
+              {hasInstagram && !edit && (
                 <label className="composer__story" title="IG 帳號發成限時動態；Threads 照常發">
                   <input type="checkbox" checked={story} onChange={e => setStory(e.target.checked)} />IG 發成限時動態
                 </label>
@@ -276,7 +296,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
           {hasThreads && <ThreadReplies replies={thread} onChange={setThread} />}
           {hasThreads && hasInstagram && thread.some(t => t.trim()) && <p className="text-xs text-gray-500">接的留言只發在 Threads，IG 只發主文。</p>}
 
-          <div className={`composer__ar ${arOn ? 'is-on' : ''}`}>
+          {!edit && <div className={`composer__ar ${arOn ? 'is-on' : ''}`}>
             <label className="composer__ar-toggle">
               <input type="checkbox" checked={arOn} onChange={e => setArOn(e.target.checked)} />
               這篇有人留言就自動回覆<small>（選填）</small>
@@ -294,11 +314,12 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
                 <small>每則留言從上面幾句隨機挑一句回。同一個人只回一次。可以到「自動回覆」頁改或關掉。</small>
               </div>
             )}
-          </div>
+          </div>}
 
           {asStory && <p className="text-xs text-gray-500">限時動態只放一張圖或一支影片，不會帶文字（IG 不支援）；24 小時後消失。Threads 帳號照常發成貼文。</p>}
           {hasVideo && !hasCover && !asStory && <p className="text-xs text-gray-500">想換 IG 封面就再放一張圖，那張會當封面（Threads 不用封面）。</p>}
-          {scheduled && <WhenPicker value={when} onChange={setWhen} defaultLeadMin={DEFAULT_LEAD_MIN} />}
+          {scheduled && <WhenPicker value={when} onChange={setWhen} defaultLeadMin={DEFAULT_LEAD_MIN} resetValue={edit ? toLocalInput(edit.scheduled_at) : undefined} />}
+          {edit?.queued && when !== toLocalInput(edit.scheduled_at) ? <p className="text-xs text-gray-500">改了時間就固定在這個時間，不跟著排隊。</p> : null}
           {(error || problem) && <p role="alert" className={`text-sm ${error ? 'text-red-700' : 'text-gray-500'}`}>{error || problem}</p>}
         </section>
 
@@ -307,6 +328,15 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
         </aside>
       </div>
       <footer className="composer__foot">
+        {edit ? (
+        <div className="composer__actions">
+          <button type="button" className="composer__time-link" onClick={close}>取消</button>
+          <button type="button" disabled={!canSubmit} onClick={() => { if (confirm('現在就發這篇？')) void saveEdit(true); }} className="composer__queue px-4 py-2 text-sm">現在發</button>
+          <button type="button" disabled={!canSubmit || !when} onClick={() => void saveEdit(false)} className="flex items-center gap-2 bg-black px-5 py-2 text-sm">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}儲存
+          </button>
+        </div>
+        ) : (
         <div className="composer__actions">
           <button type="button" className="composer__time-link" onClick={() => setMode(!scheduled)}>{scheduled ? '不指定時間' : '指定時間'}</button>
           <button type="button" disabled={!canSubmit || (scheduled && !when)} onClick={() => void submit('later')} className="composer__queue px-4 py-2 text-sm"
@@ -317,6 +347,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}立即發出
           </button>
         </div>
+        )}
       </footer>
     </div>
     </>

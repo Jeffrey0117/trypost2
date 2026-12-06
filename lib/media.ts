@@ -83,8 +83,7 @@ export function validateOwnedMedia(ownerId: string, value: unknown): string[] | 
   if (!Array.isArray(value) || value.length > MAX_IMAGES) return null;
   const names = value.filter((v): v is string => typeof v === 'string' && NAME_PATTERN.test(v));
   if (names.length !== value.length) return null;
-  // A post is either images or a single video.
-  if (names.some(n => n.endsWith('.mp4')) && names.length > 1) return null;
+  // How many videos and images may go together (one video + one cover image) is mediaShapeError's job.
   const stmt = getDb().prepare('SELECT 1 FROM media WHERE name = ? AND owner_id = ?');
   return names.every(name => stmt.get(name, ownerId)) ? names : null;
 }

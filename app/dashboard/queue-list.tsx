@@ -4,29 +4,25 @@ import { useState } from 'react';
 import { Pencil, Send } from 'lucide-react';
 import { isSending, useDashboard, type Post } from './dashboard-context';
 import { MediaThumb } from './media-thumb';
-import { WhenPicker, toLocalInput } from './when-picker';
-import { ThreadReplies, threadProblem } from './thread-replies';
 
 // 排程中, newest at the top and the next one to go out at the bottom (posts come in soonest-first).
-// Full size (an account page's main column): read the whole post, fix the words or the time, send it now, or drop it.
+// Full size (an account page's main column): read the whole post, open it in the composer to change anything, send it now, or drop it.
 const formatTime = (ms: number) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
 
 export function QueueList({ posts, empty }: { posts: Post[]; empty: string }) {
-  const [editing, setEditing] = useState<number | null>(null);
+  const { editInComposer } = useDashboard();
   if (posts.length === 0) return <p className="text-sm text-gray-400">{empty}</p>;
   return (
     <div className="bg-white">
-      {posts.map((post, i) => ({ post, after: i > 0 ? posts[i - 1].scheduled_at : undefined })).reverse().map(({ post, after }) => editing === post.id
-        ? <QueueEdit key={post.id} post={post} after={after} onDone={() => setEditing(null)} />
-        : <QueueRow key={post.id} post={post} onEdit={() => setEditing(post.id)} />)}
+      {[...posts].reverse().map(post => <QueueRow key={post.id} post={post} onEdit={() => editInComposer(post)} />)}
     </div>
   );
 }
 
 function usePatch() {
   const { reload, setNotice } = useDashboard();
-  return async (post: Post, text: string, scheduledAt: number | null, thread?: string[]): Promise<boolean> => {
-    const res = await fetch('/api/compose', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, text, scheduledAt, thread }) });
+  return async (post: Post, text: string, scheduledAt: number | null): Promise<boolean> => {
+    const res = await fetch('/api/compose', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, text, scheduledAt }) });
     const data = await res.json().catch(() => ({}));
     setNotice(res.ok ? '' : data.error || '改不了');
     void reload();
@@ -65,35 +61,6 @@ function QueueRow({ post, onEdit }: { post: Post; onEdit: () => void }) {
           <button type="button" className="post-link" onClick={() => void remove()}>刪除</button>
         </div>
       )}
-    </div>
-  );
-}
-
-function QueueEdit({ post, after, onDone }: { post: Post; after?: number; onDone: () => void }) {
-  const patch = usePatch();
-  const [text, setText] = useState(post.text);
-  const [thread, setThread] = useState<string[]>(post.replies ?? []);
-  const isThreads = post.platform === 'threads';
-  const [at, setAt] = useState(toLocalInput(post.scheduled_at));
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    const ms = new Date(at).getTime();
-    if (!Number.isFinite(ms)) return;
-    setBusy(true);
-    if (await patch(post, text, ms, isThreads ? thread : undefined)) onDone();
-    setBusy(false);
-  };
-  return (
-    <div className="post-row queue-edit">
-      <textarea value={text} onChange={e => setText(e.target.value)} rows={Math.min(12, Math.max(4, text.split('\n').length + 1))} />
-      {isThreads && <ThreadReplies replies={thread} onChange={setThread} />}
-      <WhenPicker value={at} onChange={setAt} defaultLeadMin={60} resetValue={toLocalInput(post.scheduled_at)} after={after} />
-      <div className="post-actions">
-        {post.queued && at !== toLocalInput(post.scheduled_at) ? <span className="text-xs text-gray-500">改了時間就固定在這個時間，不跟著排隊</span> : null}
-        <span className="ml-auto" />
-        <button type="button" className="post-link" onClick={onDone}>取消</button>
-        <button type="button" className="post-pill queue-edit__save" disabled={busy || !text.trim() || !!threadProblem(thread)} onClick={() => void save()}>儲存</button>
-      </div>
     </div>
   );
 }

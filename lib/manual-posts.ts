@@ -94,10 +94,16 @@ function parseMedia(value: string | null): string[] {
   }
 }
 
-export function ownedPostInfo(ownerId: string, id: number): { platform: Platform; mediaCount: number; kind: PostKind } | null {
-  const row = getDb().prepare(`SELECT p.media, p.kind, a.platform FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id WHERE p.id = ? AND a.owner_id = ?`)
+export function ownedPostInfo(ownerId: string, id: number): { platform: Platform; mediaCount: number; videoSeconds: number; kind: PostKind } | null {
+  const db = getDb();
+  const row = db.prepare(`SELECT p.media, p.kind, a.platform FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id WHERE p.id = ? AND a.owner_id = ?`)
     .get(id, ownerId) as { media: string; kind: PostKind; platform: Platform } | undefined;
-  return row ? { platform: row.platform, mediaCount: parseMedia(row.media).length, kind: row.kind } : null;
+  if (!row) return null;
+  const media = parseMedia(row.media);
+  const video = splitMedia(media).video;
+  // the stored video's length, so a words-only edit of a YouTube post still counts as "has a video"
+  const videoSeconds = video ? (db.prepare('SELECT duration FROM media WHERE name = ?').get(video) as { duration: number | null } | undefined)?.duration ?? 0 : 0;
+  return { platform: row.platform, mediaCount: media.length, videoSeconds, kind: row.kind };
 }
 
 export function getOwnedPosts(ownerId: string, ids: number[]): { id: number; status: string; error: string | null; threads_url: string | null; scheduled_at: number }[] {
@@ -130,13 +136,14 @@ export function respaceScheduledPosts(ownerId: string, accountId: number, gapMin
 
 /** Edit the words and/or the time. A queued post whose time is changed by hand leaves the queue, and the ones
  *  behind it move up into its slot. Same time = only the words changed, it keeps its place. */
-export function updateScheduledPost(ownerId: string, id: number, text: string, scheduledAt: number, replies?: string[]): boolean {
+export function updateScheduledPost(ownerId: string, id: number, text: string, scheduledAt: number, replies?: string[], media?: string[]): boolean {
   const db = getDb();
   const row = db.prepare('SELECT account_id, queued, scheduled_at FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; queued: number; scheduled_at: number } | undefined;
   const leavesQueue = !!row?.queued && row.scheduled_at !== scheduledAt;
   const result = db.prepare(`UPDATE scheduled_posts SET text = ?, scheduled_at = ?, status = 'scheduled', error = NULL, queued = ? WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`)
     .run(text, scheduledAt, leavesQueue ? 0 : (row?.queued ?? 0), id, ownerId);
   if (result.changes > 0 && replies) db.prepare('UPDATE scheduled_posts SET replies = ? WHERE id = ?').run(JSON.stringify(replies), id);
+  if (result.changes > 0 && media) db.prepare('UPDATE scheduled_posts SET media = ? WHERE id = ?').run(JSON.stringify(media), id);
   if (result.changes > 0 && leavesQueue && row) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
   return result.changes > 0;
 }

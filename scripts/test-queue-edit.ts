@@ -32,6 +32,19 @@ async function main() {
 
   assert.equal(updateScheduledPost('someone else', ids[1], 'x', t1), false, 'not yours: refused');
 
+  // 修改 in the composer can swap the pictures/video too; same time = keeps its place
+  const pic = 'b'.repeat(32) + '.jpg';
+  assert.ok(updateScheduledPost('me', ids[1], 'with a picture', t1, undefined, [pic]));
+  assert.equal((db.prepare('SELECT media FROM scheduled_posts WHERE id = ?').get(ids[1]) as { media: string }).media, JSON.stringify([pic]));
+  assert.equal(row(ids[1]).queued, 1, 'media-only edit stays in the queue');
+
+  // a video plus one image (the IG Reels cover) is an allowed upload set
+  const { validateOwnedMedia } = await import('../lib/media');
+  const clip = 'c'.repeat(32) + '.mp4';
+  for (const name of [pic, clip]) db.prepare('INSERT INTO media (name, owner_id, created_at) VALUES (?, ?, ?)').run(name, 'me', now);
+  assert.deepEqual(validateOwnedMedia('me', [clip, pic]), [clip, pic], 'video + cover image accepted');
+  assert.equal(validateOwnedMedia('someone else', [clip]), null, 'not yours: refused');
+
   // 每隔 3 小時重排 (quiet 01:00–08:00): the line is the order they were WRITTEN (ids[0] first, though it now sits a
   // month later), starting at the earliest time (t1 = 09:00); the account switches to 每隔 3 小時.
   const { respaceScheduledPosts } = await import('../lib/manual-posts');
