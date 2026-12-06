@@ -113,7 +113,7 @@ export function cancelScheduledPost(ownerId: string, id: number): boolean {
 }
 
 /** 排程中「每隔 N 重排」: the account switches to 每隔 N (with its quiet hours) and every waiting post joins the line
- *  in its current order — the first keeps its time (or goes soon if that passed), the rest follow N apart.
+ *  in the order they were written — the earliest time stays the start (or goes soon if that passed), the rest follow N apart.
  *  From now on 加入排程 appends N after the last one. */
 export function respaceScheduledPosts(ownerId: string, accountId: number, gapMinutes: number, quietStart: number, quietEnd: number, now = Date.now()): number {
   const db = getDb();
@@ -121,7 +121,7 @@ export function respaceScheduledPosts(ownerId: string, accountId: number, gapMin
     .run(gapMinutes, quietStart, quietEnd, now, accountId, ownerId);
   if (owned.changes === 0) return 0;
   db.prepare("UPDATE scheduled_posts SET queued = 1 WHERE account_id = ? AND status = 'scheduled'").run(accountId);
-  return reflowQueue(accountId, now);
+  return reflowQueue(accountId, now, undefined, true);
 }
 
 /** Edit the words and/or the time. A queued post whose time is changed by hand leaves the queue, and the ones

@@ -27,6 +27,7 @@ export interface Post {
   /** Which follow-up did not go out (the post is up) */
   reply_error?: string | null;
   posted_at: number | null;
+  created_at?: number;
 }
 export interface SendJob { ids: number[]; kind: 'text' | 'image' | 'video'; startedAt: number }
 export interface ComposerRequest { at: number | null; accountIds: number[]; nonce: number }

@@ -52,3 +52,14 @@ export function skipQuiet(at: number, start: number, end: number): number {
 
 /** The time N minutes after `prev`, out of the quiet hours. */
 export const nextByGap = (prev: number, gapMinutes: number, quietStart: number, quietEnd: number) => skipQuiet(prev + gapMinutes * 60_000, quietStart, quietEnd);
+
+/** 每隔 N 重排: `count` times starting at `first` (pushed out of the quiet hours), each N after the one before. */
+export function layoutByGap(first: number, count: number, gapMinutes: number, quietStart: number, quietEnd: number): number[] {
+  const times: number[] = [];
+  let at = skipQuiet(first, quietStart, quietEnd);
+  for (let i = 0; i < count; i++) {
+    if (i > 0) at = nextByGap(at, gapMinutes, quietStart, quietEnd);
+    times.push(at);
+  }
+  return times;
+}

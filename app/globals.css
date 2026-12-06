@@ -769,3 +769,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .thread-peek ol { margin: 0.4rem 0 0 0.3rem; padding-left: 0.9rem; border-left: 2px solid var(--line-strong); list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
 .thread-peek li { white-space: pre-wrap; font-size: 0.85rem; color: var(--muted); }
 .preview-card--reply { margin-top: 0.5rem; margin-left: 1.25rem; }
+
+/* 重排 confirm: the rule, then each waiting post with its new time (soonest first) */
+.respace-box__rule { margin: 0 0 0.8rem; font-size: 0.85rem; color: var(--muted); }
+.respace-box__label { margin: 0 0 0.4rem; font-size: 0.82rem; color: var(--ink); }
+.respace-box__list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.respace-box__list li { display: flex; gap: 0.8rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); font-size: 0.84rem; }
+.respace-box__list time { flex: none; width: 8.5rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.respace-box__list span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,5 +1,5 @@
 import { getDb } from './db';
-import { nextByGap, parseSlots, skipQuiet } from './slot-times';
+import { layoutByGap, parseSlots, skipQuiet } from './slot-times';
 
 export { DEFAULT_SLOTS, parseSlots } from './slot-times';
 
@@ -68,21 +68,21 @@ export function nextQueueSlot(accountId: number, now = Date.now()): number {
 
 /** Lays the account's 排隊中 posts out again in their order (after a rule change or a removal).
  *  startAt: where the first one may go (每隔 N: the freed slot of a removed post, so the rest close the gap). */
-export function reflowQueue(accountId: number, now = Date.now(), startAt?: number): number {
+export function reflowQueue(accountId: number, now = Date.now(), startAt?: number, byWritten = false): number {
   const db = getDb();
   const rule = accountRule(accountId);
-  const rows = db.prepare("SELECT id, scheduled_at FROM scheduled_posts WHERE account_id = ? AND queued = 1 AND status = 'scheduled' ORDER BY scheduled_at, id").all(accountId) as { id: number; scheduled_at: number }[];
+  // byWritten (重排): the line is the order the posts were written in, whatever times they had before.
+  const order = byWritten ? 'created_at, id' : 'scheduled_at, id';
+  const rows = db.prepare(`SELECT id, scheduled_at FROM scheduled_posts WHERE account_id = ? AND queued = 1 AND status = 'scheduled' ORDER BY ${order}`).all(accountId) as { id: number; scheduled_at: number }[];
   if (rows.length === 0) return 0;
   const busy = db.prepare("SELECT MAX(scheduled_at) AS t FROM scheduled_posts WHERE account_id = ? AND queued = 1 AND status = 'publishing'").get(accountId) as { t: number | null };
   const update = db.prepare("UPDATE scheduled_posts SET scheduled_at = ? WHERE id = ? AND status = 'scheduled'");
   if (rule.gap > 0) {
-    const first = Math.min(startAt ?? rows[0].scheduled_at, rows[0].scheduled_at);
+    const earliest = Math.min(...rows.map(r => r.scheduled_at));
+    const first = Math.min(startAt ?? earliest, earliest);
     const floor = Math.max(now + LEAD_MS, busy.t === null ? 0 : busy.t + rule.gap * 60_000);
-    let at = skipQuiet(Math.max(first, floor), rule.quietStart, rule.quietEnd);
-    rows.forEach((row, i) => {
-      if (i > 0) at = nextByGap(at, rule.gap, rule.quietStart, rule.quietEnd);
-      update.run(at, row.id);
-    });
+    const times = layoutByGap(Math.max(first, floor), rows.length, rule.gap, rule.quietStart, rule.quietEnd);
+    rows.forEach((row, i) => update.run(times[i], row.id));
     return rows.length;
   }
   let after = Math.max(now + LEAD_MS, busy.t ?? 0);

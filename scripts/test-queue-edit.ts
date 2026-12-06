@@ -32,23 +32,23 @@ async function main() {
 
   assert.equal(updateScheduledPost('someone else', ids[1], 'x', t1), false, 'not yours: refused');
 
-  // 每隔 3 小時重排 (quiet 01:00–08:00): order by time (ids[1] at t1 = 09:00, ids[2], ids[0]); first keeps its time;
-  // the account switches to 每隔 3 小時 and everything waiting joins the line.
+  // 每隔 3 小時重排 (quiet 01:00–08:00): the line is the order they were WRITTEN (ids[0] first, though it now sits a
+  // month later), starting at the earliest time (t1 = 09:00); the account switches to 每隔 3 小時.
   const { respaceScheduledPosts } = await import('../lib/manual-posts');
   const H = 3600_000;
   assert.equal(respaceScheduledPosts('someone else', 1, 180, 60, 480), 0, 'not yours: nothing moves');
   assert.equal(respaceScheduledPosts('me', 1, 180, 60, 480), 3);
-  assert.deepEqual([ids[1], ids[2], ids[0]].map(id => row(id).scheduled_at), [t1, t1 + 3 * H, t1 + 6 * H]);
+  assert.deepEqual([ids[0], ids[1], ids[2]].map(id => row(id).scheduled_at), [t1, t1 + 3 * H, t1 + 6 * H], 'written order, not time order');
   assert.ok([ids[0], ids[1], ids[2]].every(id => row(id).queued === 1), 'respaced posts follow the line');
 
   // 加入排程 now appends 3 h after the last one (18:00, 21:00, 00:00) and skips the quiet hours (03:00 → 08:00)
   const more = [4, 5, 6, 7].map(n => createScheduledPost('me', 1, 'post ' + n, nextQueueSlot(1), [], 'post', true));
   assert.deepEqual(more.map(id => row(id).scheduled_at), [t1 + 9 * H, t1 + 12 * H, t1 + 15 * H, t1 + 23 * H]);
 
-  // remove the 12:00 one: everything behind moves up one step, still 3 h apart
+  // remove the 15:00 one: everything behind moves up one step, still 3 h apart
   const { cancelScheduledPost } = await import('../lib/manual-posts');
   assert.ok(cancelScheduledPost('me', ids[2]));
-  assert.deepEqual([ids[1], ids[0], ...more].map(id => row(id).scheduled_at), [t1, t1 + 3 * H, t1 + 6 * H, t1 + 9 * H, t1 + 12 * H, t1 + 15 * H]);
+  assert.deepEqual([ids[0], ids[1], ...more].map(id => row(id).scheduled_at), [t1, t1 + 3 * H, t1 + 6 * H, t1 + 9 * H, t1 + 12 * H, t1 + 15 * H]);
 
   // saving daily 發文時段 switches the account back
   const { setPostSlots } = await import('../lib/accounts');
