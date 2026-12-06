@@ -13,13 +13,13 @@ export async function PublicPage({ children, wide = false }: { children: React.R
       <header className="pub__head">
         <Link href="/" className="pub__brand"><BrandMark size={28} /><span>{APP_NAME}</span></Link>
         {signedIn
-          ? <Link href="/dashboard" className="pub__login">進入後台 Dashboard</Link>
-          : <Link href="/login" className="pub__login">登入 Sign in</Link>}
+          ? <Link href="/dashboard" className="pub__login">進入後台</Link>
+          : <Link href="/login" className="pub__login">登入</Link>}
       </header>
       <main className="pub__main">{children}</main>
       <footer className="pub__foot">
-        <Link href="/privacy">隱私權政策 Privacy Policy</Link>
-        <Link href="/terms">服務條款 Terms of Service</Link>
+        <Link href="/privacy">隱私權政策</Link>
+        <Link href="/terms">服務條款</Link>
       </footer>
     </div>
   );

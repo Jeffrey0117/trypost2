@@ -13,31 +13,26 @@ const FEATURES = [
   {
     icon: CalendarClock, title: '排隊，不用算時間',
     text: '設好每隔幾小時發一篇、半夜幾點不發。新寫的自動接在最後面，刪掉一篇後面自己補上。',
-    en: 'A queue per account: one post every N hours, quiet hours respected, new posts go to the end.',
     art: 'queue',
   },
   {
     icon: Layers, title: '一篇，發三個地方',
     text: '同一段字、同一支片，勾 Threads、Instagram、YouTube 一起排。影片在 IG 是 Reels，在 YouTube 是 Shorts。',
-    en: 'Publish the same post or video to Threads, Instagram and YouTube at once.',
     art: 'platforms',
   },
   {
     icon: MessagesSquare, title: '串文，一次寫完',
     text: '主文底下接著寫留言，發出去之後一則接一則往下串。重點留在留言裡，越看越深。',
-    en: 'Write the follow-up comments with the post; they go out as a chain under it.',
     art: 'thread',
   },
   {
     icon: MessageCircleReply, title: '留言，自動回',
     text: '有人留言就照你設好的話回，IG 還能順手私訊。你在睡覺，它在顧場。',
-    en: 'Auto-reply to comments on your posts, with an optional Instagram DM.',
     art: 'reply',
   },
   {
     icon: BarChart3, title: '發了沒、成效如何，一眼看完',
     text: '每篇有沒有發出去、失敗卡在哪、看了幾次按了幾個讚，都在同一頁。',
-    en: 'See what went out, what failed and how each post did, on one page.',
     art: 'stats',
   },
 ] as const;
@@ -53,7 +48,6 @@ export default async function Home() {
         <p className="lp-kicker">{APP_NAME}</p>
         <h1>寫完就丟著，<br />時間到它自己發。</h1>
         <p className="lp-sub">Threads、Instagram、YouTube 排在同一條隊伍。你只管寫。</p>
-        <p className="lp-en">{APP_NAME} schedules your posts and videos to your own Threads, Instagram and YouTube accounts.</p>
         <div className="lp-cta">
           <Link href={start} className="lp-btn">{signedIn ? '進入後台' : '開始用'}</Link>
           <a href="#features" className="lp-btn lp-btn--ghost">看能做什麼</a>
@@ -76,7 +70,6 @@ export default async function Home() {
               <f.icon className="lp-feature__icon" strokeWidth={1.8} />
               <h2>{f.title}</h2>
               <p>{f.text}</p>
-              <p className="lp-en">{f.en}</p>
             </div>
             <div className="lp-feature__art"><FeatureArt art={f.art} /></div>
           </article>
