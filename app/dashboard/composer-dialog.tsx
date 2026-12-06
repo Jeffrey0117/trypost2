@@ -138,7 +138,16 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     const files = [...event.dataTransfer.files].filter(f => f.type.startsWith('image/') || f.type.startsWith('video/'));
     if (files.length) void upload(files);
   };
-  const onDragOver = (event: React.DragEvent) => { if ([...event.dataTransfer.types].includes('Files')) { event.preventDefault(); setDragging(true); } };
+  // dragover keeps firing while a file hovers over the window; once it stops (dragged back out, or dropped elsewhere)
+  // the "放開就加進來" layer goes away. dragleave alone misses leaving through a child element.
+  const dragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onDragOver = (event: React.DragEvent) => {
+    if (![...event.dataTransfer.types].includes('Files')) return;
+    event.preventDefault();
+    setDragging(true);
+    if (dragTimer.current) clearTimeout(dragTimer.current);
+    dragTimer.current = setTimeout(() => setDragging(false), 200);
+  };
 
   const onPaste = (event: React.ClipboardEvent) => {
     const files = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'));
@@ -209,7 +218,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     <>
     <div className="composer-backdrop" onClick={close} aria-hidden="true" />
     <div className={`composer brutal-main${dragging ? ' is-dragging' : ''}`} role="dialog" aria-modal="true" aria-label={edit ? '修改貼文' : '發布貼文'}
-      onDragOver={onDragOver} onDragLeave={e => { if (e.currentTarget === e.target) setDragging(false); }} onDrop={onDrop}>
+      onDragOver={onDragOver} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }} onDrop={onDrop}>
       {dragging && <div className="composer-drop">放開就加進來（圖片或影片）</div>}
       <header className="composer__head">
         <h2>{edit ? '修改貼文' : '發布貼文'}</h2>
