@@ -854,3 +854,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .lp-feature--flip .lp-feature__text { order: 0; }
   .lp-features { gap: 3.5rem; }
 }
+.lp-day { position: relative; height: 90px; margin-top: 1.2rem; border-bottom: 2px solid var(--line-strong); }
+.lp-day__quiet { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; border-radius: 8px 8px 0 0; background: repeating-linear-gradient(135deg, var(--hover) 0 6px, transparent 6px 12px); font-size: 0.72rem; color: var(--muted); }
+.lp-day i { position: absolute; bottom: -7px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--fill); box-shadow: 0 0 0 3px var(--card); }
+.lp-day__axis { display: flex; justify-content: space-between; padding-top: 0.6rem; font-size: 0.72rem; color: var(--muted); }

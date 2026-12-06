@@ -91,7 +91,7 @@ export default async function Home() {
 
 // The pictures are drawings of the real screens with grey bars for text — no made-up posts.
 function FeatureArt({ art }: { art: Art }) {
-  if (art === 'queue') return <ArtQueue />;
+  if (art === 'queue') return <ArtDay />;
   if (art === 'platforms') return <ArtPlatforms />;
   if (art === 'thread') return <ArtThread />;
   if (art === 'reply') return <ArtReply />;
@@ -159,6 +159,21 @@ function ArtStats() {
       <div className="lp-card__head"><b>成效</b><small>近 7 天</small></div>
       <div className="lp-chart">{bars.map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}</div>
       <div className="lp-stats"><span><b>已發出</b><Bar w={40} strong /></span><span><b>失敗</b><Bar w={20} /></span></div>
+    </div>
+  );
+}
+
+// One day: a post every 3 hours, none in the quiet hours (01:00–08:00, shaded).
+function ArtDay() {
+  const posts = [9, 12, 15, 18, 21, 24];
+  return (
+    <div className="lp-card">
+      <div className="lp-card__head"><b>每隔 3 小時</b><small>01:00–08:00 不發</small></div>
+      <div className="lp-day">
+        <span className="lp-day__quiet" style={{ left: `${(1 / 24) * 100}%`, width: `${(7 / 24) * 100}%` }}>不發</span>
+        {posts.map(h => <i key={h} style={{ left: `${(h / 24) * 100}%` }} />)}
+      </div>
+      <div className="lp-day__axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
     </div>
   );
 }
