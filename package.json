@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node -e \"require('fs').rmSync('.next/cache/turbopack',{recursive:true,force:true})\" && next build",
     "postbuild": "node scripts/prepare-standalone-assets.mjs",
     "start": "next start",
     "start:4000": "next start -p 4000",
