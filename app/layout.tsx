@@ -5,7 +5,9 @@ import "./dark.css";
 
 export const metadata: Metadata = {
   title: "PooPi 撲比發文",
-  description: "PooPi 撲比發文：Threads / Instagram 排程發文",
+  description: "PooPi 撲比發文：Threads / Instagram / YouTube 排程發文",
+  // Google Search Console's ownership check (the OAuth review needs the home page verified): the code from its HTML-tag method.
+  ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
 };
 
 interface LayoutProps {
