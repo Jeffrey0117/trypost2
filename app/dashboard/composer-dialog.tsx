@@ -14,7 +14,7 @@ import { WhenPicker, toLocalInput } from './when-picker';
 const LIMITS: Record<Platform, { maxText: number; maxImages: number; needsImage: boolean }> = {
   threads: { maxText: 500, maxImages: 20, needsImage: false },
   instagram: { maxText: 2200, maxImages: 10, needsImage: true },
-  youtube: { maxText: 5000, maxImages: 2, needsImage: true },
+  youtube: { maxText: 5000, maxImages: 2, needsImage: false },
 };
 const SHORT_NAME: Record<Platform, string> = { threads: 'Threads', instagram: 'IG', youtube: 'YT' };
 const DEFAULT_LEAD_MIN = 5;
