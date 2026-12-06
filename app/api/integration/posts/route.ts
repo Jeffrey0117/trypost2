@@ -11,7 +11,7 @@ import { nextQueueSlot, nextSlotForAccount } from '@/lib/slots';
  * Hand a post over from the owner's own tool (AutoReel, 拍吧).
  * Multipart fields:
  *   file      one video, or 1..20 images (repeat the field); none = text-only Threads post
- *   caption, account (username), platform (instagram | threads, default instagram)
+ *   caption, account (username), platform (instagram | threads | youtube, default instagram; youtube = one video, caption's first line is the title)
  *   when      "now" (default) | "next" (next free daily slot for that account) | epoch ms
  *   slots     with when=next: the account's daily times, e.g. "12:00,20:00" (Taipei)
  * Returns { id, scheduledAt } at once; "now" publishes in the background — poll GET /api/integration/posts?ids=…
@@ -23,7 +23,8 @@ export async function POST(req: NextRequest) {
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: '要用 multipart 上傳' }, { status: 400 });
 
-  const platform = form.get('platform') === 'threads' ? 'threads' : 'instagram';
+  const asked = form.get('platform');
+  const platform = asked === 'threads' || asked === 'youtube' ? asked : 'instagram';
   const username = String(form.get('account') || '').replace(/^@/, '').trim().toLowerCase();
   const account = listAccounts(owner).find(a => a.platform === platform && a.username.toLowerCase() === username);
   if (!account) return NextResponse.json({ error: `trypost2 沒有連 ${platform} @${username}` }, { status: 404 });
