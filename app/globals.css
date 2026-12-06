@@ -864,3 +864,5 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .lp-feature__icon { width: 34px; height: 34px; }
 .pub__main .lp-end h2 { font-weight: 800; }
 .lp-sub { font-weight: 500; }
+.lp-shot--video { max-width: 56rem; }
+.lp-shot--video video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.08); }

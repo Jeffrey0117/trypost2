@@ -63,7 +63,10 @@ export default async function Home() {
           <span><PlatformMark platform="instagram" size={22} />Instagram</span>
           <span><PlatformMark platform="youtube" size={22} />YouTube</span>
         </div>
-        <div className="lp-shot"><ArtQueue big /></div>
+        <div className="lp-shot lp-shot--video">
+          {/* 20-second launch video (made with /brag); muted autoplay so it plays inline, controls to turn the sound on */}
+          <video src="/poopi-launch.mp4" poster="/poopi-launch.jpg" autoPlay muted loop playsInline controls preload="metadata" aria-label="PooPi 撲比發文 介紹影片" />
+        </div>
       </section>
 
       <section id="features" className="lp-features">
@@ -99,21 +102,6 @@ function FeatureArt({ art }: { art: Art }) {
 }
 
 const Bar = ({ w, strong = false }: { w: number; strong?: boolean }) => <i className={`lp-bar${strong ? ' lp-bar--strong' : ''}`} style={{ width: `${w}%` }} />;
-
-function ArtQueue({ big = false }: { big?: boolean }) {
-  const rows = big ? ['21:00', '18:00', '15:00', '12:00'] : ['18:00', '15:00', '12:00'];
-  return (
-    <div className="lp-card">
-      <div className="lp-card__head"><b>排程中</b><span className="lp-dot">{rows.length}</span><small>每隔 3 小時 · 01:00–08:00 不發</small></div>
-      {rows.map((t, i) => (
-        <div key={t} className="lp-row">
-          <small>{t}<em>排隊</em></small>
-          <Bar w={[82, 64, 74, 58][i]} strong /><Bar w={[56, 70, 40, 66][i]} />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function ArtPlatforms() {
   return (
