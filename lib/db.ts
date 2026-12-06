@@ -516,6 +516,8 @@ function initPublishingTables(d: DatabaseSync): void {
   // 串文: the author's own follow-up comments (JSON array, Threads only), and which one failed if any
   if (!postCols.some(c => c.name === 'replies')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN replies TEXT NOT NULL DEFAULT '[]'");
   if (!postCols.some(c => c.name === 'reply_error')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN reply_error TEXT');
+  // When the final, irreversible publish request was sent (NULL = it never got that far, so a retry cannot double-post).
+  if (!postCols.some(c => c.name === 'publish_sent_at')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN publish_sent_at INTEGER');
 }
 
 // threads_accounts now also holds Instagram accounts (threads_user_id = the platform's user id).

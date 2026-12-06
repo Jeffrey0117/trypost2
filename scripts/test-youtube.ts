@@ -80,6 +80,20 @@ async function main() {
   const quota = await publishPost(1, 'x', [video]);
   assert.match(quota.posted ? '' : quota.error, /額度用完/);
 
+  // A restart mid-send: never reached the final upload → sent again automatically; reached it → flagged, not resent.
+  quotaGone = false;
+  const { publishDuePosts } = await import('../lib/manual-posts');
+  const old = Date.now() - 31 * 60_000;
+  const add = db.prepare("INSERT INTO scheduled_posts (account_id, text, media, scheduled_at, status, attempted_at, publish_sent_at, created_at) VALUES (1, ?, ?, ?, 'publishing', ?, ?, ?)");
+  const safe = Number(add.run('cut before upload', JSON.stringify([video]), old, old, null, old).lastInsertRowid);
+  const sent = Number(add.run('cut during upload', JSON.stringify([video]), old, old, old, old).lastInsertRowid);
+  await publishDuePosts();
+  const st = (id: number) => db.prepare('SELECT status, error, publish_sent_at FROM scheduled_posts WHERE id = ?').get(id) as { status: string; error: string | null; publish_sent_at: number | null };
+  assert.equal(st(safe).status, 'posted', 'nothing had gone out: retried and posted');
+  assert.ok(st(safe).publish_sent_at, 'the commit point is recorded');
+  assert.equal(st(sent).status, 'unknown', 'the upload had started: not resent');
+  assert.match(st(sent).error ?? '', /YouTube 確認/, 'says which platform to check');
+
   db.close();
   console.log('ok youtube');
 }

@@ -40,7 +40,7 @@ function apiError(data: unknown, fallback: string): string {
   return err?.message || fallback;
 }
 
-export async function publishYouTube(account: AccountToken, text: string, media: string[]): Promise<PublishOutcome> {
+export async function publishYouTube(account: AccountToken, text: string, media: string[], onCommit?: () => void): Promise<PublishOutcome> {
   const { video } = splitMedia(media);
   const file = video ? mediaFile(video) : null;
   if (!file) return { posted: false, error: 'YouTube 只能發影片', uncertain: false };
@@ -63,6 +63,7 @@ export async function publishYouTube(account: AccountToken, text: string, media:
   if (!start.ok || !session) return { posted: false, error: apiError(await start.json().catch(() => ({})), 'YouTube 不接受這支影片'), uncertain: false };
 
   let uploaded: Response;
+  onCommit?.();
   try {
     uploaded = await fetch(session, { method: 'PUT', headers: { 'Content-Type': 'video/mp4' }, body: fs.readFileSync(file.file) });
   } catch (error) {

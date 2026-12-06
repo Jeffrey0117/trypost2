@@ -116,7 +116,7 @@ export function getOwnedPosts(ownerId: string, ids: number[]): { id: number; sta
 export function cancelScheduledPost(ownerId: string, id: number): boolean {
   const db = getDb();
   const row = db.prepare('SELECT account_id, queued, scheduled_at FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; queued: number; scheduled_at: number } | undefined;
-  const result = db.prepare(`UPDATE scheduled_posts SET status = 'cancelled' WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`).run(id, ownerId);
+  const result = db.prepare(`UPDATE scheduled_posts SET status = 'cancelled' WHERE id = ? AND status IN ('scheduled', 'failed', 'unknown') AND ${OWNED}`).run(id, ownerId);
   // The ones behind it move up (每隔 N: into its slot).
   if (result.changes > 0 && row?.queued) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
   return result.changes > 0;
@@ -140,7 +140,7 @@ export function updateScheduledPost(ownerId: string, id: number, text: string, s
   const db = getDb();
   const row = db.prepare('SELECT account_id, queued, scheduled_at FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; queued: number; scheduled_at: number } | undefined;
   const leavesQueue = !!row?.queued && row.scheduled_at !== scheduledAt;
-  const result = db.prepare(`UPDATE scheduled_posts SET text = ?, scheduled_at = ?, status = 'scheduled', error = NULL, queued = ? WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`)
+  const result = db.prepare(`UPDATE scheduled_posts SET text = ?, scheduled_at = ?, status = 'scheduled', error = NULL, queued = ? WHERE id = ? AND status IN ('scheduled', 'failed', 'unknown') AND ${OWNED}`)
     .run(text, scheduledAt, leavesQueue ? 0 : (row?.queued ?? 0), id, ownerId);
   if (result.changes > 0 && replies) db.prepare('UPDATE scheduled_posts SET replies = ? WHERE id = ?').run(JSON.stringify(replies), id);
   if (result.changes > 0 && media) db.prepare('UPDATE scheduled_posts SET media = ? WHERE id = ?').run(JSON.stringify(media), id);
@@ -160,13 +160,14 @@ async function sendThreadReplies(id: number, accountId: number, rootId: string, 
 
 async function publishOne(id: number): Promise<void> {
   const db = getDb();
-  const claimed = db.prepare("UPDATE scheduled_posts SET status = 'publishing', attempted_at = ? WHERE id = ? AND status = 'scheduled'").run(Date.now(), id);
+  const claimed = db.prepare("UPDATE scheduled_posts SET status = 'publishing', attempted_at = ?, publish_sent_at = NULL WHERE id = ? AND status = 'scheduled'").run(Date.now(), id);
   if (claimed.changes === 0) return;
   const row = db.prepare('SELECT account_id, text, media, kind, replies FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; text: string; media: string; kind: PostKind; replies: string };
 
   let outcome: PublishOutcome;
   try {
-    outcome = await publishPost(row.account_id, row.text, parseMedia(row.media), row.kind);
+    outcome = await publishPost(row.account_id, row.text, parseMedia(row.media), row.kind,
+      () => { db.prepare('UPDATE scheduled_posts SET publish_sent_at = ? WHERE id = ?').run(Date.now(), id); });
   } catch (error) {
     outcome = { posted: false, error: error instanceof Error ? error.message : '發文時出錯', uncertain: false };
   }
@@ -191,9 +192,12 @@ export async function publishDuePosts(onlyId?: number): Promise<void> {
   if (getSetting('kill_switch') === 'true') return;
   const db = getDb();
   {
-    // A crash mid-publish leaves the row in 'publishing'; we cannot know if it went out, so flag it instead of resending.
-    db.prepare("UPDATE scheduled_posts SET status = 'unknown', error = '發文中途中斷，請到 Threads 確認有沒有發出' WHERE status = 'publishing' AND attempted_at < ?")
-      .run(Date.now() - STALE_PUBLISHING_MS);
+    // A crash or restart mid-publish leaves the row in 'publishing'. If the final publish request was never sent,
+    // nothing went out: put it back to go again. If it was sent, we cannot know, so flag it instead of resending.
+    const stale = Date.now() - STALE_PUBLISHING_MS;
+    db.prepare("UPDATE scheduled_posts SET status = 'scheduled' WHERE status = 'publishing' AND attempted_at < ? AND publish_sent_at IS NULL").run(stale);
+    db.prepare(`UPDATE scheduled_posts SET status = 'unknown', error = '發文中途中斷，請到 ' || (SELECT CASE platform WHEN 'instagram' THEN 'Instagram' WHEN 'youtube' THEN 'YouTube' ELSE 'Threads' END FROM threads_accounts WHERE id = scheduled_posts.account_id) || ' 確認有沒有發出'
+      WHERE status = 'publishing' AND attempted_at < ?`).run(stale);
     const due = onlyId !== undefined
       ? db.prepare("SELECT id FROM scheduled_posts WHERE id = ? AND status = 'scheduled'").all(onlyId) as { id: number }[]
       : db.prepare("SELECT id FROM scheduled_posts WHERE status = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at LIMIT 20").all(Date.now()) as { id: number }[];

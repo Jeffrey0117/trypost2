@@ -135,7 +135,8 @@ async function instagramContainer(account: AccountToken, text: string, media: st
   return carousel(INSTAGRAM, account, urls, caption);
 }
 
-async function publishContainer(p: Platform, account: AccountToken, creationId: string): Promise<PublishOutcome> {
+async function publishContainer(p: Platform, account: AccountToken, creationId: string, onCommit?: () => void): Promise<PublishOutcome> {
+  onCommit?.();
   const publish = new URL(`${p.graph}/${account.userId}/${p.publishPath}`);
   publish.searchParams.set('creation_id', creationId);
   publish.searchParams.set('access_token', account.token);
@@ -161,16 +162,17 @@ async function publishContainer(p: Platform, account: AccountToken, creationId: 
   }
 }
 
-export async function publishPost(accountId: number, text: string, media: string[], kind: PostKind = 'post'): Promise<PublishOutcome> {
+/** onCommit runs right before the one request that makes the post public; until then, a crash can safely be retried. */
+export async function publishPost(accountId: number, text: string, media: string[], kind: PostKind = 'post', onCommit?: () => void): Promise<PublishOutcome> {
   const account = await getAccountToken(accountId);
   if ('error' in account) return { posted: false, error: account.error, uncertain: false };
-  if (account.platform === 'youtube') return publishYouTube(account, text, media);
+  if (account.platform === 'youtube') return publishYouTube(account, text, media, onCommit);
   const p = account.platform === 'instagram' ? INSTAGRAM : THREADS;
   const created = account.platform === 'instagram'
     ? await instagramContainer(account, text, media, kind)
     : await threadsContainer(account, text, media);
   if ('error' in created) return { posted: false, error: created.error, uncertain: false };
-  return publishContainer(p, account, created.id);
+  return publishContainer(p, account, created.id, onCommit);
 }
 
 const REPLY_PAUSE_MS = 3000;
