@@ -858,3 +858,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .lp-day__quiet { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; border-radius: 8px 8px 0 0; background: repeating-linear-gradient(135deg, var(--hover) 0 6px, transparent 6px 12px); font-size: 0.72rem; color: var(--muted); }
 .lp-day i { position: absolute; bottom: -7px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--fill); box-shadow: 0 0 0 3px var(--card); }
 .lp-day__axis { display: flex; justify-content: space-between; padding-top: 0.6rem; font-size: 0.72rem; color: var(--muted); }
+/* feature blocks: heavier headings and darker body so the lower half carries the same punch as the hero */
+.pub__main .lp-feature h2 { font-size: clamp(1.8rem, 3.2vw, 2.4rem); font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; color: var(--ink); }
+.lp-feature p { font-size: 1.1rem; line-height: 1.7; font-weight: 500; color: var(--ink); }
+.lp-feature__icon { width: 34px; height: 34px; }
+.pub__main .lp-end h2 { font-weight: 800; }
+.lp-sub { font-weight: 500; }
