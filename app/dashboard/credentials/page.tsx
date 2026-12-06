@@ -116,10 +116,6 @@ function AccountsContent() {
               ? <a href={CONNECT.youtube} className="flex items-center gap-1.5 bg-black px-4 py-2 text-sm"><Plus className="h-4 w-4" />新增頻道</a>
               : <span className="text-sm text-red-700">.env 還沒填 {ENV_NAME.youtube}</span>}
           </li>
-          <li>
-            <span className="account-steps__n">3</span>
-            <span className="account-steps__text">影片會先是私人<small>YouTube 規定：API 專案通過審核前，上傳的片一律鎖成私人。審核通過後就照排程公開</small></span>
-          </li>
         </ol>
         ) : (
         <ol>

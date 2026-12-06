@@ -6,7 +6,7 @@ import type { PublishOutcome } from './meta-publish';
 
 // YouTube: one video per post, sent with a resumable upload (start a session, then PUT the file).
 // The first line of the text is the title, the whole text the description. A vertical video under 3 minutes is a Short.
-// Until the Google API project passes YouTube's audit, YouTube itself locks every upload to private.
+// Uploads go out public (YOUTUBE_PRIVACY to change); videos.insert has its own 100-a-day bucket, no audit needed.
 const UPLOAD = 'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status';
 const MAX_TITLE = 100;
 const MAX_DESCRIPTION_BYTES = 5000;
