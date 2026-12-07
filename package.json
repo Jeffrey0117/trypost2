@@ -13,7 +13,8 @@
     "test:topic": "tsx scripts/test-threads-topic.ts",
     "test:queue": "tsx scripts/test-queue-edit.ts",
     "test:thread": "tsx scripts/test-thread-replies.ts",
-    "test:youtube": "tsx scripts/test-youtube.ts"
+    "test:youtube": "tsx scripts/test-youtube.ts",
+    "test:emoji": "tsx scripts/test-emoji-row.ts"
   },
   "dependencies": {
     "axios": "^1.20.0",

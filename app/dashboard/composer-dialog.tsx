@@ -10,6 +10,7 @@ import { PostPreview } from './post-preview';
 import { WhenPicker, toLocalInput } from './when-picker';
 import { uploadWithProgress } from './upload';
 import { askConfirm } from './confirm-dialog';
+import { EmojiRow } from './emoji-row';
 
 // TryPost's composer: full screen, channels on top, editor on the left, live preview on the right.
 // Mirrors PLATFORM_LIMITS on the server; the server re-checks.
@@ -72,6 +73,18 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
+
+  // Emoji from the toolbar row go where the cursor is, and the cursor lands right after them.
+  const insertAtCursor = (piece: string) => {
+    const el = editor.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    setText(text.slice(0, start) + piece + text.slice(end));
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(start + piece.length, start + piece.length);
+    });
+  };
 
   const chosen = accounts.filter(a => selected.includes(a.id));
   const limits = (chosen.length ? chosen : [{ platform: 'threads' as Platform }]).map(a => LIMITS[a.platform]);
@@ -285,6 +298,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
                   <input type="checkbox" checked={story} onChange={e => setStory(e.target.checked)} />IG 發成限時動態
                 </label>
               )}
+              <EmojiRow onPick={insertAtCursor} />
               <input ref={fileInput} type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" multiple hidden onChange={e => { void upload([...(e.target.files || [])]); e.target.value = ''; }} />
               <span className={`ml-auto text-xs ${length > maxText ? 'text-red-700' : 'text-gray-500'}`}>{length} / {maxText}</span>
             </div>
