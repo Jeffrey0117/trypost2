@@ -6,6 +6,7 @@ import { publicMediaUrl, saveImage, validateOwnedMedia } from '@/lib/media';
 import { isVideoName, saveVideo, videoDuration } from '@/lib/video';
 import { createScheduledPost, getOwnedPosts, listPostsInRange, publishDuePosts, validatePostInput } from '@/lib/manual-posts';
 import { nextQueueSlot, nextSlotForAccount } from '@/lib/slots';
+import { validateReplies } from '@/lib/post-replies';
 
 /**
  * Hand a post over from the owner's own tool (AutoReel, 拍吧).
@@ -14,6 +15,7 @@ import { nextQueueSlot, nextSlotForAccount } from '@/lib/slots';
  *   caption, account (username), platform (instagram | threads | youtube, default instagram; youtube = one video, caption's first line is the title)
  *   when      "now" (default) | "next" (next free daily slot for that account) | epoch ms
  *   slots     with when=next: the account's daily times, e.g. "12:00,20:00" (Taipei)
+ *   reply     Threads only, optional, repeatable: follow-up replies posted under it in order (串文)
  * Returns { id, scheduledAt } at once; "now" publishes in the background — poll GET /api/integration/posts?ids=…
  */
 export async function POST(req: NextRequest) {
@@ -53,8 +55,12 @@ export async function POST(req: NextRequest) {
   });
   if ('error' in input) return NextResponse.json({ error: input.error }, { status: 400 });
 
+  const replies = validateReplies(form.getAll('reply').map(String));
+  if ('error' in replies) return NextResponse.json({ error: replies.error }, { status: 400 });
+  if (replies.length && platform !== 'threads') return NextResponse.json({ error: '接的留言只有 Threads 能發' }, { status: 400 });
+
   const at = input.scheduledAt ?? Date.now();
-  const id = createScheduledPost(owner, account.id, input.text, at, media, 'post', queued);
+  const id = createScheduledPost(owner, account.id, input.text, at, media, 'post', queued, replies);
   if (input.scheduledAt === null) void publishDuePosts(id).catch(() => undefined);
   return NextResponse.json({ id, scheduledAt: at });
 }
