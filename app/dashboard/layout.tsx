@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BarChart3, BookOpen, LayoutDashboard, History, MessageCircleReply, Plus, Users, Zap } from 'lucide-react';
+import { BarChart3, BookOpen, LayoutDashboard, History, Menu, MessageCircleReply, Plus, Users, X, Zap } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import { DashboardProvider, PLATFORM_NAME, useDashboard, type Platform } from './dashboard-context';
@@ -80,9 +80,30 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
   }
   const active = (href: string) => pathname === href ? 'brutal-nav-link--active' : '';
 
+  // 手機：側邊欄是抽屜，換頁或選了頻道就收起來
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuKey, setMenuKey] = useState(`${pathname}|${channel}`);
+  if (menuKey !== `${pathname}|${channel}`) {
+    setMenuKey(`${pathname}|${channel}`);
+    if (menuOpen) setMenuOpen(false);
+  }
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
   return (
     <div className="brutal-app flex min-h-[100dvh] overflow-hidden">
-      <aside className="brutal-sidebar flex shrink-0 flex-col">
+      <header className="mobile-bar">
+        <button type="button" className="mobile-bar__menu" aria-label="開啟選單" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu className="h-5 w-5" /></button>
+        <Link href="/dashboard" className="brutal-brand"><BrandMark size={24} /><span className="brutal-brand__name">{t.appName}</span></Link>
+        <button type="button" className="mobile-bar__new" onClick={() => openComposer()} disabled={!accounts?.length}><Plus className="h-4 w-4" />發布</button>
+      </header>
+      {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
+      <aside className={`brutal-sidebar flex shrink-0 flex-col${menuOpen ? ' is-open' : ''}`}>
+        <button type="button" className="sidebar-close" aria-label="關閉選單" onClick={() => setMenuOpen(false)}><X className="h-5 w-5" /></button>
         <div className="px-5 pb-3 pt-5">
           <Link href="/dashboard" className="brutal-brand"><BrandMark size={28} /><span className="brutal-brand__name">{t.appName}</span></Link>
         </div>
