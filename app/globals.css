@@ -204,6 +204,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .brutal-main { min-height: calc(100dvh - 57px); }
   .brutal-main > div { padding: 1.25rem 1rem !important; }
 }
+/* 窄手機（360 寬）：平台分頁列可橫滑、按鈕縮窄，不撐破畫面 */
+@media (max-width: 420px) { .accounts-bar .compose-segment { max-width: 100%; overflow-x: auto; } .brutal-main .compose-segment button { padding: 0.4rem 0.7rem; white-space: nowrap; } }
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) { .brutal-sidebar { transition: none; } }
 
 @media (prefers-reduced-motion: reduce) {

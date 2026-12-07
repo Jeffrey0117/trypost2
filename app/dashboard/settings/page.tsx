@@ -283,7 +283,7 @@ export default function SettingsPage() {
 
         <div className="mt-4">
           <label className="block text-sm font-medium mb-2">{ui('Active days')}</label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {[{n: 0, d: '日'}, {n: 1, d: '一'}, {n: 2, d: '二'}, {n: 3, d: '三'}, {n: 4, d: '四'}, {n: 5, d: '五'}, {n: 6, d: '六'}].map((day) => (
               <button
                 key={day.n}
