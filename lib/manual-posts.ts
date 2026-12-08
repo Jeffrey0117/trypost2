@@ -1,11 +1,12 @@
-import { getDb, getSetting, logAudit } from './db';
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { getOrm, getSetting, logAudit } from './db';
 import { accountOwner, notifyOwner } from './push';
 import { publishPost, publishThreadsChain, type PublishOutcome } from './meta-publish';
+import { media as mediaTable, scheduledPosts as p, threadsAccounts as a, type PostStatus } from './schema';
 
 import type { Platform } from './accounts';
 import { splitMedia, type PostKind } from './post-media';
 import { reflowQueue } from './slots';
-import { parseReplies } from './post-replies';
 import { reconcileInterruptedPosts } from './publish-reconcile';
 
 // What each platform accepts in one post.
@@ -19,7 +20,7 @@ export const PLATFORM_LIMITS: Record<Platform, { label: string; maxText: number;
 // Videos can take Meta several minutes to process, so give a publish attempt plenty of time before calling it stuck.
 const STALE_PUBLISHING_MS = 30 * 60 * 1000;
 
-export type ScheduledPostStatus = 'scheduled' | 'publishing' | 'posted' | 'failed' | 'unknown' | 'cancelled';
+export type ScheduledPostStatus = PostStatus;
 
 export interface ScheduledPost {
   id: number;
@@ -43,6 +44,9 @@ export interface ScheduledPost {
   posted_at: number | null;
 }
 
+/** A calendar row: the post without its follow-up comments. */
+export type CalendarPost = Omit<ScheduledPost, 'replies' | 'reply_error'>;
+
 export function validatePostInput(input: { accountId: unknown; text: unknown; scheduledAt: unknown; platform?: Platform; mediaCount?: number; videoSeconds?: number; kind?: PostKind }): { accountId: number; text: string; scheduledAt: number | null } | { error: string } {
   const accountId = Number(input.accountId);
   if (!Number.isInteger(accountId) || accountId <= 0) return { error: '請選一個帳號' };
@@ -64,191 +68,194 @@ export function validatePostInput(input: { accountId: unknown; text: unknown; sc
 }
 
 // Every function taking ownerId only touches posts whose account belongs to that owner.
-const OWNED = 'account_id IN (SELECT id FROM threads_accounts WHERE owner_id = ?)';
+const ownedBy = (ownerId: string) => inArray(p.accountId, getOrm().select({ id: a.id }).from(a).where(eq(a.ownerId, ownerId)));
+// Only a post that has not gone out can be changed.
+const changeable = inArray(p.status, ['scheduled', 'failed', 'unknown']);
+const changed = (result: { changes: number | bigint }) => Number(result.changes) > 0;
+
+/** The columns a post list shows, named the way the pages and the API read them. */
+const calendarFields = {
+  id: p.id, account_id: p.accountId, username: a.username, platform: a.platform, text: p.text, media: p.media, kind: p.kind,
+  queued: p.queued, scheduled_at: p.scheduledAt, status: p.status, threads_url: p.threadsUrl, error: p.error,
+  created_at: p.createdAt, posted_at: p.postedAt,
+};
+// Same order as before the move, so the API's JSON does not change.
+const { created_at, posted_at, ...beforeReplies } = calendarFields;
+const postFields = { ...beforeReplies, replies: p.replies, reply_error: p.replyError, created_at, posted_at };
+
+/** How long a stored video is (0 if unknown), so a words-only edit of a YouTube post still counts as "has a video". */
+function videoLength(name: string | undefined): number {
+  if (!name) return 0;
+  return getOrm().select({ duration: mediaTable.duration }).from(mediaTable).where(eq(mediaTable.name, name)).get()?.duration ?? 0;
+}
+
+function queueInfo(id: number) {
+  return getOrm().select({ account_id: p.accountId, queued: p.queued, scheduled_at: p.scheduledAt }).from(p).where(eq(p.id, id)).get();
+}
 
 export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number, media: string[] = [], kind: PostKind = 'post', queued = false, replies: string[] = []): number {
-  const db = getDb();
-  const owned = db.prepare('SELECT 1 FROM threads_accounts WHERE id = ? AND owner_id = ?').get(accountId, ownerId);
+  const orm = getOrm();
+  const owned = orm.select({ id: a.id }).from(a).where(and(eq(a.id, accountId), eq(a.ownerId, ownerId))).get();
   if (!owned) throw new Error('找不到這個帳號');
-  const result = db.prepare('INSERT INTO scheduled_posts (account_id, text, media, kind, queued, replies, scheduled_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(accountId, text, JSON.stringify(media), kind, queued ? 1 : 0, JSON.stringify(replies), scheduledAt, 'scheduled', Date.now());
-  return Number(result.lastInsertRowid);
+  const row = orm.insert(p).values({
+    accountId, text, media, kind, queued: queued ? 1 : 0, replies, scheduledAt, status: 'scheduled', createdAt: Date.now(),
+  }).returning({ id: p.id }).get();
+  return row.id;
 }
 
 export function listScheduledPosts(ownerId: string, limit = 200): ScheduledPost[] {
-  const rows = getDb().prepare(`
-    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.kind, p.queued, p.scheduled_at, p.status, p.threads_url, p.error, p.replies, p.reply_error, p.created_at, p.posted_at
-    FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
-    WHERE p.status <> 'cancelled' AND a.owner_id = ?
-    ORDER BY CASE WHEN p.status IN ('scheduled', 'publishing') THEN 0 ELSE 1 END, p.scheduled_at DESC
-    LIMIT ?
-  `).all(ownerId, limit) as unknown as (Omit<ScheduledPost, 'media' | 'replies'> & { media: string; replies: string })[];
-  return rows.map(row => ({ ...row, media: parseMedia(row.media), replies: parseReplies(row.replies) }));
-}
-
-function parseMedia(value: string | null): string[] {
-  try {
-    const parsed = JSON.parse(value || '[]');
-    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
-  } catch {
-    return [];
-  }
+  return getOrm().select(postFields).from(p).innerJoin(a, eq(a.id, p.accountId))
+    .where(and(sql`${p.status} <> 'cancelled'`, eq(a.ownerId, ownerId)))
+    .orderBy(sql`CASE WHEN ${p.status} IN ('scheduled', 'publishing') THEN 0 ELSE 1 END`, desc(p.scheduledAt))
+    .limit(limit)
+    .all();
 }
 
 export function ownedPostInfo(ownerId: string, id: number): { platform: Platform; mediaCount: number; videoSeconds: number; kind: PostKind } | null {
-  const db = getDb();
-  const row = db.prepare(`SELECT p.media, p.kind, a.platform FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id WHERE p.id = ? AND a.owner_id = ?`)
-    .get(id, ownerId) as { media: string; kind: PostKind; platform: Platform } | undefined;
+  const row = getOrm().select({ media: p.media, kind: p.kind, platform: a.platform }).from(p).innerJoin(a, eq(a.id, p.accountId))
+    .where(and(eq(p.id, id), eq(a.ownerId, ownerId))).get();
   if (!row) return null;
-  const media = parseMedia(row.media);
-  const video = splitMedia(media).video;
-  // the stored video's length, so a words-only edit of a YouTube post still counts as "has a video"
-  const videoSeconds = video ? (db.prepare('SELECT duration FROM media WHERE name = ?').get(video) as { duration: number | null } | undefined)?.duration ?? 0 : 0;
-  return { platform: row.platform, mediaCount: media.length, videoSeconds, kind: row.kind };
+  return { platform: row.platform, mediaCount: row.media.length, videoSeconds: videoLength(splitMedia(row.media).video), kind: row.kind };
 }
 
 export function getOwnedPosts(ownerId: string, ids: number[]): { id: number; status: string; error: string | null; threads_url: string | null; scheduled_at: number }[] {
   if (ids.length === 0) return [];
-  return getDb().prepare(`SELECT id, status, error, threads_url, scheduled_at FROM scheduled_posts WHERE id IN (${ids.map(() => '?').join(',')}) AND ${OWNED}`)
-    .all(...ids, ownerId) as unknown as { id: number; status: string; error: string | null; threads_url: string | null; scheduled_at: number }[];
+  return getOrm().select({ id: p.id, status: p.status, error: p.error, threads_url: p.threadsUrl, scheduled_at: p.scheduledAt }).from(p)
+    .where(and(inArray(p.id, ids), ownedBy(ownerId))).all();
 }
 
 /** Removes a post that has not gone out. Posted ones stay as history. */
 export function cancelScheduledPost(ownerId: string, id: number): boolean {
-  const db = getDb();
-  const row = db.prepare('SELECT account_id, queued, scheduled_at FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; queued: number; scheduled_at: number } | undefined;
-  const result = db.prepare(`UPDATE scheduled_posts SET status = 'cancelled' WHERE id = ? AND status IN ('scheduled', 'failed', 'unknown') AND ${OWNED}`).run(id, ownerId);
+  const row = queueInfo(id);
+  const done = changed(getOrm().update(p).set({ status: 'cancelled' }).where(and(eq(p.id, id), changeable, ownedBy(ownerId))).run());
   // The ones behind it move up (每隔 N: into its slot).
-  if (result.changes > 0 && row?.queued) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
-  return result.changes > 0;
+  if (done && row?.queued) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
+  return done;
 }
 
 /** 排程中「每隔 N 重排」: the account switches to 每隔 N (with its quiet hours) and every waiting post joins the line
  *  in the order they were written — the earliest time stays the start (or goes soon if that passed), the rest follow N apart.
  *  From now on 加入排程 appends N after the last one. */
 export function respaceScheduledPosts(ownerId: string, accountId: number, gapMinutes: number, quietStart: number, quietEnd: number, now = Date.now()): number {
-  const db = getDb();
-  const owned = db.prepare('UPDATE threads_accounts SET queue_gap = ?, quiet_start = ?, quiet_end = ?, updated_at = ? WHERE id = ? AND owner_id = ?')
-    .run(gapMinutes, quietStart, quietEnd, now, accountId, ownerId);
-  if (owned.changes === 0) return 0;
-  db.prepare("UPDATE scheduled_posts SET queued = 1 WHERE account_id = ? AND status = 'scheduled'").run(accountId);
+  const orm = getOrm();
+  const owned = orm.update(a).set({ queueGap: gapMinutes, quietStart, quietEnd, updatedAt: now })
+    .where(and(eq(a.id, accountId), eq(a.ownerId, ownerId))).run();
+  if (!changed(owned)) return 0;
+  orm.update(p).set({ queued: 1 }).where(and(eq(p.accountId, accountId), eq(p.status, 'scheduled'))).run();
   return reflowQueue(accountId, now, undefined, true);
 }
 
 /** Edit the words and/or the time. A queued post whose time is changed by hand leaves the queue, and the ones
  *  behind it move up into its slot. Same time = only the words changed, it keeps its place. */
 export function updateScheduledPost(ownerId: string, id: number, text: string, scheduledAt: number, replies?: string[], media?: string[]): boolean {
-  const db = getDb();
-  const row = db.prepare('SELECT account_id, queued, scheduled_at FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; queued: number; scheduled_at: number } | undefined;
+  const row = queueInfo(id);
   const leavesQueue = !!row?.queued && row.scheduled_at !== scheduledAt;
-  const result = db.prepare(`UPDATE scheduled_posts SET text = ?, scheduled_at = ?, status = 'scheduled', error = NULL, queued = ? WHERE id = ? AND status IN ('scheduled', 'failed', 'unknown') AND ${OWNED}`)
-    .run(text, scheduledAt, leavesQueue ? 0 : (row?.queued ?? 0), id, ownerId);
-  if (result.changes > 0 && replies) db.prepare('UPDATE scheduled_posts SET replies = ? WHERE id = ?').run(JSON.stringify(replies), id);
-  if (result.changes > 0 && media) db.prepare('UPDATE scheduled_posts SET media = ? WHERE id = ?').run(JSON.stringify(media), id);
-  if (result.changes > 0 && leavesQueue && row) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
-  return result.changes > 0;
+  const done = changed(getOrm().update(p).set({
+    text, scheduledAt, status: 'scheduled', error: null, queued: leavesQueue ? 0 : (row?.queued ?? 0),
+    // left out = keep what the post has
+    ...(replies ? { replies } : {}),
+    ...(media ? { media } : {}),
+  }).where(and(eq(p.id, id), changeable, ownedBy(ownerId))).run());
+  if (done && leavesQueue && row) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
+  return done;
 }
 
 /** 串文: the post is up, now its follow-ups. A failure is noted on the post (and pushed), the post stays. */
 async function sendThreadReplies(id: number, accountId: number, rootId: string, replies: string[]): Promise<void> {
   if (replies.length === 0) return;
   const problem = await publishThreadsChain(accountId, rootId, replies).catch((error: unknown) => (error instanceof Error ? error.message : '留言發送出錯'));
-  getDb().prepare('UPDATE scheduled_posts SET reply_error = ? WHERE id = ?').run(problem, id);
+  getOrm().update(p).set({ replyError: problem }).where(eq(p.id, id)).run();
   if (!problem) return;
   const owner = accountOwner(accountId);
   if (owner) void notifyOwner(owner, { title: '貼文發了，留言沒接完', body: problem.slice(0, 180) });
 }
 
 async function publishOne(id: number): Promise<void> {
-  const db = getDb();
-  const claimed = db.prepare("UPDATE scheduled_posts SET status = 'publishing', attempted_at = ?, publish_sent_at = NULL WHERE id = ? AND status = 'scheduled'").run(Date.now(), id);
-  if (claimed.changes === 0) return;
-  const row = db.prepare('SELECT account_id, text, media, kind, replies FROM scheduled_posts WHERE id = ?').get(id) as { account_id: number; text: string; media: string; kind: PostKind; replies: string };
+  const orm = getOrm();
+  const claimed = orm.update(p).set({ status: 'publishing', attemptedAt: Date.now(), publishSentAt: null })
+    .where(and(eq(p.id, id), eq(p.status, 'scheduled'))).run();
+  if (!changed(claimed)) return;
+  const row = orm.select({ account_id: p.accountId, text: p.text, media: p.media, kind: p.kind, replies: p.replies }).from(p).where(eq(p.id, id)).get();
+  if (!row) return;
 
   let outcome: PublishOutcome;
   try {
-    outcome = await publishPost(row.account_id, row.text, parseMedia(row.media), row.kind,
-      () => { db.prepare('UPDATE scheduled_posts SET publish_sent_at = ? WHERE id = ?').run(Date.now(), id); });
+    outcome = await publishPost(row.account_id, row.text, row.media, row.kind,
+      () => { orm.update(p).set({ publishSentAt: Date.now() }).where(eq(p.id, id)).run(); });
   } catch (error) {
     outcome = { posted: false, error: error instanceof Error ? error.message : '發文時出錯', uncertain: false };
   }
 
   if (outcome.posted) {
-    db.prepare("UPDATE scheduled_posts SET status = 'posted', threads_id = ?, threads_url = ?, posted_at = ?, error = NULL WHERE id = ?")
-      .run(outcome.threadsId, outcome.url, Date.now(), id);
+    orm.update(p).set({ status: 'posted', threadsId: outcome.threadsId, threadsUrl: outcome.url, postedAt: Date.now(), error: null }).where(eq(p.id, id)).run();
     logAudit('manual_post_published', `id=${id}`);
-    await sendThreadReplies(id, row.account_id, outcome.threadsId, parseReplies(row.replies));
+    await sendThreadReplies(id, row.account_id, outcome.threadsId, row.replies);
     return;
   }
   const status = outcome.uncertain ? 'unknown' : 'failed';
-  db.prepare('UPDATE scheduled_posts SET status = ?, error = ? WHERE id = ?').run(status, outcome.error, id);
+  orm.update(p).set({ status, error: outcome.error }).where(eq(p.id, id)).run();
   logAudit('manual_post_failed', `id=${id} ${status}`);
   const owner = accountOwner(row.account_id);
   if (owner) void notifyOwner(owner, { title: status === 'unknown' ? '不確定有沒有發出' : '發文失敗', body: outcome.error.slice(0, 180) });
 }
 
+/** Where to go check by hand, for a post whose send was cut off: the account's platform, by name. */
+const platformName = sql<string>`(SELECT CASE platform WHEN 'instagram' THEN 'Instagram' WHEN 'youtube' THEN 'YouTube' ELSE 'Threads' END FROM threads_accounts WHERE id = scheduled_posts.account_id)`;
 
 /** Publishes every scheduled post that is due. Safe to call often, even while an earlier pass is still running. */
 export async function publishDuePosts(onlyId?: number): Promise<void> {
   if (getSetting('kill_switch') === 'true') return;
-  const db = getDb();
-  {
-    // A crash or restart mid-publish leaves the row in 'publishing'. If the final publish request was never sent,
-    // nothing went out: put it back to go again. If it was sent, we cannot know, so flag it instead of resending.
-    // Sends cut off right after the final request: check the platform first (found → posted, long gone → again).
-    await reconcileInterruptedPosts().catch(() => undefined);
-    const stale = Date.now() - STALE_PUBLISHING_MS;
-    db.prepare("UPDATE scheduled_posts SET status = 'scheduled' WHERE status = 'publishing' AND attempted_at < ? AND publish_sent_at IS NULL").run(stale);
-    db.prepare(`UPDATE scheduled_posts SET status = 'unknown', error = '發文中途中斷，請到 ' || (SELECT CASE platform WHEN 'instagram' THEN 'Instagram' WHEN 'youtube' THEN 'YouTube' ELSE 'Threads' END FROM threads_accounts WHERE id = scheduled_posts.account_id) || ' 確認有沒有發出'
-      WHERE status = 'publishing' AND attempted_at < ?`).run(stale);
-    const due = onlyId !== undefined
-      ? db.prepare("SELECT id FROM scheduled_posts WHERE id = ? AND status = 'scheduled'").all(onlyId) as { id: number }[]
-      : db.prepare("SELECT id FROM scheduled_posts WHERE status = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at LIMIT 20").all(Date.now()) as { id: number }[];
-    // Posts are claimed one by one (status scheduled → publishing), so overlapping passes never send twice,
-    // and a video Meta takes minutes to process does not hold up the others.
-    await Promise.all(due.map(({ id }) => publishOne(id)));
-  }
+  const orm = getOrm();
+  // A crash or restart mid-publish leaves the row in 'publishing'. If the final publish request was never sent,
+  // nothing went out: put it back to go again. If it was sent, we cannot know, so flag it instead of resending.
+  // Sends cut off right after the final request: check the platform first (found → posted, long gone → again).
+  await reconcileInterruptedPosts().catch(() => undefined);
+  const stale = Date.now() - STALE_PUBLISHING_MS;
+  const stuck = and(eq(p.status, 'publishing'), lt(p.attemptedAt, stale));
+  orm.update(p).set({ status: 'scheduled' }).where(and(stuck, isNull(p.publishSentAt))).run();
+  orm.update(p).set({ status: 'unknown', error: sql`'發文中途中斷，請到 ' || ${platformName} || ' 確認有沒有發出'` }).where(stuck).run();
+  const due = onlyId !== undefined
+    ? orm.select({ id: p.id }).from(p).where(and(eq(p.id, onlyId), eq(p.status, 'scheduled'))).all()
+    : orm.select({ id: p.id }).from(p).where(and(eq(p.status, 'scheduled'), sql`${p.scheduledAt} <= ${Date.now()}`)).orderBy(asc(p.scheduledAt)).limit(20).all();
+  // Posts are claimed one by one (status scheduled → publishing), so overlapping passes never send twice,
+  // and a video Meta takes minutes to process does not hold up the others.
+  await Promise.all(due.map(({ id }) => publishOne(id)));
 }
 
 /** Calendar view for the owner's own tools: every post (any status but cancelled) whose time falls in [from, to). */
-export function listPostsInRange(ownerId: string, from: number, to: number, limit = 1000): ScheduledPost[] {
-  const rows = getDb().prepare(`
-    SELECT p.id, p.account_id, a.username, a.platform, p.text, p.media, p.kind, p.queued, p.scheduled_at, p.status, p.threads_url, p.error, p.created_at, p.posted_at
-    FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
-    WHERE p.status <> 'cancelled' AND a.owner_id = ? AND COALESCE(p.posted_at, p.scheduled_at) >= ? AND COALESCE(p.posted_at, p.scheduled_at) < ?
-    ORDER BY COALESCE(p.posted_at, p.scheduled_at)
-    LIMIT ?
-  `).all(ownerId, from, to, limit) as unknown as (Omit<ScheduledPost, 'media'> & { media: string })[];
-  return rows.map(row => ({ ...row, media: parseMedia(row.media) }));
+export function listPostsInRange(ownerId: string, from: number, to: number, limit = 1000): CalendarPost[] {
+  const when = sql`COALESCE(${p.postedAt}, ${p.scheduledAt})`;
+  return getOrm().select(calendarFields).from(p).innerJoin(a, eq(a.id, p.accountId))
+    .where(and(sql`${p.status} <> 'cancelled'`, eq(a.ownerId, ownerId), sql`${when} >= ${from}`, sql`${when} < ${to}`))
+    .orderBy(when)
+    .limit(limit)
+    .all();
 }
 
 /** Move a not-yet-sent (or failed) post to a new time, keeping its text. "now" = due immediately. */
 export function reschedulePost(ownerId: string, id: number, scheduledAt: number): boolean {
-  const result = getDb().prepare(`UPDATE scheduled_posts SET scheduled_at = ?, queued = 0, status = 'scheduled', error = NULL WHERE id = ? AND status IN ('scheduled', 'failed') AND ${OWNED}`)
-    .run(scheduledAt, id, ownerId);
-  return result.changes > 0;
+  return changed(getOrm().update(p).set({ scheduledAt, queued: 0, status: 'scheduled', error: null })
+    .where(and(eq(p.id, id), inArray(p.status, ['scheduled', 'failed']), ownedBy(ownerId))).run());
 }
 
 /**
  * "Also post this to Threads / IG": the same text and media, right now, on the owner's account with the same
  * username on the other platform (Jeff connects both sides of each brand). Returns the new post id.
+ * media: pictures/video added in the 也發到 dialog (already checked as the owner's), used instead of the post's own.
  */
-/** media: pictures/video added in the 也發到 dialog (already checked as the owner's), used instead of the post's own. */
 export function crossPost(ownerId: string, postId: number, mediaOverride?: string[], textOverride?: string): { id: number; platform: Platform; username: string } | { error: string } {
-  const db = getDb();
-  const src = db.prepare(`SELECT p.text, p.media, p.kind, a.platform, a.username FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
-    WHERE p.id = ? AND a.owner_id = ?`).get(postId, ownerId) as { text: string; media: string; kind: PostKind; platform: Platform; username: string } | undefined;
+  const orm = getOrm();
+  const src = orm.select({ text: p.text, media: p.media, kind: p.kind, platform: a.platform, username: a.username }).from(p).innerJoin(a, eq(a.id, p.accountId))
+    .where(and(eq(p.id, postId), eq(a.ownerId, ownerId))).get();
   if (!src) return { error: '找不到這篇' };
   if (src.kind === 'story') return { error: '限時動態不能轉發' };
   if (src.platform === 'youtube') return { error: 'YouTube 的片不能轉發' };
   const other: Platform = src.platform === 'instagram' ? 'threads' : 'instagram';
-  const target = db.prepare('SELECT id, username FROM threads_accounts WHERE owner_id = ? AND platform = ? AND lower(username) = lower(?)')
-    .get(ownerId, other, src.username) as { id: number; username: string } | undefined;
+  const target = orm.select({ id: a.id, username: a.username }).from(a)
+    .where(and(eq(a.ownerId, ownerId), eq(a.platform, other), sql`lower(${a.username}) = lower(${src.username})`)).get();
   if (!target) return { error: `沒有連 ${other === 'threads' ? 'Threads' : 'IG'} 的 @${src.username}` };
-  const media = mediaOverride?.length ? mediaOverride : parseMedia(src.media);
-  const videoName = splitMedia(media).video;
-  const video = videoName ? (db.prepare('SELECT duration FROM media WHERE name = ?').get(videoName) as { duration: number | null } | undefined)?.duration ?? 0 : 0;
-  const input = validatePostInput({ accountId: target.id, text: textOverride ?? src.text, scheduledAt: null, platform: other, mediaCount: media.length, videoSeconds: video });
+  const media = mediaOverride?.length ? mediaOverride : src.media;
+  const input = validatePostInput({ accountId: target.id, text: textOverride ?? src.text, scheduledAt: null, platform: other, mediaCount: media.length, videoSeconds: videoLength(splitMedia(media).video) });
   if ('error' in input) return { error: input.error };
   const id = createScheduledPost(ownerId, target.id, input.text, Date.now(), media);
   logAudit('manual_post_crossposted', `from=${postId} to=${id}`);

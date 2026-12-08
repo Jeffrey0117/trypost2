@@ -14,13 +14,15 @@
     "test:queue": "tsx scripts/test-queue-edit.ts",
     "test:thread": "tsx scripts/test-thread-replies.ts",
     "test:youtube": "tsx scripts/test-youtube.ts",
-    "test:emoji": "tsx scripts/test-emoji-row.ts"
+    "test:emoji": "tsx scripts/test-emoji-row.ts",
+    "test:posts": "tsx scripts/test-manual-posts.ts"
   },
   "dependencies": {
     "axios": "^1.20.0",
     "bcryptjs": "^3.0.3",
     "cookie": "^2.0.1",
     "dotenv": "^18.0.7",
+    "drizzle-orm": "1.0.0-rc.6",
     "jsonwebtoken": "^9.0.3",
     "jwks-verify-kit": "github:Jeffrey0117/jwks-verify-kit#v0.4.5",
     "lucide-react": "^1.55.0",

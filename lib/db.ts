@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
 import path from 'path';
 import fs from 'fs';
 
@@ -585,3 +586,10 @@ export function logAudit(action: string, details?: string, database?: DatabaseSy
 }
 
 export default getDb;
+
+// Drizzle 用同一條連線: 改成 Drizzle 的模組 (目前是排程發文 lib/manual-posts.ts) 和還在手寫 SQL 的模組共用一個資料庫。
+let orm: NodeSQLiteDatabase | undefined;
+export function getOrm(): NodeSQLiteDatabase {
+  if (!orm) orm = drizzle({ client: getDb() });
+  return orm;
+}
