@@ -520,6 +520,29 @@ function initPublishingTables(d: DatabaseSync): void {
   if (!postCols.some(c => c.name === 'reply_error')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN reply_error TEXT');
   // When the final, irreversible publish request was sent (NULL = it never got that far, so a retry cannot double-post).
   if (!postCols.some(c => c.name === 'publish_sent_at')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN publish_sent_at INTEGER');
+  // 矩陣頁 (lib/matrix.ts)
+  d.exec(`
+    CREATE TABLE IF NOT EXISTS matrix_brands (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      UNIQUE(owner_id, name)
+    );
+    CREATE TABLE IF NOT EXISTS matrix_entries (
+      brand_id INTEGER NOT NULL REFERENCES matrix_brands(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      link TEXT NOT NULL DEFAULT '',
+      custom INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT '待確認',
+      handle TEXT NOT NULL DEFAULT '',
+      url TEXT NOT NULL DEFAULT '',
+      account_id INTEGER REFERENCES threads_accounts(id) ON DELETE SET NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (brand_id, name)
+    );
+  `);
 }
 
 // threads_accounts now also holds Instagram accounts (threads_user_id = the platform's user id).

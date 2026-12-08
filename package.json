@@ -17,7 +17,8 @@
     "test:emoji": "tsx scripts/test-emoji-row.ts",
     "test:posts": "tsx scripts/test-manual-posts.ts",
     "test:accounts": "tsx scripts/test-accounts.ts",
-    "test:autoreply": "tsx scripts/test-auto-reply-store.ts"
+    "test:autoreply": "tsx scripts/test-auto-reply-store.ts",
+    "test:matrix": "tsx scripts/test-matrix.ts"
   },
   "dependencies": {
     "axios": "^1.20.0",

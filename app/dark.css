@@ -48,3 +48,5 @@ html[data-theme="dark"] .post-kind { background: #380e20 !important; color: #e1a
 html[data-theme="dark"] .ins-warn { background: #33270c !important; color: #ccba9e !important; }
 html[data-theme="dark"] .composer__queued { background: #10381e !important; color: #aac2b2 !important; }
 html[data-theme="dark"] .composer__warn { background: #36240c !important; color: #d3bba4 !important; }
+html[data-theme="dark"] .brutal-main .matrix-status[data-kind="open"] { background: #14381a !important; color: #aac7b1 !important; }
+html[data-theme="dark"] .brutal-main .matrix-status[data-kind="wait"] { background: #33270c !important; color: #d3c09e !important; }

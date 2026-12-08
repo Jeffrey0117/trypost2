@@ -908,3 +908,43 @@ a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underl
 .preview-story__media img, .preview-story__media video { max-width: 100%; max-height: 100%; object-fit: contain; }
 .preview-story header { position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
 .composer__warn { margin: 0; border-radius: 8px; background: #fff4e5; padding: 0.55rem 0.75rem; font-size: 0.8rem; line-height: 1.55; color: #8a4b0f; }
+
+/* ---------- 矩陣 (app/dashboard/matrix) ---------- */
+.matrix-lead { margin: -0.75rem 0 1.25rem; color: var(--muted); font-size: 0.9rem; }
+.matrix-brand { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--muted); font-size: 0.9rem; }
+.matrix-mini { color: var(--muted); font-size: 0.8rem; }
+.matrix-warn { color: #8a5a00; }
+.matrix-note { min-height: 1.25rem; margin: 0 0 0.5rem; color: var(--muted); font-size: 0.85rem; }
+.matrix-sheet { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.matrix-sheet table { min-width: 560px; table-layout: fixed; }
+.matrix-sheet thead th { padding: 0.6rem 0.8rem; }
+.matrix-sheet thead th:nth-child(1) { width: 26%; }
+.matrix-sheet thead th:nth-child(2) { width: 22%; }
+.matrix-sheet tbody th, .matrix-sheet tbody td { padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+.matrix-sheet tbody tr:last-child th, .matrix-sheet tbody tr:last-child td { border-bottom: 0; }
+.brutal-main .matrix-sheet tbody th { color: var(--ink) !important; font-size: 0.9rem; font-weight: 600 !important; background: transparent !important; border-bottom: 1px solid var(--line) !important; }
+.brutal-main .matrix-sheet tbody th a { color: var(--muted) !important; }
+.matrix-name { display: block; overflow-wrap: anywhere; }
+.matrix-sheet a.matrix-mini { display: inline-block; margin-top: 0.2rem; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+.brutal-main .matrix-status { width: 100%; }
+.brutal-main .matrix-status[data-kind="open"] { background: #eaf5ec !important; color: #1f6b33 !important; }
+.brutal-main .matrix-status[data-kind="wait"] { background: #fbf4e4 !important; color: #8a5a00 !important; }
+.matrix-fields { display: flex; gap: 0.5rem; }
+.matrix-fields input { min-width: 0; width: 100%; }
+.matrix-under { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.3rem; }
+.brutal-main .matrix-pick { padding: 0.2rem 0.5rem; font-size: 0.8rem; color: var(--muted) !important; }
+.matrix-linked { display: flex; align-items: center; gap: 0.6rem; min-height: 2.2rem; }
+.matrix-linked a { color: var(--ink); font-weight: 500; }
+.matrix-empty { padding: 1.25rem; text-align: center; color: var(--muted); }
+.matrix-import { margin-top: 1.25rem; padding: 0.75rem 1rem; background: var(--card); }
+.matrix-import p { margin: 0.5rem 0; }
+@media (max-width: 650px) {
+  .matrix-fields { flex-direction: column; gap: 0.3rem; }
+  .matrix-sheet table { min-width: 0; }
+  .matrix-sheet thead th:nth-child(1) { width: 28%; }
+  .matrix-sheet thead th:nth-child(2) { width: 30%; }
+  .matrix-sheet tbody th, .matrix-sheet tbody td, .matrix-sheet thead th { padding: 0.5rem 0.4rem; }
+  .brutal-main .matrix-status { padding: 0.4rem 0.3rem; font-size: 0.8rem; }
+  .matrix-linked { flex-wrap: wrap; gap: 0.35rem; }
+  .matrix-linked a { overflow-wrap: anywhere; }
+}

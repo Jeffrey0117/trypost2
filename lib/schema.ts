@@ -108,3 +108,26 @@ export const seenComments = sqliteTable('seen_comments', {
   commentedAt: integer('commented_at').notNull(),
   seenAt: integer('seen_at').notNull(),
 });
+
+// 矩陣頁: a brand per row of matrix_brands, and what was saved for each of its platforms.
+export const matrixBrands = sqliteTable('matrix_brands', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  ownerId: text('owner_id').notNull(),
+  name: text('name').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+/** PRIMARY KEY (brand_id, name) in initDB; account_id is set to NULL when that PooPi account is removed. */
+export const matrixEntries = sqliteTable('matrix_entries', {
+  brandId: integer('brand_id').notNull(),
+  name: text('name').notNull(),
+  /** custom platforms only: their official link ('' for catalog rows) */
+  link: text('link').notNull().default(''),
+  custom: integer('custom', { mode: 'boolean' }).notNull().default(false),
+  status: text('status').notNull().default('待確認'),
+  handle: text('handle').notNull().default(''),
+  url: text('url').notNull().default(''),
+  accountId: integer('account_id'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
