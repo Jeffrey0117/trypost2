@@ -1,4 +1,6 @@
-import { getDb, logAudit } from './db';
+import { and, asc, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
+import { getOrm, logAudit } from './db';
+import { scheduledPosts, threadsAccounts as a } from './schema';
 import { decrypt, encrypt, shouldRefreshThreadsToken } from './threads-api';
 import { refreshLongLivedToken } from './threads-oauth';
 import { refreshInstagramToken } from './instagram-oauth';
@@ -33,51 +35,59 @@ export interface ThreadsAccount {
   updated_at: number;
 }
 
-const PUBLIC_COLUMNS = 'id, platform, threads_user_id, username, display_name, avatar_url, persona, post_slots, queue_gap, quiet_start, quiet_end, stats_error, expires_at, created_at, updated_at';
+/** Everything about an account except its token, named the way the pages and the API read it. */
+const publicFields = {
+  id: a.id, platform: a.platform, threads_user_id: a.threadsUserId, username: a.username, display_name: a.displayName, avatar_url: a.avatarUrl,
+  persona: a.persona, post_slots: a.postSlots, queue_gap: a.queueGap, quiet_start: a.quietStart, quiet_end: a.quietEnd, stats_error: a.statsError,
+  expires_at: a.expiresAt, created_at: a.createdAt, updated_at: a.updatedAt,
+};
+const mine = (ownerId: string, id: number) => and(eq(a.id, id), eq(a.ownerId, ownerId));
+const changed = (result: { changes: number | bigint }) => Number(result.changes) > 0;
+
 export const MAX_PERSONA_LENGTH = 2000;
 
 export function upsertAccount(ownerId: string, input: { platform?: Platform; threadsUserId: string; username: string; token: string; expiresAt: number | null }): ThreadsAccount {
-  const db = getDb();
   const now = Date.now();
   const platform = input.platform ?? 'threads';
-  db.prepare(`
-    INSERT INTO threads_accounts (owner_id, platform, threads_user_id, username, encrypted_token, expires_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(owner_id, platform, threads_user_id) DO UPDATE SET username = excluded.username, encrypted_token = excluded.encrypted_token,
-      expires_at = excluded.expires_at, updated_at = excluded.updated_at, stats_error = ''
-  `).run(ownerId, platform, input.threadsUserId, input.username, encrypt(input.token), input.expiresAt, now, now);
+  // Reconnecting the same account keeps its row and settings; only the name, token and expiry are new.
+  const account = getOrm().insert(a)
+    .values({ ownerId, platform, threadsUserId: input.threadsUserId, username: input.username, encryptedToken: encrypt(input.token), expiresAt: input.expiresAt, createdAt: now, updatedAt: now })
+    .onConflictDoUpdate({
+      target: [a.ownerId, a.platform, a.threadsUserId],
+      set: { username: sql`excluded.username`, encryptedToken: sql`excluded.encrypted_token`, expiresAt: sql`excluded.expires_at`, updatedAt: sql`excluded.updated_at`, statsError: '' },
+    })
+    .returning(publicFields)
+    .get();
   logAudit('account_connected', `owner=${ownerId} ${platform} @${input.username}`);
-  return db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM threads_accounts WHERE owner_id = ? AND platform = ? AND threads_user_id = ?`)
-    .get(ownerId, platform, input.threadsUserId) as unknown as ThreadsAccount;
+  return account;
 }
 
 export function listAccounts(ownerId: string): ThreadsAccount[] {
-  return getDb().prepare(`SELECT ${PUBLIC_COLUMNS} FROM threads_accounts WHERE owner_id = ? ORDER BY platform DESC, created_at`)
-    .all(ownerId) as unknown as ThreadsAccount[];
+  return getOrm().select(publicFields).from(a).where(eq(a.ownerId, ownerId)).orderBy(desc(a.platform), asc(a.createdAt)).all();
 }
 
 export function setPersona(ownerId: string, id: number, persona: string): boolean {
-  const result = getDb().prepare('UPDATE threads_accounts SET persona = ?, updated_at = ? WHERE id = ? AND owner_id = ?').run(persona, Date.now(), id, ownerId);
-  return result.changes > 0;
+  return changed(getOrm().update(a).set({ persona, updatedAt: Date.now() }).where(mine(ownerId, id)).run());
 }
 
 /** 一天幾篇、幾點 for one account (stored as "09:00,13:00,21:00"); saving it switches the account back from 每隔 N. */
 export function setPostSlots(ownerId: string, id: number, slots: string): boolean {
-  const result = getDb().prepare('UPDATE threads_accounts SET post_slots = ?, queue_gap = 0, updated_at = ? WHERE id = ? AND owner_id = ?').run(slots, Date.now(), id, ownerId);
-  return result.changes > 0;
+  return changed(getOrm().update(a).set({ postSlots: slots, queueGap: 0, updatedAt: Date.now() }).where(mine(ownerId, id)).run());
 }
 
 export function ownsAccount(ownerId: string, accountId: number): boolean {
-  return Boolean(getDb().prepare('SELECT 1 FROM threads_accounts WHERE id = ? AND owner_id = ?').get(accountId, ownerId));
+  return Boolean(getOrm().select({ id: a.id }).from(a).where(mine(ownerId, accountId)).get());
 }
 
 export function removeAccount(ownerId: string, id: number): boolean {
-  const db = getDb();
-  const row = db.prepare('SELECT username, platform FROM threads_accounts WHERE id = ? AND owner_id = ?').get(id, ownerId) as { username: string; platform: string } | undefined;
+  const orm = getOrm();
+  const row = orm.select({ username: a.username, platform: a.platform }).from(a).where(mine(ownerId, id)).get();
   if (!row) return false;
-  db.prepare("UPDATE scheduled_posts SET status = 'cancelled', error = ? WHERE account_id = ? AND status = 'scheduled'").run('帳號已移除', id);
-  db.prepare('DELETE FROM auto_reply_rules WHERE account_id = ? AND owner_id = ?').run(id, ownerId);
-  db.prepare('DELETE FROM threads_accounts WHERE id = ? AND owner_id = ?').run(id, ownerId);
+  orm.update(scheduledPosts).set({ status: 'cancelled', error: '帳號已移除' })
+    .where(and(eq(scheduledPosts.accountId, id), eq(scheduledPosts.status, 'scheduled'))).run();
+  // auto_reply_rules is not in the Drizzle schema yet (the next step moves it), so this one stays SQL.
+  orm.run(sql`DELETE FROM auto_reply_rules WHERE account_id = ${id} AND owner_id = ${ownerId}`);
+  orm.delete(a).where(mine(ownerId, id)).run();
   logAudit('account_removed', `owner=${ownerId} ${row.platform} @${row.username}`);
   return true;
 }
@@ -86,25 +96,25 @@ export interface AccountToken { token: string; platform: Platform; userId: strin
 
 /** Internal (publisher only): a usable access token for the account, refreshed when close to expiry. */
 export async function getAccountToken(id: number): Promise<AccountToken | { error: string }> {
-  const db = getDb();
-  const row = db.prepare('SELECT platform, threads_user_id, username, encrypted_token, expires_at FROM threads_accounts WHERE id = ?')
-    .get(id) as { platform: Platform; threads_user_id: string; username: string; encrypted_token: string; expires_at: number | null } | undefined;
+  const orm = getOrm();
+  const row = orm.select({ platform: a.platform, userId: a.threadsUserId, username: a.username, encryptedToken: a.encryptedToken, expiresAt: a.expiresAt })
+    .from(a).where(eq(a.id, id)).get();
   if (!row) return { error: '找不到這個帳號，可能已經移除' };
 
   let token: string;
   try {
-    token = decrypt(row.encrypted_token);
+    token = decrypt(row.encryptedToken);
   } catch {
     return { error: '權杖解不開，請重新連線這個帳號' };
   }
-  const base = { platform: row.platform, userId: row.threads_user_id, username: row.username };
+  const base = { platform: row.platform, userId: row.userId, username: row.username };
   // YouTube stores the refresh token; each use trades it for a one-hour access token.
   if (row.platform === 'youtube') {
     const access = await youtubeAccessToken(token);
     return 'error' in access ? { error: `@${row.username} ${access.error}` } : { token: access.access_token, ...base };
   }
-  if (row.expires_at && row.expires_at <= Date.now()) return { error: `@${row.username} 的授權過期了，請重新連線` };
-  if (!shouldRefreshThreadsToken(row.expires_at ?? undefined)) return { token, ...base };
+  if (row.expiresAt && row.expiresAt <= Date.now()) return { error: `@${row.username} 的授權過期了，請重新連線` };
+  if (!shouldRefreshThreadsToken(row.expiresAt ?? undefined)) return { token, ...base };
 
   const refreshed = row.platform === 'instagram' ? await refreshInstagramToken(token) : await refreshLongLivedToken(token);
   if ('error' in refreshed || !refreshed.access_token || !refreshed.expires_in) {
@@ -112,8 +122,7 @@ export async function getAccountToken(id: number): Promise<AccountToken | { erro
     return { token, ...base };
   }
   const expiresAt = Date.now() + refreshed.expires_in * 1000;
-  db.prepare('UPDATE threads_accounts SET encrypted_token = ?, expires_at = ?, updated_at = ? WHERE id = ?')
-    .run(encrypt(refreshed.access_token), expiresAt, Date.now(), id);
+  orm.update(a).set({ encryptedToken: encrypt(refreshed.access_token), expiresAt, updatedAt: Date.now() }).where(eq(a.id, id)).run();
   return { token: refreshed.access_token, ...base };
 }
 
@@ -122,8 +131,8 @@ export async function getAccountToken(id: number): Promise<AccountToken | { erro
  * Run daily: renews every token that is inside the refresh window.
  */
 export async function refreshExpiringTokens(): Promise<void> {
-  const rows = getDb().prepare('SELECT id, expires_at FROM threads_accounts WHERE expires_at IS NOT NULL AND expires_at > ?').all(Date.now()) as { id: number; expires_at: number }[];
+  const rows = getOrm().select({ id: a.id, expiresAt: a.expiresAt }).from(a).where(and(isNotNull(a.expiresAt), gt(a.expiresAt, Date.now()))).all();
   for (const row of rows) {
-    if (shouldRefreshThreadsToken(row.expires_at)) await getAccountToken(row.id);
+    if (row.expiresAt !== null && shouldRefreshThreadsToken(row.expiresAt)) await getAccountToken(row.id);
   }
 }

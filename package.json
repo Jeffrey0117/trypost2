@@ -15,7 +15,8 @@
     "test:thread": "tsx scripts/test-thread-replies.ts",
     "test:youtube": "tsx scripts/test-youtube.ts",
     "test:emoji": "tsx scripts/test-emoji-row.ts",
-    "test:posts": "tsx scripts/test-manual-posts.ts"
+    "test:posts": "tsx scripts/test-manual-posts.ts",
+    "test:accounts": "tsx scripts/test-accounts.ts"
   },
   "dependencies": {
     "axios": "^1.20.0",
