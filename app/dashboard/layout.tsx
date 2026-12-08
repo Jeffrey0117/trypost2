@@ -102,7 +102,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
         <button type="button" className="mobile-bar__new" onClick={() => openComposer()} disabled={!accounts?.length}><Plus className="h-4 w-4" />發布</button>
       </header>
       {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
-      <aside className={`brutal-sidebar flex shrink-0 flex-col${menuOpen ? ' is-open' : ''}`}>
+      <aside className={`brutal-sidebar flex shrink-0 flex-col ${menuOpen ? 'is-open' : ''}`}>
         <button type="button" className="sidebar-close" aria-label="關閉選單" onClick={() => setMenuOpen(false)}><X className="h-5 w-5" /></button>
         <div className="px-5 pb-3 pt-5">
           <Link href="/dashboard" className="brutal-brand"><BrandMark size={28} /><span className="brutal-brand__name">{t.appName}</span></Link>
