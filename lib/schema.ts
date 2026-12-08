@@ -67,3 +67,44 @@ export const media = sqliteTable('media', {
   createdAt: integer('created_at').notNull(),
   duration: real('duration'),
 });
+
+// 自動回覆: rules (per account, optionally one post), the log of every comment a rule handled, and every comment read.
+export const autoReplyRules = sqliteTable('auto_reply_rules', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  ownerId: text('owner_id').notNull(),
+  accountId: integer('account_id').notNull(),
+  // stored as 1 / 0; Drizzle turns it into true / false
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  keywords: stringList('keywords').notNull().default([]),
+  replies: stringList('replies').notNull().default([]),
+  dmText: text('dm_text').notNull().default(''),
+  oncePerUser: integer('once_per_user', { mode: 'boolean' }).notNull().default(true),
+  lastError: text('last_error'),
+  /** Only comments made after this are answered (set again when the rule is switched back on). */
+  activeSince: integer('active_since').notNull(),
+  createdAt: integer('created_at').notNull(),
+  /** A rule for one post (made from the composer): scheduled_posts.id; null = every recent post. */
+  postId: integer('post_id'),
+});
+
+export type ReplyStatus = 'pending' | 'skipped' | 'sent' | 'partial' | 'failed';
+
+/** UNIQUE(rule_id, comment_id) in initDB: a comment is handled once per rule. */
+export const autoReplyLog = sqliteTable('auto_reply_log', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  ruleId: integer('rule_id').notNull(),
+  commentId: text('comment_id').notNull(),
+  commenter: text('commenter').notNull(),
+  commentText: text('comment_text').notNull().default(''),
+  status: text('status').$type<ReplyStatus>().notNull(),
+  error: text('error'),
+  createdAt: integer('created_at').notNull(),
+});
+
+/** PRIMARY KEY (account_id, comment_id) in initDB. */
+export const seenComments = sqliteTable('seen_comments', {
+  accountId: integer('account_id').notNull(),
+  commentId: text('comment_id').notNull(),
+  commentedAt: integer('commented_at').notNull(),
+  seenAt: integer('seen_at').notNull(),
+});

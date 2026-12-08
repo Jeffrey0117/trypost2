@@ -1,6 +1,8 @@
 import { getAccountToken, type AccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
-import { getDb, logAudit } from './db';
+import { and, eq } from 'drizzle-orm';
+import { getOrm, logAudit } from './db';
+import { scheduledPosts, seenComments } from './schema';
 import { accountOwner, notifyOwner } from './push';
 import {
   alreadyRepliedTo, claimComment, commentMatches, finishComment, listEnabledRules, setRuleError, type AutoReplyRule,
@@ -111,9 +113,10 @@ async function runRule(rule: AutoReplyRule): Promise<void> {
     // A rule made for one post watches only that post, once it has gone out.
     let postIds: string[];
     if (rule.post_id) {
-      const post = getDb().prepare("SELECT threads_id FROM scheduled_posts WHERE id = ? AND account_id = ? AND status = 'posted'").get(rule.post_id, rule.account_id) as { threads_id: string | null } | undefined;
-      if (!post?.threads_id) return;
-      postIds = [post.threads_id];
+      const post = getOrm().select({ threadsId: scheduledPosts.threadsId }).from(scheduledPosts)
+        .where(and(eq(scheduledPosts.id, rule.post_id), eq(scheduledPosts.accountId, rule.account_id), eq(scheduledPosts.status, 'posted'))).get();
+      if (!post?.threadsId) return;
+      postIds = [post.threadsId];
     } else {
       postIds = await latestPosts(account);
     }
@@ -151,7 +154,7 @@ async function notifyOwnerOfRule(accountId: number, text: string): Promise<void>
 /** Every comment we read (for the overview: comments vs replied, and when people comment). Duplicates ignored. */
 function recordSeen(accountId: number, comment: Comment): void {
   if (!Number.isFinite(comment.timestamp)) return;
-  getDb().prepare('INSERT OR IGNORE INTO seen_comments (account_id, comment_id, commented_at, seen_at) VALUES (?, ?, ?, ?)').run(accountId, comment.id, comment.timestamp, Date.now());
+  getOrm().insert(seenComments).values({ accountId, commentId: comment.id, commentedAt: comment.timestamp, seenAt: Date.now() }).onConflictDoNothing().run();
 }
 
 let running = false;

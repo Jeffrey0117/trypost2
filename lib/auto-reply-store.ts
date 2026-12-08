@@ -1,5 +1,7 @@
-import { getDb, logAudit } from './db';
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { getOrm, logAudit } from './db';
 import { ownsAccount } from './accounts';
+import { autoReplyLog as log, autoReplyRules as r, scheduledPosts as p, threadsAccounts as a } from './schema';
 
 // Auto-reply rules: "when someone comments on this account's posts (optionally containing a keyword), reply / DM them".
 // Every query is scoped by owner. Only comments made after a rule was switched on are answered, never the backlog.
@@ -25,35 +27,22 @@ export interface AutoReplyRule {
   post_text: string | null;
 }
 
-interface RuleRow {
-  id: number; account_id: number; username: string; platform: 'threads' | 'instagram'; enabled: number; keywords: string;
-  replies: string; dm_text: string; once_per_user: number; last_error: string | null; active_since: number;
-  post_id: number | null; post_text: string | null;
-}
-
-const parseList = (json: string): string[] => {
-  try { const v = JSON.parse(json); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; } catch { return []; }
+/** A rule as the pages read it: with its account's name and, for a one-post rule, that post's words. */
+const ruleFields = {
+  id: r.id, account_id: r.accountId, username: a.username, platform: sql<'threads' | 'instagram'>`${a.platform}`, enabled: r.enabled,
+  keywords: r.keywords, replies: r.replies, dm_text: r.dmText, once_per_user: r.oncePerUser, last_error: r.lastError, active_since: r.activeSince,
+  post_id: r.postId, post_text: p.text,
 };
-
-const toRule = (row: RuleRow): AutoReplyRule => ({
-  ...row,
-  enabled: row.enabled === 1,
-  once_per_user: row.once_per_user === 1,
-  keywords: parseList(row.keywords),
-  replies: parseList(row.replies),
-});
-
-const SELECT = `SELECT r.id, r.account_id, a.username, a.platform, r.enabled, r.keywords, r.replies, r.dm_text, r.once_per_user, r.last_error, r.active_since,
-  r.post_id, (SELECT p.text FROM scheduled_posts p WHERE p.id = r.post_id) AS post_text
-  FROM auto_reply_rules r JOIN threads_accounts a ON a.id = r.account_id`;
+const rules = () => getOrm().select(ruleFields).from(r).innerJoin(a, eq(a.id, r.accountId)).leftJoin(p, eq(p.id, r.postId));
+const ruleOf = (ownerId: string, id: number) => and(eq(r.id, id), eq(r.ownerId, ownerId));
 
 export function listRules(ownerId: string): AutoReplyRule[] {
-  return (getDb().prepare(`${SELECT} WHERE r.owner_id = ? ORDER BY r.created_at`).all(ownerId) as unknown as RuleRow[]).map(toRule);
+  return rules().where(eq(r.ownerId, ownerId)).orderBy(asc(r.createdAt)).all();
 }
 
 /** Internal (runner only): every switched-on rule, all owners. */
 export function listEnabledRules(): AutoReplyRule[] {
-  return (getDb().prepare(`${SELECT} WHERE r.enabled = 1`).all() as unknown as RuleRow[]).map(toRule);
+  return rules().where(eq(r.enabled, true)).all();
 }
 
 export interface RuleInput { id?: number; accountId: number; enabled: boolean; keywords: string[]; replies: string[]; dmText: string; oncePerUser: boolean; postId?: number }
@@ -82,46 +71,50 @@ export function parseRuleInput(body: Record<string, unknown> | null): RuleInput 
 
 export function saveRule(ownerId: string, input: RuleInput): AutoReplyRule | { error: string } {
   if (!ownsAccount(ownerId, input.accountId)) return { error: '找不到這個帳號' };
-  const db = getDb();
-  const platform = (db.prepare('SELECT platform FROM threads_accounts WHERE id = ?').get(input.accountId) as { platform: string }).platform;
-  const dmText = platform === 'instagram' ? input.dmText : '';
+  const orm = getOrm();
+  const account = orm.select({ platform: a.platform }).from(a).where(eq(a.id, input.accountId)).get();
+  const dmText = account?.platform === 'instagram' ? input.dmText : '';
   if (input.replies.length === 0 && !dmText) return { error: 'Threads 不能私訊，要填公開回覆' };
   const now = Date.now();
-  const values = [input.accountId, input.enabled ? 1 : 0, JSON.stringify(input.keywords), JSON.stringify(input.replies), dmText, input.oncePerUser ? 1 : 0];
+  const values = { accountId: input.accountId, enabled: input.enabled, keywords: input.keywords, replies: input.replies, dmText, oncePerUser: input.oncePerUser };
 
   if (input.id === undefined) {
-    const res = db.prepare(`INSERT INTO auto_reply_rules (account_id, enabled, keywords, replies, dm_text, once_per_user, owner_id, active_since, created_at, post_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, ownerId, now, now, input.postId ?? null);
-    logAudit('auto_reply_created', `owner=${ownerId} rule=${res.lastInsertRowid}`);
-    return getRule(ownerId, Number(res.lastInsertRowid))!;
+    const made = orm.insert(r).values({ ...values, ownerId, activeSince: now, createdAt: now, postId: input.postId ?? null }).returning({ id: r.id }).get();
+    logAudit('auto_reply_created', `owner=${ownerId} rule=${made.id}`);
+    return getRule(ownerId, made.id)!;
   }
   const before = getRule(ownerId, input.id);
   if (!before) return { error: '找不到這條規則' };
   // Switching back on starts fresh: comments that arrived while it was off are not answered.
   const activeSince = !before.enabled && input.enabled ? now : before.active_since;
-  db.prepare(`UPDATE auto_reply_rules SET account_id = ?, enabled = ?, keywords = ?, replies = ?, dm_text = ?, once_per_user = ?, active_since = ?, last_error = NULL
-    WHERE id = ? AND owner_id = ?`).run(...values, activeSince, input.id, ownerId);
+  orm.update(r).set({ ...values, activeSince, lastError: null }).where(ruleOf(ownerId, input.id)).run();
   return getRule(ownerId, input.id)!;
 }
 
 export function getRule(ownerId: string, id: number): AutoReplyRule | null {
-  const row = getDb().prepare(`${SELECT} WHERE r.id = ? AND r.owner_id = ?`).get(id, ownerId) as unknown as RuleRow | undefined;
-  return row ? toRule(row) : null;
+  return rules().where(ruleOf(ownerId, id)).get() ?? null;
 }
 
+/** The rule and its log go together, or neither does. */
 export function deleteRule(ownerId: string, id: number): boolean {
-  const db = getDb();
-  const res = db.prepare('DELETE FROM auto_reply_rules WHERE id = ? AND owner_id = ?').run(id, ownerId);
-  if (res.changes > 0) db.prepare('DELETE FROM auto_reply_log WHERE rule_id = ?').run(id);
-  return res.changes > 0;
+  return getOrm().transaction(tx => {
+    const gone = Number(tx.delete(r).where(ruleOf(ownerId, id)).run().changes) > 0;
+    if (gone) tx.delete(log).where(eq(log.ruleId, id)).run();
+    return gone;
+  });
 }
 
 export interface ReplyLogEntry { id: number; rule_id: number; username: string; platform: string; commenter: string; comment_text: string; status: string; error: string | null; created_at: number }
 
 export function listLog(ownerId: string, limit = 30): ReplyLogEntry[] {
-  return getDb().prepare(`SELECT l.id, l.rule_id, a.username, a.platform, l.commenter, l.comment_text, l.status, l.error, l.created_at
-    FROM auto_reply_log l JOIN auto_reply_rules r ON r.id = l.rule_id JOIN threads_accounts a ON a.id = r.account_id
-    WHERE r.owner_id = ? AND l.status != 'skipped' ORDER BY l.created_at DESC LIMIT ?`).all(ownerId, limit) as unknown as ReplyLogEntry[];
+  return getOrm().select({
+    id: log.id, rule_id: log.ruleId, username: a.username, platform: a.platform, commenter: log.commenter, comment_text: log.commentText,
+    status: log.status, error: log.error, created_at: log.createdAt,
+  }).from(log).innerJoin(r, eq(r.id, log.ruleId)).innerJoin(a, eq(a.id, r.accountId))
+    .where(and(eq(r.ownerId, ownerId), ne(log.status, 'skipped')))
+    .orderBy(desc(log.createdAt))
+    .limit(limit)
+    .all();
 }
 
 /** Does this comment trigger the rule? No keywords = every comment. Any one keyword is enough, case-insensitive. */
@@ -133,26 +126,33 @@ export function commentMatches(rule: Pick<AutoReplyRule, 'keywords'>, text: stri
 
 /** Claim a comment for a rule. False when it was already handled (the unique key makes this safe across overlapping runs). */
 export function claimComment(ruleId: number, commentId: string, commenter: string, text: string, status: 'pending' | 'skipped'): boolean {
-  return getDb().prepare(`INSERT OR IGNORE INTO auto_reply_log (rule_id, comment_id, commenter, comment_text, status, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(ruleId, commentId, commenter, text.slice(0, 300), status, Date.now()).changes > 0;
+  const result = getOrm().insert(log).values({ ruleId, commentId, commenter, commentText: text.slice(0, 300), status, createdAt: Date.now() })
+    .onConflictDoNothing().run();
+  return Number(result.changes) > 0;
 }
 
 export function alreadyRepliedTo(ruleId: number, commenter: string): boolean {
-  return Boolean(getDb().prepare("SELECT 1 FROM auto_reply_log WHERE rule_id = ? AND commenter = ? AND status IN ('sent', 'pending', 'partial')").get(ruleId, commenter));
+  return Boolean(getOrm().select({ id: log.id }).from(log)
+    .where(and(eq(log.ruleId, ruleId), eq(log.commenter, commenter), inArray(log.status, ['sent', 'pending', 'partial']))).get());
 }
 
 export function finishComment(ruleId: number, commentId: string, status: 'sent' | 'partial' | 'failed', error: string | null): void {
-  getDb().prepare('UPDATE auto_reply_log SET status = ?, error = ? WHERE rule_id = ? AND comment_id = ?').run(status, error, ruleId, commentId);
+  getOrm().update(log).set({ status, error }).where(and(eq(log.ruleId, ruleId), eq(log.commentId, commentId))).run();
 }
 
 export function setRuleError(ruleId: number, error: string | null): void {
-  getDb().prepare('UPDATE auto_reply_rules SET last_error = ? WHERE id = ?').run(error, ruleId);
+  getOrm().update(r).set({ lastError: error }).where(eq(r.id, ruleId)).run();
 }
 
 /** Per account: how many rules are switched on, and how many comments were answered in total. */
 export function autoReplyStats(ownerId: string): { account_id: number; rules: number; replied: number }[] {
-  return getDb().prepare(`SELECT r.account_id,
-      SUM(CASE WHEN r.enabled = 1 THEN 1 ELSE 0 END) AS rules,
-      (SELECT COUNT(*) FROM auto_reply_log l JOIN auto_reply_rules r2 ON r2.id = l.rule_id WHERE r2.account_id = r.account_id AND l.status IN ('sent', 'partial')) AS replied
-    FROM auto_reply_rules r WHERE r.owner_id = ? GROUP BY r.account_id`).all(ownerId) as unknown as { account_id: number; rules: number; replied: number }[];
+  return getOrm().select({
+    account_id: r.accountId,
+    // SQLite totals come back as BigInt; mapWith(Number) keeps them plain numbers (JSON cannot hold a BigInt)
+    rules: sql<number>`SUM(CASE WHEN ${r.enabled} = 1 THEN 1 ELSE 0 END)`.mapWith(Number),
+    // written out as auto_reply_rules.account_id: Drizzle prints ${r.accountId} without its table, and inside this
+    // subquery that would mean r2 itself (every account would get the same total)
+    // answered = sent or partly sent, by any of the account's rules (switched on or not)
+    replied: sql<number>`(SELECT COUNT(*) FROM auto_reply_log l JOIN auto_reply_rules r2 ON r2.id = l.rule_id WHERE r2.account_id = auto_reply_rules.account_id AND l.status IN ('sent', 'partial'))`.mapWith(Number),
+  }).from(r).where(eq(r.ownerId, ownerId)).groupBy(r.accountId).all();
 }

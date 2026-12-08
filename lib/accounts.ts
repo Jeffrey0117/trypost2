@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import { getOrm, logAudit } from './db';
-import { scheduledPosts, threadsAccounts as a } from './schema';
+import { autoReplyRules, scheduledPosts, threadsAccounts as a } from './schema';
 import { decrypt, encrypt, shouldRefreshThreadsToken } from './threads-api';
 import { refreshLongLivedToken } from './threads-oauth';
 import { refreshInstagramToken } from './instagram-oauth';
@@ -85,8 +85,7 @@ export function removeAccount(ownerId: string, id: number): boolean {
   if (!row) return false;
   orm.update(scheduledPosts).set({ status: 'cancelled', error: '帳號已移除' })
     .where(and(eq(scheduledPosts.accountId, id), eq(scheduledPosts.status, 'scheduled'))).run();
-  // auto_reply_rules is not in the Drizzle schema yet (the next step moves it), so this one stays SQL.
-  orm.run(sql`DELETE FROM auto_reply_rules WHERE account_id = ${id} AND owner_id = ${ownerId}`);
+  orm.delete(autoReplyRules).where(and(eq(autoReplyRules.accountId, id), eq(autoReplyRules.ownerId, ownerId))).run();
   orm.delete(a).where(mine(ownerId, id)).run();
   logAudit('account_removed', `owner=${ownerId} ${row.platform} @${row.username}`);
   return true;
