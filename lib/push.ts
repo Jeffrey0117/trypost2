@@ -1,5 +1,7 @@
 import * as webpush from 'web-push';
-import { getDb, getSetting, setSetting } from './db';
+import { and, eq, sql } from 'drizzle-orm';
+import { getOrm, getSetting, setSetting } from './db';
+import { pushSubscriptions as s, threadsAccounts } from './schema';
 
 // Browser push notifications: the owner opts in per browser, and gets told when something needs them
 // (a post failed, auto-reply needs re-authorising). Keys are generated once and kept in settings.
@@ -25,23 +27,27 @@ export function parseSubscription(value: unknown): PushSubscriptionInput | null 
   return { endpoint: v.endpoint, keys: { p256dh: v.keys.p256dh, auth: v.keys.auth } };
 }
 
+/** The same browser signing in as someone else moves to them. */
 export function saveSubscription(ownerId: string, sub: PushSubscriptionInput): void {
-  getDb().prepare(`INSERT INTO push_subscriptions (endpoint, owner_id, keys, created_at) VALUES (?, ?, ?, ?)
-    ON CONFLICT(endpoint) DO UPDATE SET owner_id = excluded.owner_id, keys = excluded.keys`).run(sub.endpoint, ownerId, JSON.stringify(sub.keys), Date.now());
+  getOrm().insert(s).values({ endpoint: sub.endpoint, ownerId, keys: JSON.stringify(sub.keys), createdAt: Date.now() })
+    .onConflictDoUpdate({ target: s.endpoint, set: { ownerId: sql`excluded.owner_id`, keys: sql`excluded.keys` } })
+    .run();
 }
 
+const ownSubscription = (ownerId: string, endpoint: string) => and(eq(s.endpoint, endpoint), eq(s.ownerId, ownerId));
+
 export function removeSubscription(ownerId: string, endpoint: string): void {
-  getDb().prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND owner_id = ?').run(endpoint, ownerId);
+  getOrm().delete(s).where(ownSubscription(ownerId, endpoint)).run();
 }
 
 export function hasSubscription(ownerId: string, endpoint: string): boolean {
-  return Boolean(getDb().prepare('SELECT 1 FROM push_subscriptions WHERE endpoint = ? AND owner_id = ?').get(endpoint, ownerId));
+  return Boolean(getOrm().select({ endpoint: s.endpoint }).from(s).where(ownSubscription(ownerId, endpoint)).get());
 }
 
 /** Best effort: never throws. Subscriptions the browser has dropped (404/410) are removed. */
 export async function notifyOwner(ownerId: string, message: { title: string; body: string; url?: string }): Promise<void> {
   try {
-    const rows = getDb().prepare('SELECT endpoint, keys FROM push_subscriptions WHERE owner_id = ?').all(ownerId) as { endpoint: string; keys: string }[];
+    const rows = getOrm().select({ endpoint: s.endpoint, keys: s.keys }).from(s).where(eq(s.ownerId, ownerId)).all();
     if (rows.length === 0) return;
     const keys = vapidKeys();
     const subject = process.env.APP_PUBLIC_URL || 'https://localhost';
@@ -51,7 +57,7 @@ export async function notifyOwner(ownerId: string, message: { title: string; bod
         await webpush.sendNotification({ endpoint: row.endpoint, keys: JSON.parse(row.keys) }, payload, { vapidDetails: { subject, ...keys }, TTL: 24 * 3600 });
       } catch (error) {
         const status = (error as { statusCode?: number }).statusCode;
-        if (status === 404 || status === 410) getDb().prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(row.endpoint);
+        if (status === 404 || status === 410) getOrm().delete(s).where(eq(s.endpoint, row.endpoint)).run();
       }
     }));
   } catch {
@@ -61,6 +67,5 @@ export async function notifyOwner(ownerId: string, message: { title: string; bod
 
 /** Owner of an account (accounts carry owner_id). */
 export function accountOwner(accountId: number): string | null {
-  const row = getDb().prepare('SELECT owner_id FROM threads_accounts WHERE id = ?').get(accountId) as { owner_id: string } | undefined;
-  return row?.owner_id ?? null;
+  return getOrm().select({ ownerId: threadsAccounts.ownerId }).from(threadsAccounts).where(eq(threadsAccounts.id, accountId)).get()?.ownerId ?? null;
 }

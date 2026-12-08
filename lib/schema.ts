@@ -1,6 +1,6 @@
 // Drizzle 的表定義: 排程發文用到的三張表。表本身還是 lib/db.ts 的 initDB 建的 (CREATE TABLE + 補欄位),
 // 這裡只告訴 Drizzle 欄位長怎樣, 讓查詢有型別。欄位要跟 initDB 一致; 其他表還在用手寫 SQL。
-import { customType, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { customType, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { PostKind } from './post-media';
 
 /** A list of strings stored as JSON text. A broken value reads as an empty list instead of throwing. */
@@ -130,4 +130,30 @@ export const matrixEntries = sqliteTable('matrix_entries', {
   accountId: integer('account_id'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
+});
+
+// 成效: one follower count per account per Taipei day (PRIMARY KEY (account_id, day)), and the numbers of each post we published.
+export const accountFollowers = sqliteTable('account_followers', {
+  accountId: integer('account_id').notNull(),
+  day: text('day').notNull(),
+  followers: integer('followers').notNull(),
+  recordedAt: integer('recorded_at').notNull(),
+}, t => [primaryKey({ columns: [t.accountId, t.day] })]);
+
+export const postMetrics = sqliteTable('post_metrics', {
+  postId: integer('post_id').primaryKey(),
+  views: integer('views').notNull().default(0),
+  likes: integer('likes').notNull().default(0),
+  comments: integer('comments').notNull().default(0),
+  shares: integer('shares').notNull().default(0),
+  saves: integer('saves').notNull().default(0),
+  fetchedAt: integer('fetched_at').notNull(),
+});
+
+/** Browsers that asked for push notifications; keys is the browser's JSON. */
+export const pushSubscriptions = sqliteTable('push_subscriptions', {
+  endpoint: text('endpoint').primaryKey(),
+  ownerId: text('owner_id').notNull(),
+  keys: text('keys').notNull(),
+  createdAt: integer('created_at').notNull(),
 });

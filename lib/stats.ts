@@ -1,4 +1,6 @@
-import { getDb } from './db';
+import { and, count, eq, gte, inArray, ne, type SQL } from 'drizzle-orm';
+import { getOrm } from './db';
+import { autoReplyLog as log, autoReplyRules as r, scheduledPosts as p, seenComments, threadsAccounts as a } from './schema';
 
 // The overview page's numbers, all scoped to one owner. Days and hours are Taipei time (fixed +08:00, no DST).
 const TZ = 8 * 3600_000;
@@ -36,44 +38,46 @@ export function heatmapOf(times: number[]): number[][] {
 }
 
 export function ownerOverview(ownerId: string, now = Date.now()): Overview {
-  const db = getDb();
+  const orm = getOrm();
   const since30 = now - 30 * DAY;
-  const accountRows = db.prepare('SELECT id, expires_at FROM threads_accounts WHERE owner_id = ?').all(ownerId) as { id: number; expires_at: number | null }[];
-  const ids = accountRows.map(a => a.id);
-  const inIds = ids.length ? `(${ids.map(() => '?').join(',')})` : '(NULL)';
+  const accountRows = orm.select({ id: a.id, expires_at: a.expiresAt }).from(a).where(eq(a.ownerId, ownerId)).all();
+  // inArray with an empty list matches nothing, like the old "IN (NULL)"
+  const mine = inArray(p.accountId, accountRows.map(x => x.id));
 
-  const count = (sql: string, ...args: unknown[]) => (db.prepare(sql).get(...(args as never[])) as { n: number }).n;
-  const posted = count(`SELECT COUNT(*) n FROM scheduled_posts WHERE status = 'posted' AND account_id IN ${inIds}`, ...ids);
-  const scheduled = count(`SELECT COUNT(*) n FROM scheduled_posts WHERE status IN ('scheduled','publishing') AND account_id IN ${inIds}`, ...ids);
-  const failed = count(`SELECT COUNT(*) n FROM scheduled_posts WHERE status IN ('failed','unknown') AND account_id IN ${inIds}`, ...ids);
-  const postedRows = db.prepare(`SELECT p.posted_at t, a.platform FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id
-    WHERE p.status = 'posted' AND p.posted_at >= ? AND a.owner_id = ?`).all(since30, ownerId) as { t: number; platform: string }[];
+  const postsWhere = (where: SQL | undefined) => orm.select({ n: count() }).from(p).where(and(mine, where)).get()?.n ?? 0;
+  const posted = postsWhere(eq(p.status, 'posted'));
+  const scheduled = postsWhere(inArray(p.status, ['scheduled', 'publishing']));
+  const failed = postsWhere(inArray(p.status, ['failed', 'unknown']));
+  const postedRows = orm.select({ t: p.postedAt, platform: a.platform }).from(p).innerJoin(a, eq(a.id, p.accountId))
+    .where(and(eq(p.status, 'posted'), gte(p.postedAt, since30), eq(a.ownerId, ownerId))).all();
 
-  const replyRows = db.prepare(`SELECT l.created_at t, l.status, l.rule_id FROM auto_reply_log l JOIN auto_reply_rules r ON r.id = l.rule_id
-    WHERE r.owner_id = ? AND l.created_at >= ? AND l.status != 'skipped'`).all(ownerId, since30) as { t: number; status: string; rule_id: number }[];
-  const sent = replyRows.filter(r => r.status === 'sent' || r.status === 'partial');
+  const replyRows = orm.select({ t: log.createdAt, status: log.status, rule_id: log.ruleId }).from(log).innerJoin(r, eq(r.id, log.ruleId))
+    .where(and(eq(r.ownerId, ownerId), gte(log.createdAt, since30), ne(log.status, 'skipped'))).all();
+  const sent = replyRows.filter(x => x.status === 'sent' || x.status === 'partial');
   const perRule = new Map<number, number>();
-  for (const r of sent) perRule.set(r.rule_id, (perRule.get(r.rule_id) ?? 0) + 1);
-  const ruleRows = db.prepare(`SELECT r.id, r.keywords, a.username, a.platform FROM auto_reply_rules r JOIN threads_accounts a ON a.id = r.account_id WHERE r.owner_id = ?`)
-    .all(ownerId) as { id: number; keywords: string; username: string; platform: string }[];
-  const topRules = ruleRows.map(r => ({ id: r.id, username: r.username, platform: r.platform, keywords: (() => { try { return JSON.parse(r.keywords) as string[]; } catch { return []; } })(), count: perRule.get(r.id) ?? 0 }))
-    .filter(r => r.count > 0).sort((a, b) => b.count - a.count).slice(0, 5);
-  const commentTimes = (db.prepare(`SELECT commented_at t FROM seen_comments WHERE commented_at >= ? AND account_id IN ${inIds}`).all(since30, ...ids) as { t: number }[]).map(r => r.t);
+  for (const x of sent) perRule.set(x.rule_id, (perRule.get(x.rule_id) ?? 0) + 1);
+  const ruleRows = orm.select({ id: r.id, keywords: r.keywords, username: a.username, platform: a.platform }).from(r).innerJoin(a, eq(a.id, r.accountId))
+    .where(eq(r.ownerId, ownerId)).all();
+  const topRules = ruleRows.map(x => ({ id: x.id, username: x.username, platform: x.platform, keywords: x.keywords, count: perRule.get(x.id) ?? 0 }))
+    .filter(x => x.count > 0).sort((x, y) => y.count - x.count).slice(0, 5);
+  const commentTimes = orm.select({ t: seenComments.commentedAt }).from(seenComments)
+    .where(and(gte(seenComments.commentedAt, since30), inArray(seenComments.accountId, accountRows.map(x => x.id)))).all().map(x => x.t);
+  const rulesOn = orm.select({ n: count() }).from(r).where(and(eq(r.ownerId, ownerId), eq(r.enabled, true))).get()?.n ?? 0;
 
   return {
-    accounts: { total: accountRows.length, expired: accountRows.filter(a => a.expires_at !== null && a.expires_at <= now).length },
+    accounts: { total: accountRows.length, expired: accountRows.filter(x => x.expires_at !== null && x.expires_at <= now).length },
     posts: {
       posted, scheduled, failed,
-      daily: countByDay(postedRows.map(r => r.t), now, 30),
-      byPlatform: { threads: postedRows.filter(r => r.platform === 'threads').length, instagram: postedRows.filter(r => r.platform === 'instagram').length },
+      daily: countByDay(postedRows.map(x => x.t ?? 0), now, 30),
+      byPlatform: { threads: postedRows.filter(x => x.platform === 'threads').length, instagram: postedRows.filter(x => x.platform === 'instagram').length },
     },
     replies: {
-      rules: count('SELECT COUNT(*) n FROM auto_reply_rules WHERE owner_id = ? AND enabled = 1', ownerId),
-      replied24h: sent.filter(r => r.t >= now - DAY).length,
+      rules: rulesOn,
+      replied24h: sent.filter(x => x.t >= now - DAY).length,
       replied30d: sent.length,
-      failed30d: replyRows.filter(r => r.status === 'failed').length,
+      failed30d: replyRows.filter(x => x.status === 'failed').length,
       comments30d: commentTimes.length,
-      daily: countByDay(sent.map(r => r.t), now, 30),
+      daily: countByDay(sent.map(x => x.t), now, 30),
       topRules,
     },
     heatmap: heatmapOf(commentTimes),

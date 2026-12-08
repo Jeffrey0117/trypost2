@@ -1,4 +1,6 @@
-import { getDb, logAudit } from './db';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { getOrm, logAudit } from './db';
+import { accountFollowers, postMetrics as m, scheduledPosts as p, threadsAccounts as a } from './schema';
 import { getAccountToken, type AccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
 
@@ -30,7 +32,7 @@ async function getJson(url: URL): Promise<Record<string, unknown>> {
 }
 
 function setStatsError(accountId: number, message: string): void {
-  getDb().prepare('UPDATE threads_accounts SET stats_error = ? WHERE id = ?').run(message.slice(0, 300), accountId);
+  getOrm().update(a).set({ statsError: message.slice(0, 300) }).where(eq(a.id, accountId)).run();
 }
 
 async function readFollowers(account: AccountToken): Promise<number> {
@@ -51,17 +53,18 @@ async function readFollowers(account: AccountToken): Promise<number> {
 
 /** Today's follower count for every account. Safe to run often: it overwrites today's row. */
 export async function recordFollowers(now = Date.now()): Promise<void> {
-  const db = getDb();
-  const rows = db.prepare("SELECT id FROM threads_accounts WHERE platform <> 'youtube'").all() as { id: number }[];
+  const orm = getOrm();
+  const rows = orm.select({ id: a.id }).from(a).where(ne(a.platform, 'youtube')).all();
   const day = taipeiDay(now);
   for (const { id } of rows) {
     const account = await getAccountToken(id);
     if ('error' in account) continue;
     try {
       const followers = await readFollowers(account);
-      db.prepare(`INSERT INTO account_followers (account_id, day, followers, recorded_at) VALUES (?, ?, ?, ?)
-        ON CONFLICT(account_id, day) DO UPDATE SET followers = excluded.followers, recorded_at = excluded.recorded_at`).run(id, day, followers, now);
-      db.prepare("UPDATE threads_accounts SET stats_error = '' WHERE id = ? AND stats_error <> ''").run(id);
+      orm.insert(accountFollowers).values({ accountId: id, day, followers, recordedAt: now })
+        .onConflictDoUpdate({ target: [accountFollowers.accountId, accountFollowers.day], set: { followers, recordedAt: now } })
+        .run();
+      orm.update(a).set({ statsError: '' }).where(and(eq(a.id, id), ne(a.statsError, ''))).run();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (isPermissionError(message)) setStatsError(id, message);
@@ -106,15 +109,18 @@ async function readPostNumbers(account: AccountToken, mediaId: string): Promise<
 
 /** Refreshes the numbers of posts published in the last 90 days, oldest reading first, a batch at a time. */
 export async function refreshPostMetrics(now = Date.now()): Promise<void> {
-  const db = getDb();
-  const due = db.prepare(`
-    SELECT p.id, p.account_id, p.threads_id FROM scheduled_posts p
-    LEFT JOIN post_metrics m ON m.post_id = p.id
-    WHERE p.status = 'posted' AND p.kind = 'post' AND p.threads_id IS NOT NULL AND p.posted_at >= ?
-      AND p.account_id IN (SELECT id FROM threads_accounts WHERE platform <> 'youtube')
-      AND (m.fetched_at IS NULL OR m.fetched_at < ?)
-    ORDER BY COALESCE(m.fetched_at, 0) LIMIT ?
-  `).all(now - METRICS_WINDOW_MS, now - METRICS_REFRESH_MS, METRICS_BATCH) as { id: number; account_id: number; threads_id: string }[];
+  const orm = getOrm();
+  const due = orm.select({ id: p.id, account_id: p.accountId, threads_id: sql<string>`${p.threadsId}` }).from(p)
+    .leftJoin(m, eq(m.postId, p.id))
+    .where(and(
+      eq(p.status, 'posted'), eq(p.kind, 'post'), isNotNull(p.threadsId), gte(p.postedAt, now - METRICS_WINDOW_MS),
+      inArray(p.accountId, orm.select({ id: a.id }).from(a).where(ne(a.platform, 'youtube'))),
+      // never read, or read more than 6 h ago
+      or(isNull(m.fetchedAt), lt(m.fetchedAt, now - METRICS_REFRESH_MS)),
+    ))
+    .orderBy(asc(sql`COALESCE(${m.fetchedAt}, 0)`))
+    .limit(METRICS_BATCH)
+    .all();
   const tokens = new Map<number, AccountToken | null>();
   const blocked = new Set<number>();
   for (const post of due) {
@@ -127,15 +133,14 @@ export async function refreshPostMetrics(now = Date.now()): Promise<void> {
     if (!account) continue;
     try {
       const n = await readPostNumbers(account, post.threads_id);
-      db.prepare(`INSERT INTO post_metrics (post_id, views, likes, comments, shares, saves, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(post_id) DO UPDATE SET views = excluded.views, likes = excluded.likes, comments = excluded.comments,
-          shares = excluded.shares, saves = excluded.saves, fetched_at = excluded.fetched_at`)
-        .run(post.id, n.views, n.likes, n.comments, n.shares, n.saves, now);
+      orm.insert(m).values({ postId: post.id, ...n, fetchedAt: now })
+        .onConflictDoUpdate({ target: m.postId, set: { ...n, fetchedAt: now } })
+        .run();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (isPermissionError(message)) { setStatsError(post.account_id, message); blocked.add(post.account_id); continue; }
       // A deleted post or a metric Meta no longer answers: remember we tried, so it does not block the queue.
-      db.prepare(`INSERT INTO post_metrics (post_id, fetched_at) VALUES (?, ?) ON CONFLICT(post_id) DO UPDATE SET fetched_at = excluded.fetched_at`).run(post.id, now);
+      orm.insert(m).values({ postId: post.id, fetchedAt: now }).onConflictDoUpdate({ target: m.postId, set: { fetchedAt: now } }).run();
     }
   }
 }

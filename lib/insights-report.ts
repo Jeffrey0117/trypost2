@@ -1,4 +1,6 @@
-import { getDb } from './db';
+import { and, asc, count, desc, eq, gte, lt, lte, min, sql } from 'drizzle-orm';
+import { getOrm } from './db';
+import { accountFollowers as f, autoReplyLog as log, autoReplyRules as r, postMetrics as m, scheduledPosts as p, threadsAccounts as a } from './schema';
 import { taipeiDay } from './insights';
 import type { Platform } from './accounts';
 
@@ -25,19 +27,23 @@ export interface Totals { posts: number; interactions: number; autoReplies: numb
 export interface PlatformRow { platform: Platform; posts: number; views: number; likes: number; comments: number; shares: number; saves: number }
 export interface FollowerCard { accountId: number; username: string; platform: Platform; avatar: string; current: number | null; change: number | null; since: string | null; series: { day: string; followers: number }[]; statsError: string }
 
-const OWNED_POSTS = `FROM scheduled_posts p JOIN threads_accounts a ON a.id = p.account_id LEFT JOIN post_metrics m ON m.post_id = p.id
-  WHERE a.owner_id = ? AND p.status = 'posted' AND p.posted_at >= ? AND p.posted_at < ?`;
+/** A column added up over the group; 0 when no post has numbers yet. Totals come back as BigInt, so mapWith(Number). */
+const total = (column: typeof m.views) => sql<number>`COALESCE(SUM(${column}), 0)`.mapWith(Number);
 
 function platformRows(ownerId: string, from: number, to: number): PlatformRow[] {
-  return getDb().prepare(`SELECT a.platform AS platform, COUNT(*) AS posts, COALESCE(SUM(m.views), 0) AS views, COALESCE(SUM(m.likes), 0) AS likes,
-    COALESCE(SUM(m.comments), 0) AS comments, COALESCE(SUM(m.shares), 0) AS shares, COALESCE(SUM(m.saves), 0) AS saves
-    ${OWNED_POSTS} GROUP BY a.platform ORDER BY a.platform DESC`).all(ownerId, from, to) as unknown as PlatformRow[];
+  return getOrm().select({
+    platform: a.platform, posts: count(), views: total(m.views), likes: total(m.likes), comments: total(m.comments), shares: total(m.shares), saves: total(m.saves),
+  }).from(p).innerJoin(a, eq(a.id, p.accountId)).leftJoin(m, eq(m.postId, p.id))
+    .where(and(eq(a.ownerId, ownerId), eq(p.status, 'posted'), gte(p.postedAt, from), lt(p.postedAt, to)))
+    .groupBy(a.platform)
+    .orderBy(desc(a.platform))
+    .all();
 }
 
 function totals(ownerId: string, from: number, to: number): Totals {
   const rows = platformRows(ownerId, from, to);
-  const replies = getDb().prepare(`SELECT COUNT(*) AS n FROM auto_reply_log l JOIN auto_reply_rules r ON r.id = l.rule_id JOIN threads_accounts a ON a.id = r.account_id
-    WHERE a.owner_id = ? AND l.status = 'sent' AND l.created_at >= ? AND l.created_at < ?`).get(ownerId, from, to) as { n: number };
+  const replies = getOrm().select({ n: count() }).from(log).innerJoin(r, eq(r.id, log.ruleId)).innerJoin(a, eq(a.id, r.accountId))
+    .where(and(eq(a.ownerId, ownerId), eq(log.status, 'sent'), gte(log.createdAt, from), lt(log.createdAt, to))).get() ?? { n: 0 };
   return {
     posts: rows.reduce((n, r) => n + r.posts, 0),
     interactions: rows.reduce((n, r) => n + r.likes + r.comments + r.shares + r.saves, 0),
@@ -46,14 +52,14 @@ function totals(ownerId: string, from: number, to: number): Totals {
 }
 
 function followerCards(ownerId: string, from: number, to: number): FollowerCard[] {
-  const db = getDb();
-  const accounts = db.prepare('SELECT id, username, platform, avatar_url, stats_error FROM threads_accounts WHERE owner_id = ? ORDER BY platform DESC, created_at')
-    .all(ownerId) as { id: number; username: string; platform: Platform; avatar_url: string; stats_error: string }[];
+  const orm = getOrm();
+  const accounts = orm.select({ id: a.id, username: a.username, platform: a.platform, avatar_url: a.avatarUrl, stats_error: a.statsError }).from(a)
+    .where(eq(a.ownerId, ownerId)).orderBy(desc(a.platform), asc(a.createdAt)).all();
   const fromDay = taipeiDay(from), toDay = taipeiDay(to - 1);
   return accounts.map(a => {
-    const series = db.prepare('SELECT day, followers FROM account_followers WHERE account_id = ? AND day >= ? AND day <= ? ORDER BY day')
-      .all(a.id, fromDay, toDay) as { day: string; followers: number }[];
-    const first = db.prepare('SELECT MIN(day) AS d FROM account_followers WHERE account_id = ?').get(a.id) as { d: string | null };
+    const series = orm.select({ day: f.day, followers: f.followers }).from(f)
+      .where(and(eq(f.accountId, a.id), gte(f.day, fromDay), lte(f.day, toDay))).orderBy(asc(f.day)).all();
+    const first = orm.select({ d: min(f.day) }).from(f).where(eq(f.accountId, a.id)).get() ?? { d: null };
     const current = series.length ? series[series.length - 1].followers : null;
     return {
       accountId: a.id, username: a.username, platform: a.platform, avatar: a.avatar_url, statsError: a.stats_error,
