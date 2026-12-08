@@ -498,7 +498,7 @@ export function parseHermesOutput(output: string, req: HermesRequest): HermesRes
   const fileMatch = jsonStr.match(/(?:threads_content|threads_konten)\.json/);
   if (fileMatch) {
     try {
-      const hermesScratch = path.join(process.cwd(), 'data');
+      const hermesScratch = path.join(/* turbopackIgnore: true */ process.cwd(), 'data');
       // ponytail: scratch dibatasi ke ./data agar bundle tidak trace seluruh proyek
       // Find any threads_*.json file in scratch dir, use most recent
       if (fs.existsSync(hermesScratch)) {

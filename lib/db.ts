@@ -3,7 +3,8 @@ import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
 import path from 'path';
 import fs from 'fs';
 
-const dataDir = process.env.THREADS_DATA_DIR || path.join(process.cwd(), 'data');
+// turbopackIgnore: the build must not trace the live database folder (its .db-shm is locked while PooPi runs; 2026-12-08 a deploy died on it).
+const dataDir = process.env.THREADS_DATA_DIR || path.join(/* turbopackIgnore: true */ process.cwd(), 'data');
 const dbPath = path.join(dataDir, 'app.db');
 fs.mkdirSync(dataDir, { recursive: true });
 export const DATA_DIR = dataDir;
