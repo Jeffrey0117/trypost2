@@ -6,7 +6,7 @@
 ## Verification
 
 - [ ] `npx tsc --noEmit --pretty false`
-- [ ] `npx tsx check-content-and-schedule.ts`
+- [ ] `npm test`
 - [ ] `npm run build`
 - [ ] Docker build, if Docker files changed
 

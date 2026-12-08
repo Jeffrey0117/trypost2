@@ -318,7 +318,7 @@ Run the same checks used for a clean release clone:
 npm ci
 npm run lint
 npx tsc --noEmit --pretty false
-npx tsx check-content-and-schedule.ts
+npm test
 npm audit --omit=dev --audit-level=high
 npm run build
 git diff --check

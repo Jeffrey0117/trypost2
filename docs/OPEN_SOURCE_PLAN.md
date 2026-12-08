@@ -153,6 +153,6 @@ Build order: platform-config → content-system → source-registry → identity
 ```bash
 set -a; . ./.env.local; set +a
 npx tsc --noEmit --pretty false
-npx tsx check-content-and-schedule.ts
+npm test
 npm run build
 ```
