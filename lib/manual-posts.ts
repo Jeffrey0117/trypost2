@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { getOrm, getSetting, logAudit } from './db';
 import { accountOwner, notifyOwner } from './push';
-import { deleteThreadsPost, publishPost, publishThreadsChain, type PublishOutcome } from './meta-publish';
+import { deleteThreadsPost, publishPost, repostThreadsPost, publishThreadsChain, type PublishOutcome } from './meta-publish';
 import { media as mediaTable, scheduledPosts as p, threadsAccounts as a, type PostStatus } from './schema';
 
 import type { Platform } from './accounts';
@@ -145,6 +145,21 @@ export async function deletePublishedPost(ownerId: string, id: number, remove = 
   if ('error' in done) return done;
   getOrm().update(p).set({ status: 'cancelled' }).where(eq(p.id, id)).run();
   logAudit('manual_post_deleted', `id=${id}`);
+  return { ok: true };
+}
+
+/** 轉發 a post that did well (from 成效). Threads only, once: marked only after Threads took it. */
+export async function repostPublishedPost(ownerId: string, id: number, send = repostThreadsPost): Promise<{ ok: true } | { error: string }> {
+  const row = getOrm().select({ accountId: p.accountId, threadsId: p.threadsId, platform: a.platform, repostedAt: p.repostedAt }).from(p)
+    .innerJoin(a, eq(a.id, p.accountId))
+    .where(and(eq(p.id, id), eq(p.status, 'posted'), eq(a.ownerId, ownerId))).get();
+  if (!row) return { error: '找不到這篇，可能已經刪掉了' };
+  if (row.platform !== 'threads' || !row.threadsId) return { error: '只能轉發 Threads 的貼文' };
+  if (row.repostedAt) return { error: '這篇已經轉發過了' };
+  const done = await send(row.accountId, row.threadsId);
+  if ('error' in done) return done;
+  getOrm().update(p).set({ repostedAt: Date.now() }).where(eq(p.id, id)).run();
+  logAudit('manual_post_reposted', `id=${id}`);
   return { ok: true };
 }
 

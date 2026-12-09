@@ -7,6 +7,7 @@ import { FileBarChart2, TrendingUp } from 'lucide-react';
 import { PLATFORM_NAME } from '../dashboard-context';
 import { ChannelAvatar, PlatformMark } from '../channel-avatar';
 import { FollowerLine } from './follower-line';
+import { TopPosts } from './top-posts';
 import type { InsightsReport, RangeKey } from '@/lib/insights-report';
 
 // 成效: 成效報表 (what our posts did this period vs the one before) and 粉絲成長 (followers per account per day).
@@ -89,6 +90,8 @@ function Report({ data }: { data: InsightsReport }) {
           ))}
         </tbody>
       </table>
+      <h2>表現最好的貼文</h2>
+      <TopPosts posts={data.topPosts} />
     </section>
   );
 }

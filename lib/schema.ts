@@ -59,6 +59,8 @@ export const scheduledPosts = sqliteTable('scheduled_posts', {
   replies: stringList('replies').notNull().default([]),
   replyError: text('reply_error'),
   publishSentAt: integer('publish_sent_at'),
+  /** 轉發: when it was reposted from 成效 (NULL = never) */
+  repostedAt: integer('reposted_at'),
 });
 
 export const media = sqliteTable('media', {

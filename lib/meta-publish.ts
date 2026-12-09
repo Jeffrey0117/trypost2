@@ -214,3 +214,16 @@ export async function deleteThreadsPost(accountId: number, threadsId: string): P
   if (err?.code === 10 || err?.code === 200) return { error: '這個帳號還沒給刪文的權限，到帳號頁重新連結 Threads 之後再刪' };
   return { error: apiError(data, 'Threads 沒刪成功') };
 }
+
+/** 轉發 one of the account's own Threads posts (the API only lets the owner repost it). */
+export async function repostThreadsPost(accountId: number, threadsId: string): Promise<{ ok: true } | { error: string }> {
+  const account = await getAccountToken(accountId);
+  if ('error' in account) return account;
+  const url = new URL(`${THREADS_GRAPH}/${encodeURIComponent(threadsId)}/repost`);
+  url.searchParams.set('access_token', account.token);
+  const res = await fetch(url.toString(), { method: 'POST' }).catch(() => null);
+  if (!res) return { error: '連不到 Threads，等一下再試' };
+  const data = await res.json().catch(() => ({})) as Record<string, unknown>;
+  if (res.ok && data.id) return { ok: true };
+  return { error: apiError(data, 'Threads 沒轉發成功') };
+}

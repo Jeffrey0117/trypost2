@@ -150,6 +150,20 @@ async function main() {
   assert.ok(!posts.listScheduledPosts('me').some(p => p.id === out), 'gone from the list');
   assert.ok('error' in await posts.deletePublishedPost('me', out, fakeRemove), 'twice = not found');
 
+  // 轉發 a published post again: Threads only, own only, marked only when Threads took it, once
+  const sent: Array<[number, string]> = [];
+  const fakeRepost = async (accountId: number, threadsId: string) => { sent.push([accountId, threadsId]); return { ok: true as const }; };
+  const good = posts.createScheduledPost('me', threads, 'did well', now - HOUR);
+  db.prepare("UPDATE scheduled_posts SET status = 'posted', threads_id = 'T777', posted_at = ? WHERE id = ?").run(now, good);
+  assert.ok('error' in await posts.repostPublishedPost('me', theirsOut, fakeRepost), 'not someone else\'s');
+  assert.match((await posts.repostPublishedPost('me', igOut, fakeRepost) as { error: string }).error, /只能轉發 Threads/);
+  assert.deepEqual(sent, [], 'nothing sent for refused ones');
+  assert.deepEqual(await posts.repostPublishedPost('me', good, async () => ({ error: 'Meta said no' })), { error: 'Meta said no' });
+  assert.deepEqual(await posts.repostPublishedPost('me', good, fakeRepost), { ok: true });
+  assert.deepEqual(sent, [[threads, 'T777']]);
+  assert.match((await posts.repostPublishedPost('me', good, fakeRepost) as { error: string }).error, /已經轉發過/);
+  assert.equal(sent.length, 1, 'twice = not sent again');
+
   db.close();
   console.log('manual posts: all passed');
 }

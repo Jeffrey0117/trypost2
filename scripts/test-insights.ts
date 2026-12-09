@@ -151,6 +151,11 @@ async function main() {
   assert.deepEqual(r.followers.map(f => f.accountId), [yt.id, t.id, ig.id], 'same order as the accounts page');
   assert.deepEqual(plain(r.followers.find(f => f.accountId === yt.id)), { accountId: yt.id, username: 'chan', platform: 'youtube', avatar: '', statsError: '', current: null, change: null, since: null, series: [] });
   assert.deepEqual(plain(buildReport('them', '30d', now).totals), { posts: 1, interactions: 0, autoReplies: 0 });
+  // 表現最好的: most views first, only posts that have numbers, only this period, own only; 轉發過的 says so
+  assert.deepEqual(r.topPosts.map(x => [x.id, x.platform, x.views, x.reposted]), [[p1, 'threads', 100, false], [p3, 'instagram', 50, false]]);
+  db.prepare('UPDATE scheduled_posts SET reposted_at = ? WHERE id = ?').run(now, p1);
+  assert.equal(buildReport('me', '7d', now).topPosts[0].reposted, true);
+  assert.deepEqual(buildReport('them', '30d', now).topPosts, []);
 
   // push subscriptions: save (again = move to the new owner), check, remove; account owner lookup
   const sub = { endpoint: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } };

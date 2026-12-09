@@ -968,3 +968,12 @@ a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underl
 .cards-label { display: block; font-size: 0.78rem; color: #6b7280; }
 .cards-label summary { cursor: pointer; }
 .cards-json { font: 12px/1.5 ui-monospace, Menlo, monospace; }
+
+/* 成效 → 表現最好的貼文 */
+.top-posts { margin: 0; padding: 0; list-style: none; }
+.top-posts li { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
+.top-posts__body { flex: 1; min-width: 0; }
+.top-posts__body p { margin: 0; font-size: 0.88rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.top-posts__body small { display: block; margin-top: 0.25rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.top-posts__actions { display: flex; flex-shrink: 0; align-items: center; gap: 0.4rem; }
+@media (max-width: 640px) { .top-posts li { flex-wrap: wrap; } .top-posts__actions { width: 100%; padding-left: 1.6rem; } }

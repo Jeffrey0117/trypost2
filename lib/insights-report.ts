@@ -51,6 +51,22 @@ function totals(ownerId: string, from: number, to: number): Totals {
   };
 }
 
+export interface TopPost { id: number; platform: Platform; username: string; text: string; url: string | null; views: number; likes: number; comments: number; shares: number; reposted: boolean }
+
+/** 表現最好的: this period's posts with numbers, most views first. */
+function topPosts(ownerId: string, from: number, to: number, limit = 5): TopPost[] {
+  return getOrm().select({
+    id: p.id, platform: a.platform, username: a.username, text: p.text, url: p.threadsUrl,
+    views: m.views, likes: m.likes, comments: m.comments, shares: m.shares, repostedAt: p.repostedAt,
+  }).from(p).innerJoin(a, eq(a.id, p.accountId)).innerJoin(m, eq(m.postId, p.id))
+    .where(and(eq(a.ownerId, ownerId), eq(p.status, 'posted'), gte(p.postedAt, from), lt(p.postedAt, to)))
+    .orderBy(desc(m.views), desc(sql`${m.likes} + ${m.comments} + ${m.shares}`))
+    .limit(limit)
+    .all()
+    .filter(r => r.views + r.likes + r.comments + r.shares > 0)
+    .map(({ repostedAt, ...r }) => ({ ...r, text: r.text.slice(0, 120), reposted: repostedAt !== null }));
+}
+
 function followerCards(ownerId: string, from: number, to: number): FollowerCard[] {
   const orm = getOrm();
   const accounts = orm.select({ id: a.id, username: a.username, platform: a.platform, avatar_url: a.avatarUrl, stats_error: a.statsError }).from(a)
@@ -86,6 +102,7 @@ export function buildReport(ownerId: string, key: RangeKey, now = Date.now()) {
     totals: totals(ownerId, from, to),
     previous: totals(ownerId, prevFrom, prevTo),
     platforms: platformRows(ownerId, from, to),
+    topPosts: topPosts(ownerId, from, to),
     followers: followerCards(ownerId, from, to),
     generatedAt: now,
   };

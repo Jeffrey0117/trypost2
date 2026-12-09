@@ -520,6 +520,8 @@ function initPublishingTables(d: DatabaseSync): void {
   if (!postCols.some(c => c.name === 'reply_error')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN reply_error TEXT');
   // When the final, irreversible publish request was sent (NULL = it never got that far, so a retry cannot double-post).
   if (!postCols.some(c => c.name === 'publish_sent_at')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN publish_sent_at INTEGER');
+  // 轉發 (成效 → 表現最好的): when we reposted it, so it is not sent twice
+  if (!postCols.some(c => c.name === 'reposted_at')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN reposted_at INTEGER');
   // 矩陣頁 (lib/matrix.ts)
   d.exec(`
     CREATE TABLE IF NOT EXISTS matrix_brands (
