@@ -169,3 +169,16 @@ export const savedPosts = sqliteTable('saved_posts', {
   replyDraft: text('reply_draft').notNull().default(''),
   createdAt: integer('created_at').notNull(),
 });
+
+// 圖卡: an X post (+ replies) sent over by the XCard userscript; data = the carousel JSON (lib/cards.ts)
+export const cards = sqliteTable('cards', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  ownerId: text('owner_id').notNull(),
+  sourceUrl: text('source_url').notNull().default(''),
+  author: text('author').notNull().default(''),
+  data: text('data').notNull(),
+  status: text('status').$type<'new' | 'writing' | 'ready' | 'error'>().notNull().default('new'),
+  error: text('error').notNull().default(''),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});

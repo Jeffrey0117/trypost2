@@ -9,7 +9,7 @@
     "start": "next start",
     "start:4000": "next start -p 4000",
     "lint": "eslint",
-    "test": "npm run -s test:topic && npm run -s test:queue && npm run -s test:thread && npm run -s test:youtube && npm run -s test:emoji && npm run -s test:posts && npm run -s test:accounts && npm run -s test:autoreply && npm run -s test:insights && npm run -s test:matrix && npm run -s test:saved",
+    "test": "npm run -s test:topic && npm run -s test:queue && npm run -s test:thread && npm run -s test:youtube && npm run -s test:emoji && npm run -s test:posts && npm run -s test:accounts && npm run -s test:autoreply && npm run -s test:insights && npm run -s test:matrix && npm run -s test:saved && npm run -s test:cards",
     "test:topic": "tsx scripts/test-threads-topic.ts",
     "test:queue": "tsx scripts/test-queue-edit.ts",
     "test:thread": "tsx scripts/test-thread-replies.ts",
@@ -20,7 +20,8 @@
     "test:autoreply": "tsx scripts/test-auto-reply-store.ts",
     "test:insights": "tsx scripts/test-insights.ts",
     "test:matrix": "tsx scripts/test-matrix.ts",
-    "test:saved": "tsx scripts/test-saved-posts.ts"
+    "test:saved": "tsx scripts/test-saved-posts.ts",
+    "test:cards": "tsx scripts/test-cards.ts"
   },
   "dependencies": {
     "axios": "^1.20.0",
@@ -28,6 +29,7 @@
     "cookie": "^2.0.1",
     "dotenv": "^18.0.7",
     "drizzle-orm": "1.0.0-rc.6",
+    "html-to-image": "^1.11.13",
     "jsonwebtoken": "^9.0.3",
     "jwks-verify-kit": "github:Jeffrey0117/jwks-verify-kit#v0.4.5",
     "lucide-react": "^1.55.0",

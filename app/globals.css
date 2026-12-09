@@ -955,3 +955,16 @@ a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underl
 .brutal-main .saved-add button { height: 38px; padding: 0 1rem; font-size: 0.85rem; font-weight: 600; }
 .saved-field { display: block; width: 100%; margin-top: 0.5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); padding: 0.45rem 0.6rem; font: inherit; font-size: 0.85rem; line-height: 1.5; resize: vertical; }
 .saved-field:focus { outline: none; border-color: var(--line-strong); background: var(--card); }
+
+/* 圖卡 (app/dashboard/cards) */
+.cards-row { display: flex; align-items: center; gap: 0.6rem; width: 100%; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; font: inherit; font-size: 0.88rem; color: var(--ink); }
+.cards-row__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.cards-row__wait { font-size: 0.75rem; color: #6b7280; }
+.cards-row__bad { font-size: 0.75rem; color: #b91c1c; }
+.cards-row__day { font-size: 0.75rem; color: #9ca3af; white-space: nowrap; }
+.cards-editor { margin-top: 0.8rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.cards-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; min-height: 120px; }
+.cards-thumb { position: relative; overflow: hidden; flex: none; border-radius: 6px; border: 1px solid var(--line); }
+.cards-label { display: block; font-size: 0.78rem; color: #6b7280; }
+.cards-label summary { cursor: pointer; }
+.cards-json { font: 12px/1.5 ui-monospace, Menlo, monospace; }

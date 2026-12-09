@@ -557,6 +557,21 @@ function initPublishingTables(d: DatabaseSync): void {
       UNIQUE(owner_id, url)
     );
   `);
+  // 圖卡 (lib/cards.ts): X posts sent over by the XCard userscript, turned into carousels
+  d.exec(`
+    CREATE TABLE IF NOT EXISTS cards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      source_url TEXT NOT NULL DEFAULT '',
+      author TEXT NOT NULL DEFAULT '',
+      data TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'new',
+      error TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_cards_owner ON cards(owner_id, created_at);
+  `);
 }
 
 // threads_accounts now also holds Instagram accounts (threads_user_id = the platform's user id).
