@@ -197,3 +197,20 @@ export async function publishThreadsChain(accountId: number, rootId: string, rep
   }
   return null;
 }
+
+/** Delete a published Threads post. The account's token needs the threads_delete permission (IG has no delete). */
+export async function deleteThreadsPost(accountId: number, threadsId: string): Promise<{ ok: true } | { error: string }> {
+  const account = await getAccountToken(accountId);
+  if ('error' in account) return account;
+  const url = new URL(`${THREADS_GRAPH}/${encodeURIComponent(threadsId)}`);
+  url.searchParams.set('access_token', account.token);
+  const res = await fetch(url.toString(), { method: 'DELETE' }).catch(() => null);
+  if (!res) return { error: '連不到 Threads，等一下再試' };
+  const data = await res.json().catch(() => ({})) as Record<string, unknown>;
+  if (res.ok && data.success !== false) return { ok: true };
+  const err = data.error as { code?: number; message?: string } | undefined;
+  // already deleted by hand on Threads: nothing left to do there
+  if (/does not exist/i.test(err?.message || '')) return { ok: true };
+  if (err?.code === 10 || err?.code === 200) return { error: '這個帳號還沒給刪文的權限，到帳號頁重新連結 Threads 之後再刪' };
+  return { error: apiError(data, 'Threads 沒刪成功') };
+}

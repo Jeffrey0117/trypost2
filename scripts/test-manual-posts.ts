@@ -130,6 +130,26 @@ async function main() {
   await posts.publishDuePosts();
   assert.equal(posts.getOwnedPosts('me', [stuckA])[0].status, 'publishing');
 
+  // delete a published post: Threads only, own only, gone on Threads first, then out of the lists
+  const removed: Array<[number, string]> = [];
+  const fakeRemove = async (accountId: number, threadsId: string) => { removed.push([accountId, threadsId]); return { ok: true as const }; };
+  const out = posts.createScheduledPost('me', threads, 'published', now - HOUR);
+  db.prepare("UPDATE scheduled_posts SET status = 'posted', threads_id = 'T123', posted_at = ? WHERE id = ?").run(now, out);
+  const igOut = posts.createScheduledPost('me', ig, 'ig published', now - HOUR, ['a.jpg']);
+  db.prepare("UPDATE scheduled_posts SET status = 'posted', threads_id = 'IG9', posted_at = ? WHERE id = ?").run(now, igOut);
+  const theirsOut = posts.createScheduledPost('them', theirs, 'theirs', now - HOUR);
+  db.prepare("UPDATE scheduled_posts SET status = 'posted', threads_id = 'T999', posted_at = ? WHERE id = ?").run(now, theirsOut);
+  assert.ok('error' in await posts.deletePublishedPost('me', theirsOut, fakeRemove), 'not someone else\'s');
+  assert.match((await posts.deletePublishedPost('me', igOut, fakeRemove) as { error: string }).error, /App 裡刪/);
+  assert.deepEqual(removed, [], 'nothing sent for refused ones');
+  const failing = async () => ({ error: 'Meta said no' });
+  assert.deepEqual(await posts.deletePublishedPost('me', out, failing), { error: 'Meta said no' });
+  assert.equal(posts.getOwnedPosts('me', [out])[0].status, 'posted', 'stays when Threads did not delete it');
+  assert.deepEqual(await posts.deletePublishedPost('me', out, fakeRemove), { ok: true });
+  assert.deepEqual(removed, [[threads, 'T123']]);
+  assert.ok(!posts.listScheduledPosts('me').some(p => p.id === out), 'gone from the list');
+  assert.ok('error' in await posts.deletePublishedPost('me', out, fakeRemove), 'twice = not found');
+
   db.close();
   console.log('manual posts: all passed');
 }

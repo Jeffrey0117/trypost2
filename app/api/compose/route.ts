@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { initDB } from '@/lib/db';
 import { requireSameOrigin, requireUser, type Session } from '@/lib/auth';
 import { listAccounts } from '@/lib/accounts';
-import { cancelScheduledPost, createScheduledPost, getOwnedPosts, listScheduledPosts, ownedPostInfo, publishDuePosts, updateScheduledPost, validatePostInput } from '@/lib/manual-posts';
+import { cancelScheduledPost, createScheduledPost, deletePublishedPost, getOwnedPosts, listScheduledPosts, ownedPostInfo, publishDuePosts, updateScheduledPost, validatePostInput } from '@/lib/manual-posts';
 import { validateOwnedMedia } from '@/lib/media';
 import { videoDuration } from '@/lib/video';
 import { nextQueueSlot } from '@/lib/slots';
@@ -125,6 +125,9 @@ export async function DELETE(req: NextRequest) {
   if (session instanceof NextResponse) return session;
   const id = Number(req.nextUrl.searchParams.get('id'));
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: '貼文編號不對' }, { status: 400 });
-  if (!cancelScheduledPost(session.sub, id)) return NextResponse.json({ error: '這篇已經發出或不存在' }, { status: 409 });
+  if (cancelScheduledPost(session.sub, id)) return NextResponse.json({ success: true });
+  // already out: delete it on Threads too
+  const removed = await deletePublishedPost(session.sub, id);
+  if ('error' in removed) return NextResponse.json({ error: removed.error }, { status: 409 });
   return NextResponse.json({ success: true });
 }

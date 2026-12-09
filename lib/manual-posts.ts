@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { getOrm, getSetting, logAudit } from './db';
 import { accountOwner, notifyOwner } from './push';
-import { publishPost, publishThreadsChain, type PublishOutcome } from './meta-publish';
+import { deleteThreadsPost, publishPost, publishThreadsChain, type PublishOutcome } from './meta-publish';
 import { media as mediaTable, scheduledPosts as p, threadsAccounts as a, type PostStatus } from './schema';
 
 import type { Platform } from './accounts';
@@ -131,6 +131,21 @@ export function cancelScheduledPost(ownerId: string, id: number): boolean {
   // The ones behind it move up (每隔 N: into its slot).
   if (done && row?.queued) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
   return done;
+}
+
+/** 刪掉已發出的貼文: on Threads first, and only when that worked, out of the lists here.
+ *  Threads only: Instagram's API has no delete. */
+export async function deletePublishedPost(ownerId: string, id: number, remove = deleteThreadsPost): Promise<{ ok: true } | { error: string }> {
+  const row = getOrm().select({ accountId: p.accountId, threadsId: p.threadsId, platform: a.platform }).from(p)
+    .innerJoin(a, eq(a.id, p.accountId))
+    .where(and(eq(p.id, id), eq(p.status, 'posted'), eq(a.ownerId, ownerId))).get();
+  if (!row) return { error: '找不到這篇，可能已經刪掉了' };
+  if (row.platform !== 'threads' || !row.threadsId) return { error: 'IG 和 YouTube 的貼文要到 App 裡刪' };
+  const done = await remove(row.accountId, row.threadsId);
+  if ('error' in done) return done;
+  getOrm().update(p).set({ status: 'cancelled' }).where(eq(p.id, id)).run();
+  logAudit('manual_post_deleted', `id=${id}`);
+  return { ok: true };
 }
 
 /** 排程中「每隔 N 重排」: the account switches to 每隔 N (with its quiet hours) and every waiting post joins the line

@@ -86,6 +86,7 @@ export function PostList({ posts, empty, showAccount = true }: { posts: Post[]; 
               {target && <CrossButton post={post} target={target} onClick={(p, t) => setConfirming({ post: p, target: t })} />}
               {post.status === 'failed' && <button type="button" className="post-link" onClick={() => void act('PATCH', post)}>重新發</button>}
               {post.status === 'unknown' && <button type="button" className="post-link" onClick={() => { void askConfirm('先到平台上確認這篇真的沒發出去，再重新發，不然會重複。', { title: '重新發這篇？', ok: '重新發' }).then(yes => { if (yes) void act('PATCH', post); }); }}>重新發</button>}
+              {post.status === 'posted' && post.platform === 'threads' && <button type="button" className="post-link" onClick={() => { void askConfirm('Threads 上的這篇也會一起刪掉，找不回來。', { title: '刪掉這篇已發出的貼文？', ok: '刪除', danger: true }).then(yes => { if (yes) void act('DELETE', post); }); }}>刪除</button>}
               {(post.status === 'scheduled' || post.status === 'failed' || post.status === 'unknown') && <button type="button" className="post-link" onClick={() => { void askConfirm('刪掉就找不回來了。', { title: '刪掉這篇？', ok: '刪除', danger: true }).then(yes => { if (yes) void act('DELETE', post); }); }}>刪除</button>}
             </div>
           </div>
