@@ -157,3 +157,15 @@ export const pushSubscriptions = sqliteTable('push_subscriptions', {
   keys: text('keys').notNull(),
   createdAt: integer('created_at').notNull(),
 });
+
+// 收藏: other people's Threads posts kept to learn from, note, answer by hand, or turn into an own post.
+export const savedPosts = sqliteTable('saved_posts', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  ownerId: text('owner_id').notNull(),
+  url: text('url').notNull(),
+  author: text('author').notNull().default(''),
+  text: text('text').notNull().default(''),
+  note: text('note').notNull().default(''),
+  replyDraft: text('reply_draft').notNull().default(''),
+  createdAt: integer('created_at').notNull(),
+});

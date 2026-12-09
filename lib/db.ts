@@ -543,6 +543,20 @@ function initPublishingTables(d: DatabaseSync): void {
       PRIMARY KEY (brand_id, name)
     );
   `);
+  // 收藏 (lib/saved-posts.ts)
+  d.exec(`
+    CREATE TABLE IF NOT EXISTS saved_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      url TEXT NOT NULL,
+      author TEXT NOT NULL DEFAULT '',
+      text TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      reply_draft TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      UNIQUE(owner_id, url)
+    );
+  `);
 }
 
 // threads_accounts now also holds Instagram accounts (threads_user_id = the platform's user id).

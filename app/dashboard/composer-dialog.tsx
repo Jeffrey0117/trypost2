@@ -237,7 +237,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
       onDragOver={onDragOver} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }} onDrop={onDrop}>
       {dragging && <div className="composer-drop">放開就加進來（圖片或影片）</div>}
       <header className="composer__head">
-        <h2>{edit ? '修改貼文' : request.copyFrom ? '再排一篇' : '發布貼文'}</h2>
+        <h2>{edit ? '修改貼文' : request.copyFrom?.id ? '再排一篇' : '發布貼文'}</h2>
         <button type="button" className="composer__close" aria-label="關閉" onClick={close}><X className="h-4 w-4" /></button>
       </header>
 

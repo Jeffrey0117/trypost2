@@ -948,3 +948,10 @@ a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underl
   .matrix-linked { flex-wrap: wrap; gap: 0.35rem; }
   .matrix-linked a { overflow-wrap: anywhere; }
 }
+
+/* 收藏 */
+.saved-add { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+.saved-add input { flex: 1; min-width: 0; height: 38px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--card); color: var(--ink); padding: 0 0.75rem; font: inherit; font-size: 0.9rem; }
+.brutal-main .saved-add button { height: 38px; padding: 0 1rem; font-size: 0.85rem; font-weight: 600; }
+.saved-field { display: block; width: 100%; margin-top: 0.5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); padding: 0.45rem 0.6rem; font: inherit; font-size: 0.85rem; line-height: 1.5; resize: vertical; }
+.saved-field:focus { outline: none; border-color: var(--line-strong); background: var(--card); }
