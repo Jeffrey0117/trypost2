@@ -115,26 +115,26 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
           <Link href="/dashboard"className={`brutal-nav-link sidebar-row ${active('/dashboard')}`}>
             <LayoutDashboard className="h-4 w-4" strokeWidth={2} />總覽
           </Link>
-          <Link href="/dashboard/auto-reply" className={`brutal-nav-link sidebar-row ${active('/dashboard/auto-reply')}`}>
-            <MessageCircleReply className="h-4 w-4" strokeWidth={2} />自動回覆
-          </Link>
           <Link href="/dashboard/history" className={`brutal-nav-link sidebar-row ${active('/dashboard/history')}`}>
             <History className="h-4 w-4" strokeWidth={2} />貼文紀錄
             {pending() > 0 && <span className="sidebar-count">{pending()}</span>}
           </Link>
-          <Link href="/dashboard/insights" className={`brutal-nav-link sidebar-row ${active('/dashboard/insights')}`}>
-            <BarChart3 className="h-4 w-4" strokeWidth={2} />成效
-          </Link>
-          <Link href="/dashboard/saved" className={`brutal-nav-link sidebar-row ${active("/dashboard/saved")}`}>
-            <Bookmark className="h-4 w-4" strokeWidth={2} />收藏
+          <Link href="/dashboard/auto-reply" className={`brutal-nav-link sidebar-row ${active('/dashboard/auto-reply')}`}>
+            <MessageCircleReply className="h-4 w-4" strokeWidth={2} />自動回覆
           </Link>
           <Link href="/dashboard/credentials" className={`brutal-nav-link sidebar-row ${active('/dashboard/credentials')}`}>
             <Users className="h-4 w-4" strokeWidth={2} />帳號管理
           </Link>
+          <div className="sidebar-sep" />
+          <Link href="/dashboard/saved" className={`brutal-nav-link sidebar-row ${active('/dashboard/saved')}`}>
+            <Bookmark className="h-4 w-4" strokeWidth={2} />收藏
+          </Link>
+          <Link href="/dashboard/insights" className={`brutal-nav-link sidebar-row ${active('/dashboard/insights')}`}>
+            <BarChart3 className="h-4 w-4" strokeWidth={2} />成效
+          </Link>
           <Link href="/dashboard/matrix" className={`brutal-nav-link sidebar-row ${active('/dashboard/matrix')}`}>
             <Grid3x3 className="h-4 w-4" strokeWidth={2} />矩陣
           </Link>
-          <div className="sidebar-sep" />
           <Link href="/dashboard/help" className={`brutal-nav-link sidebar-row ${active('/dashboard/help')}`}>
             <BookOpen className="h-4 w-4" strokeWidth={2} />說明
           </Link>
