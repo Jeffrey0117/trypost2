@@ -9,12 +9,14 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tp2-emoji-'));
 process.env.THREADS_DATA_DIR = root;
 
 async function main() {
-  const { emojisIn, rankEmojis, ownerEmojis, STARTER_EMOJIS, EMOJI_ROW_SIZE } = await import('../lib/emoji-usage');
+  const { emojisIn, rankEmojis, ownerEmojis, STARTER_EMOJIS, PINNED_EMOJIS, EMOJI_ROW_SIZE } = await import('../lib/emoji-usage');
+  const P = [...PINNED_EMOJIS];
 
   assert.deepEqual(emojisIn('笑死🤣 ❤️ 👍🏽 👨‍👩‍👧 abc 123 ©'), ['🤣', '❤️', '👍🏽', '👨‍👩‍👧'], 'whole emoji, no digits or ©');
-  assert.deepEqual(rankEmojis([]), [...STARTER_EMOJIS], 'nothing written yet: starters');
-  assert.deepEqual(rankEmojis(['🔥🔥🔥🔥', '🥲 好', '🥲 再一次'], 3), ['🥲', '🔥', '😂'], 'counted per post, topped up with starters');
-  assert.deepEqual(rankEmojis(['👀', '🫠']).slice(0, 2), ['👀', '🫠'], 'tie: newest post first');
+  assert.deepEqual(rankEmojis([]), [...P, ...STARTER_EMOJIS].slice(0, EMOJI_ROW_SIZE), 'nothing written yet: pinned, then starters');
+  assert.deepEqual(rankEmojis(['🔥🔥🔥🔥', '🥲 好', '🥲 再一次'], 5), [...P, '🥲', '🔥', '😂'], 'pinned first, then counted per post, topped up with starters');
+  assert.deepEqual(rankEmojis(['🌍 📍 🌍', '🌍 走', '😭 🔗'], 4), [...P, '😂', '🤣'], 'hidden never shown, pinned not repeated');
+  assert.deepEqual(rankEmojis(['👀', '🫠']).slice(2, 4), ['👀', '🫠'], 'tie: newest post first');
   assert.equal(new Set(rankEmojis(['😂🤣🙏'])).size, EMOJI_ROW_SIZE, 'starters never repeat what was learned');
 
   const { initDB, getDb } = await import('../lib/db');
@@ -31,7 +33,7 @@ async function main() {
   addPost.run(other, '別人的 🍕', now, 'posted', now + 3);
 
   const row = ownerEmojis('me');
-  assert.equal(row[0], '🐸', 'my most-used first');
+  assert.equal(row[P.length], '🐸', 'my most-used right after the pinned');
   assert.ok(!row.includes('🍕'), "someone else's posts stay out");
   assert.ok(!row.includes('🦄'), 'cancelled posts do not count');
   db.close();

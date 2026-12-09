@@ -5,6 +5,10 @@ import { getDb } from './db';
 
 export const STARTER_EMOJIS = ['😂', '🤣', '🥹', '🙏', '🔥', '✨'] as const;
 export const EMOJI_ROW_SIZE = 6;
+/** Always at the front of the row, whatever was written (Jeff 2026-12-09: 😭 and 🔗). */
+export const PINNED_EMOJIS = ['😭', '🔗'] as const;
+/** Never offered, even when used a lot (Jeff 2026-12-09: no 🌍, no 📍). */
+const HIDDEN_EMOJIS = new Set(['🌍', '📍']);
 const RECENT_POSTS = 150;
 const NOT_EMOJI = new Set(['©', '®', '™', '‼', '⁉', '↔', '↕', '✓', '✔']);
 
@@ -35,12 +39,14 @@ export function rankEmojis(texts: readonly string[], size = EMOJI_ROW_SIZE): str
       counts.set(emoji, seen ? { ...seen, posts: seen.posts + 1 } : { posts: 1, firstSeen: order });
     }
   });
+  const pinned: string[] = [...PINNED_EMOJIS];
+  const allowed = (e: string) => !pinned.includes(e) && !HIDDEN_EMOJIS.has(e.replace(/️/g, ''));
   const learned = [...counts.entries()]
     .sort((a, b) => b[1].posts - a[1].posts || a[1].firstSeen - b[1].firstSeen)
     .map(([emoji]) => emoji)
-    .slice(0, size);
-  const starters = STARTER_EMOJIS.filter(e => !learned.includes(e));
-  return [...learned, ...starters].slice(0, size);
+    .filter(allowed);
+  const starters = STARTER_EMOJIS.filter(e => allowed(e) && !learned.includes(e));
+  return [...pinned, ...learned, ...starters].slice(0, size);
 }
 
 /** The owner's row, from their latest posts on every account (newest first). */
