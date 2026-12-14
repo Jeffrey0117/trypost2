@@ -1,0 +1,18 @@
+{
+  "repo": 1,
+  "name": "trypost2",
+  "what": "Build a reliable Threads content workflow without handing your sources, drafts, schedule, or publishing controls to a third-party SaaS dashboard.",
+  "kind": "service",
+  "work": {
+    "guide": "README.md",
+    "run": "npm run dev",
+    "test": "npm test",
+    "build": "npm run build"
+  },
+  "box": {
+    "node": "22",
+    "build": "npm install --include=dev && npm run build",
+    "built": ".next",
+    "start": "npx next start"
+  }
+}
