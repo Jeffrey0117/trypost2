@@ -7,7 +7,7 @@ import { askConfirm } from './confirm-dialog';
 import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, CopyPlus } from 'lucide-react';
-import { counterpartOf } from './cross-post';
+import { counterpartOf, jobKind, newJob } from './cross-post';
 import { CrossButton, CrossConfirm } from './cross-confirm';
 import type { Account } from './dashboard-context';
 
@@ -24,14 +24,16 @@ const formatTime = (ms: number) => new Intl.DateTimeFormat('zh-TW', { month: 'nu
 
 /** Retry / delete, shared by every list. */
 function usePostActions() {
-  const { reload, setNotice } = useDashboard();
+  const { reload, setNotice, setSendJob } = useDashboard();
   const act = async (method: 'DELETE' | 'PATCH', post: Post) => {
     const res = method === 'DELETE'
       ? await fetch(`/api/compose?id=${post.id}`, { method })
       : await fetch('/api/compose', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, text: post.text, scheduledAt: null }) });
     const data = await res.json().catch(() => ({}));
     setNotice(res.ok ? '' : data.error || '操作失敗');
-    void reload();
+    // 重新發: the list is reloaded first so the popup does not open on the old "失敗" row.
+    await reload();
+    if (res.ok && method === 'PATCH') setSendJob(newJob([post.id], jobKind(post)));
   };
   return { act };
 }

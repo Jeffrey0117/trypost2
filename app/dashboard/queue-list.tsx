@@ -5,6 +5,7 @@ import { CopyPlus, Pencil, Send } from 'lucide-react';
 import { isSending, useDashboard, type Post } from './dashboard-context';
 import { MediaThumb } from './media-thumb';
 import { askConfirm } from './confirm-dialog';
+import { jobKind, newJob } from './cross-post';
 
 // 排程中, newest at the top and the next one to go out at the bottom (posts come in soonest-first).
 // Full size (an account page's main column): read the whole post, open it in the composer to change anything, send it now, or drop it.
@@ -21,12 +22,14 @@ export function QueueList({ posts, empty }: { posts: Post[]; empty: string }) {
 }
 
 function usePatch() {
-  const { reload, setNotice } = useDashboard();
+  const { reload, setNotice, setSendJob } = useDashboard();
   return async (post: Post, text: string, scheduledAt: number | null): Promise<boolean> => {
     const res = await fetch('/api/compose', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, text, scheduledAt }) });
     const data = await res.json().catch(() => ({}));
     setNotice(res.ok ? '' : data.error || '改不了');
-    void reload();
+    await reload();
+    // 現在發 (no time given): follow it in the progress popup, like a new post.
+    if (res.ok && scheduledAt === null) setSendJob(newJob([post.id], jobKind(post)));
     return res.ok;
   };
 }
