@@ -87,6 +87,8 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   };
 
   const chosen = accounts.filter(a => selected.includes(a.id));
+  // From the phone picker: one account, no channel strip; 換帳號 goes back to the picker.
+  const quickAccount = request.quick && !edit && chosen.length === 1 ? chosen[0] : null;
   const limits = (chosen.length ? chosen : [{ platform: 'threads' as Platform }]).map(a => LIMITS[a.platform]);
   const maxText = Math.min(...limits.map(l => l.maxText));
   const maxImages = Math.min(...limits.map(l => l.maxImages));
@@ -233,7 +235,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   return (
     <>
     <div className="composer-backdrop" onClick={close} aria-hidden="true" />
-    <div className={`composer brutal-main${dragging ? ' is-dragging' : ''}`} role="dialog" aria-modal="true" aria-label={edit ? '修改貼文' : '發布貼文'}
+    <div className={`composer brutal-main${dragging ? ' is-dragging' : ''}${quickAccount ? ' is-quick' : ''}`} role="dialog" aria-modal="true" aria-label={edit ? '修改貼文' : '發布貼文'}
       onDragOver={onDragOver} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }} onDrop={onDrop}>
       {dragging && <div className="composer-drop">放開就加進來（圖片或影片）</div>}
       <header className="composer__head">
@@ -243,6 +245,13 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
 
       <div className="composer__body">
         <section className="composer__edit">
+          {quickAccount ? (
+            <div className="composer__quick-who">
+              <ChannelAvatar username={quickAccount.username} platform={quickAccount.platform} size={32} src={quickAccount.avatar_url} />
+              <span><b>@{quickAccount.username}</b><small>{PLATFORM_NAME[quickAccount.platform]}</small></span>
+              <button type="button" onClick={close}>換帳號</button>
+            </div>
+          ) : (
           <div className="composer__channels" aria-label="發到哪些帳號">
             {brandsOf(edit ? accounts.filter(a => a.id === edit.account_id) : accounts).map(brand => {
               const on = brand.filter(a => selected.includes(a.id));
@@ -265,6 +274,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             })}
             <span className="composer__channels-hint">{edit ? '修改這篇排程，帳號不能換' : chosen.length ? brandsOf(chosen).map(b => `@${b[0].username}（${b.map(a => SHORT_NAME[a.platform]).join(' + ')}）`).join('、') : '點頭像選帳號，同名的 Threads 和 IG 會一起選'}</span>
           </div>
+          )}
 
           {queued > 0 && (
             <p className="composer__queued">✓ 已排隊 {queued} 篇{lastQueued && `，最後一篇預計 ${lastQueued} 發`}。繼續寫下一篇，或關掉視窗。時間跟著帳號的發文時段走，改時段會自動重排。</p>

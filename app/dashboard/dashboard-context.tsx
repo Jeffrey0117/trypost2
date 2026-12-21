@@ -31,7 +31,8 @@ export interface Post {
 }
 export interface SendJob { ids: number[]; kind: 'text' | 'image' | 'video'; startedAt: number }
 /** edit: 修改 an existing scheduled post in the same window (its account, words, media, 串文 and time). */
-export interface ComposerRequest { at: number | null; accountIds: number[]; nonce: number; edit?: Post; copyFrom?: Post }
+/** quick: opened from the phone account picker, so the window shows only that account (no channel strip). */
+export interface ComposerRequest { at: number | null; accountIds: number[]; nonce: number; edit?: Post; copyFrom?: Post; quick?: boolean }
 
 interface DashboardState {
   accounts: Account[] | null;
@@ -40,7 +41,7 @@ interface DashboardState {
   channel: number | null;
   setChannel: (id: number | null) => void;
   composer: ComposerRequest | null;
-  openComposer: (at?: number | null, accountIds?: number[]) => void;
+  openComposer: (at?: number | null, accountIds?: number[], opts?: { quick?: boolean }) => void;
   editInComposer: (post: Post) => void;
   /** 再排一篇: a new post starting from this one's words, media and 串文 (same account). */
   copyInComposer: (post: Post) => void;
@@ -81,8 +82,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     return () => { clearTimeout(first); clearInterval(timer); };
   }, [reload, sending]);
 
-  const openComposer = useCallback((at: number | null = null, accountIds?: number[]) => {
-    setComposer({ at, accountIds: accountIds ?? (channel ? [channel] : []), nonce: Date.now() });
+  const openComposer = useCallback((at: number | null = null, accountIds?: number[], opts?: { quick?: boolean }) => {
+    setComposer({ at, accountIds: accountIds ?? (channel ? [channel] : []), nonce: Date.now(), quick: opts?.quick });
   }, [channel]);
   const editInComposer = useCallback((post: Post) => {
     setComposer({ at: post.scheduled_at, accountIds: [post.account_id], nonce: Date.now(), edit: post });

@@ -79,6 +79,12 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
     if (channelPlatform && channelPlatform !== tab) setTab(channelPlatform);
   }
   const active = (href: string) => pathname === href ? 'brutal-nav-link--active' : '';
+  // Phone 發布: on an account page write as that account; anywhere else go to the account picker on the home page.
+  const phoneNewPost = () => {
+    if (channel) { openComposer(null, [channel], { quick: true }); return; }
+    if (pathname !== '/dashboard') router.push('/dashboard');
+    document.querySelector('.brutal-main')?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // 手機：側邊欄是抽屜，換頁或選了頻道就收起來
   const [menuOpen, setMenuOpen] = useState(false);
@@ -99,7 +105,7 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
       <header className="mobile-bar">
         <button type="button" className="mobile-bar__menu" aria-label="開啟選單" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu className="h-5 w-5" /></button>
         <Link href="/dashboard" className="brutal-brand"><BrandMark size={24} /><span className="brutal-brand__name">{t.appName}</span></Link>
-        <button type="button" className="mobile-bar__new" onClick={() => openComposer()} disabled={!accounts?.length}><Plus className="h-4 w-4" />發布</button>
+        <button type="button" className="mobile-bar__new" onClick={phoneNewPost} disabled={!accounts?.length}><Plus className="h-4 w-4" />發布</button>
       </header>
       {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
       <aside className={`brutal-sidebar flex shrink-0 flex-col ${menuOpen ? 'is-open' : ''}`}>

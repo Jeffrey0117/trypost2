@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, History, Pencil, Send, Users, Zap } from 'lucide-react';
 import { PLATFORM_NAME, useDashboard } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
+import { QuickPost } from './quick-post';
 
 // The home page (like Pochi's): shortcuts, an "all good?" strip, connected accounts, then numbers.
 // Charts follow the dataviz rules: one series per chart, every bar labelled, status colours only with words.
@@ -40,6 +41,7 @@ export function OverviewPage() {
 
   return (
     <div className="p-6 ov">
+      <QuickPost />
       <h1>總覽</h1>
       <div className="ov-shortcuts">
         <button type="button" onClick={() => openComposer()}><span className="ov-ic ov-ic--main"><Send className="h-5 w-5" /></span>發布貼文</button>

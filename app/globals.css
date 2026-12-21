@@ -977,3 +977,31 @@ a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underl
 .top-posts__body small { display: block; margin-top: 0.25rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .top-posts__actions { display: flex; flex-shrink: 0; align-items: center; gap: 0.4rem; }
 @media (max-width: 640px) { .top-posts li { flex-wrap: wrap; } .top-posts__actions { width: 100%; padding-left: 1.6rem; } }
+
+/* 12-21 phone home: pick Threads / IG / YT, tap an account, write (app/dashboard/quick-post.tsx). Phones only. */
+.quick { display: none; }
+@media (max-width: 767px) {
+  .quick { display: block; margin: -0.5rem 0 1.5rem; }
+  .ov-shortcuts { display: none !important; }
+  .quick__tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--hover); }
+  .brutal-main .quick__tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; height: 44px; border: 0 !important; border-radius: 10px !important; background: transparent !important; color: var(--faint) !important; font-size: 1rem; font-weight: 600 !important; box-shadow: none !important; }
+  .brutal-main .quick__tabs button.is-on { background: var(--card) !important; color: var(--ink) !important; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12) !important; }
+  .quick__list { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .brutal-main .quick__acct { display: flex; align-items: center; gap: 0.8rem; width: 100%; min-height: 64px; padding: 0.6rem 0.8rem !important; border: 1px solid var(--line) !important; border-radius: 14px !important; background: var(--card) !important; color: var(--ink) !important; text-align: left; box-shadow: none !important; }
+  .brutal-main .quick__acct:active { background: var(--hover) !important; }
+  .quick__who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .quick__who b { font-size: 1.02rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quick__who small { font-size: 0.78rem; color: var(--faint); }
+  .quick__go { color: var(--faint); flex: none; }
+  /* the writing window opened from the picker: no preview, the editor gets the room */
+  .composer.is-quick .composer__preview { display: none; }
+  .composer.is-quick .composer__text { min-height: 38vh; font-size: 1.05rem; }
+}
+.composer__quick-who { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.75rem; }
+.composer__quick-who > span:not(.channel-avatar) { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.composer__quick-who small { font-size: 0.75rem; color: var(--faint); }
+.brutal-main .composer__quick-who button { height: 34px; padding: 0 0.9rem !important; border: 1px solid var(--line-strong) !important; border-radius: 999px !important; background: var(--card) !important; color: var(--ink) !important; font-size: 0.85rem; font-weight: 600 !important; box-shadow: none !important; }
+@media (max-width: 767px) {
+  .composer__toolbar { flex-wrap: wrap; row-gap: 0.25rem; }
+  .composer__toolbar > button, .composer__story { white-space: nowrap; }
+}
