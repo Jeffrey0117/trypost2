@@ -329,7 +329,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             )}
             <div className="composer__toolbar">
               <button type="button" onClick={() => fileInput.current?.click()} disabled={!canAddMore} className="flex items-center gap-1.5 px-3 py-1.5 text-sm">
-                <ImagePlus className="h-4 w-4" />{hasVideo ? (hasCover ? '圖片 / 影片' : '加封面圖') : quickAccount ? '圖片' : '圖片 / 影片'}{images.length > 0 && !hasVideo && ` ${images.length}/${maxImages}`}
+                <ImagePlus className="h-4 w-4" />{hasVideo ? (hasCover ? '圖片 / 影片' : '加封面圖') : quickAccount ? (quickAccount.platform === 'youtube' ? '影片' : '圖片') : '圖片 / 影片'}{images.length > 0 && !hasVideo && ` ${images.length}/${maxImages}`}
               </button>
               {quickAccount && (
                 <button type="button" onClick={() => setMode(!scheduled)} className={`composer__qtime${scheduled ? ' is-on' : ''}`} aria-pressed={scheduled}>

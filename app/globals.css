@@ -1015,7 +1015,8 @@ a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underl
   .composer.is-quick .composer__edit { flex: 1; min-height: 0; overflow: hidden; gap: 0.5rem; padding: 0.5rem 1rem 0; }
   .composer.is-quick .composer__card { display: contents; }
   .brutal-main.composer.is-quick textarea.composer__text { flex: 1 1 0; min-height: 0; padding: 0.5rem 0 !important; overflow-y: auto; overscroll-behavior: contain; background: transparent !important; font-size: 17px; line-height: 1.6; resize: none; }
-  .composer.is-quick .compose-images { flex: none; padding: 0 !important; }
+  .composer.is-quick .compose-images { flex: none; display: flex; flex-wrap: nowrap; overflow-x: auto; padding: 0 !important; overscroll-behavior: contain; }
+  .composer.is-quick .compose-images > * { flex: none; }
   .composer.is-quick .composer__after { flex: none; display: grid; gap: 0.5rem; max-height: 40%; overflow-y: auto; overscroll-behavior: contain; }
   .composer.is-quick .composer__after:empty { display: none; }
   .composer.is-quick .composer__after > p { margin: 0; font-size: 0.8rem; }
