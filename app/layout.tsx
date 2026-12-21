@@ -1,7 +1,10 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./dark-base.css";
 import "./dark.css";
+
+// Android: when the keyboard opens the page itself gets shorter, so the phone writing toolbar rides on top of it.
+export const viewport: Viewport = { width: "device-width", initialScale: 1, interactiveWidget: "resizes-content" };
 
 export const metadata: Metadata = {
   title: "PooPi 撲比發文",
