@@ -120,8 +120,13 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   useEffect(() => {
     const vv = window.visualViewport;
     const el = root.current;
-    if (!quickId || !vv || !el || !window.matchMedia('(max-width: 767px)').matches) return;
-    const fit = () => { el.style.top = `${vv.offsetTop}px`; el.style.height = `${vv.height}px`; };
+    if (!quickId || !vv || !el) return;
+    const phone = window.matchMedia('(max-width: 767px)');
+    const fit = () => {
+      // Turned sideways past phone width: hand the position back to the CSS window.
+      el.style.top = phone.matches ? `${vv.offsetTop}px` : '';
+      el.style.height = phone.matches ? `${vv.height}px` : '';
+    };
     fit();
     vv.addEventListener('resize', fit);
     vv.addEventListener('scroll', fit);
