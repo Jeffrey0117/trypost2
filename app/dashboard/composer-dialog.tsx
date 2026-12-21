@@ -89,7 +89,10 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
 
   const chosen = accounts.filter(a => selected.includes(a.id));
   // From the phone picker: one account, no channel strip; 換帳號 goes back to the picker.
-  const quickAccount = request.quick && !edit && chosen.length === 1 ? chosen[0] : null;
+  // On a phone every new post to one account gets this screen, whichever 發布 button opened it.
+  const [onPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
+  const [startedWithOne] = useState(() => !edit && selected.length === 1);
+  const quickAccount = (request.quick || (onPhone && startedWithOne)) && !edit && chosen.length === 1 ? chosen[0] : null;
   const limits = (chosen.length ? chosen : [{ platform: 'threads' as Platform }]).map(a => LIMITS[a.platform]);
   const maxText = Math.min(...limits.map(l => l.maxText));
   const maxImages = Math.min(...limits.map(l => l.maxImages));
@@ -114,14 +117,14 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = ''; };
   }, []);
-  // Phone quick mode: the window is exactly the part of the screen the keyboard leaves free,
-  // so the toolbar and the 發佈 button never hide behind the keyboard.
-  const quickId = quickAccount?.id;
+  // Phone: the window is exactly the part of the screen the keyboard leaves free,
+  // so the toolbar and the 發佈 buttons never hide behind the keyboard (every composer, not only quick mode).
   useEffect(() => {
     const vv = window.visualViewport;
     const el = root.current;
-    if (!quickId || !vv || !el) return;
-    const phone = window.matchMedia('(max-width: 767px)');
+    if (!vv || !el) return;
+    // quick screen up to 767px; the normal window is full screen only up to 700px (above that it is a centred box)
+    const phone = { get matches() { return window.matchMedia(el.classList.contains('is-quick') ? '(max-width: 767px)' : '(max-width: 700px)').matches; } };
     const fit = () => {
       // Turned sideways past phone width: hand the position back to the CSS window.
       el.style.top = phone.matches ? `${vv.offsetTop}px` : '';
@@ -131,7 +134,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     vv.addEventListener('resize', fit);
     vv.addEventListener('scroll', fit);
     return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); el.style.top = ''; el.style.height = ''; };
-  }, [quickId]);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
