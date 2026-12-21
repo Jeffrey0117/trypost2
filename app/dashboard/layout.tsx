@@ -8,6 +8,7 @@ import { I18nProvider, useI18n } from '@/lib/i18n';
 import { DashboardProvider, PLATFORM_NAME, useDashboard, type Platform } from './dashboard-context';
 import { ChannelAvatar, PlatformMark } from './channel-avatar';
 import { ComposerDialog } from './composer-dialog';
+import { AutoReload } from './auto-reload';
 import { BrandMark } from './brand-mark';
 import { UserMenu } from './user-menu';
 import { SendProgress } from './send-progress';
@@ -39,6 +40,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <DashboardProvider>
         <DashboardShell settings={settings}>{children}</DashboardShell>
         <ComposerDialog />
+        <AutoReload />
         <SendProgress />
         <ConfirmHost />
       </DashboardProvider>

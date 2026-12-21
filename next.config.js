@@ -15,6 +15,8 @@ const securityHeaders = [
 
 module.exports = {
   output: 'standalone',
+  // a new value every build: open pages notice a deploy and reload (app/dashboard/auto-reload.tsx)
+  env: { NEXT_PUBLIC_BUILD_STAMP: String(Date.now()) },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

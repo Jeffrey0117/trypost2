@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Clock, ImagePlus, Loader2, MessageSquareReply, MessagesSquare, X } from 'lucide-react';
+import { ChevronDown, Clock, ImagePlus, Loader2, MessageSquareReply, MessagesSquare, Volume2, VolumeX, X } from 'lucide-react';
+import { keySoundOn, setKeySound, playKey, kindOf, unlockKeySound } from './key-sound';
 import { useDashboard, PLATFORM_NAME, type Account, type ComposerRequest, type Platform } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb, isVideo } from './media-thumb';
@@ -71,6 +72,16 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const arReply = arReplies.map(r => r.trim()).filter(Boolean)[0] ?? '';
   const [arDm, setArDm] = useState('');
   const [error, setError] = useState('');
+  // 機械鍵盤聲: phone writing screen only. Phone keyboards often send no real key, so input events click too.
+  const [sound, setSound] = useState(keySoundOn);
+  const lastClick = useRef(0);
+  const click = (kind: Parameters<typeof playKey>[0]) => {
+    const now = performance.now();
+    if (now - lastClick.current < 25) return;
+    lastClick.current = now;
+    playKey(kind);
+  };
+  const soundOn = (on: boolean) => { setSound(on); setKeySound(on); if (on) { unlockKeySound(); playKey('key'); } };
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -311,7 +322,11 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             <p className="composer__queued">✓ 已排隊 {queued} 篇{lastQueued && `，最後一篇預計 ${lastQueued} 發`}。繼續寫下一篇，或關掉視窗。時間跟著帳號的發文時段走，改時段會自動重排。</p>
           )}
           <div className="composer__card">
-            <textarea ref={editor} value={text} onChange={e => setText(e.target.value)} onPaste={onPaste} placeholder={quickAccount ? '想說什麼？' : '想說什麼？（圖片、影片可以直接貼上或拖進來）'} aria-label="貼文內容" className="composer__text" />
+            <textarea ref={editor} value={text} onChange={e => setText(e.target.value)} onPaste={onPaste}
+              onPointerDown={quickAccount && sound ? unlockKeySound : undefined}
+              onKeyDown={quickAccount && sound ? e => click(kindOf(e.key)) : undefined}
+              onInput={quickAccount && sound ? e => { const t = (e.nativeEvent as InputEvent).inputType ?? ''; click(t.startsWith('delete') ? 'back' : t === 'insertLineBreak' ? 'enter' : 'key'); } : undefined}
+              onCompositionUpdate={quickAccount && sound ? () => click('key') : undefined} placeholder={quickAccount ? '想說什麼？' : '想說什麼？（圖片、影片可以直接貼上或拖進來）'} aria-label="貼文內容" className="composer__text" />
             {(images.length > 0 || uploading > 0) && (
               <div className="compose-images px-3 pb-3">
                 {images.map(name => (
@@ -349,6 +364,11 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
                 <label className="composer__story" title="IG 帳號發成限時動態；Threads 照常發">
                   <input type="checkbox" checked={story} onChange={e => setStory(e.target.checked)} />{quickAccount ? '限時動態' : 'IG 發成限時動態'}
                 </label>
+              )}
+              {quickAccount && (
+                <button type="button" onClick={() => soundOn(!sound)} className={`composer__qtime${sound ? ' is-on' : ''}`} aria-pressed={sound} title="打字有機械鍵盤聲">
+                  {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}鍵盤聲
+                </button>
               )}
               <EmojiRow onPick={insertAtCursor} />
               <input ref={fileInput} type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" multiple hidden onChange={e => { void upload([...(e.target.files || [])]); e.target.value = ''; }} />
