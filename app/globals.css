@@ -978,6 +978,7 @@ a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underl
 .top-posts__actions { display: flex; flex-shrink: 0; align-items: center; gap: 0.4rem; }
 @media (max-width: 640px) { .top-posts li { flex-wrap: wrap; } .top-posts__actions { width: 100%; padding-left: 1.6rem; } }
 
+.composer__after { display: contents; }
 /* 12-21 phone home: pick Threads / IG / YT, tap an account, write (app/dashboard/quick-post.tsx). Phones only. */
 .quick { display: none; }
 @media (max-width: 767px) {
@@ -1008,11 +1009,17 @@ a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underl
   .composer.is-quick { inset: 0 0 auto 0; transform: none; width: auto; max-height: none; height: 100dvh; background: var(--card); }
   .composer.is-quick .composer__foot, .composer.is-quick .composer__preview { display: none; }
   .composer.is-quick .composer__body { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
-  .composer.is-quick .composer__edit { flex: 1; min-height: 0; overflow-y: auto; gap: 0.75rem; padding: 0.5rem 1rem 0; }
-  .composer.is-quick .composer__card { display: flex; flex: 1 0 auto; flex-direction: column; border: 0; border-radius: 0; background: none; }
-  .brutal-main.composer.is-quick textarea.composer__text { flex: 1; min-height: 10rem; padding: 0.5rem 0 !important; background: transparent !important; font-size: 17px; line-height: 1.6; resize: none; }
-  .composer.is-quick .compose-images { padding-inline: 0 !important; }
-  .composer.is-quick .composer__toolbar { position: sticky; bottom: 0; z-index: 2; flex-wrap: wrap; row-gap: 0.35rem; margin: 0 -1rem; padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); }
+  /* the screen never scrolls: text box takes what is left, the small box under it scrolls on its own, toolbar last */
+  .composer.is-quick { overscroll-behavior: none; touch-action: manipulation; }
+  html:has(.composer.is-quick), body:has(.composer.is-quick) { overflow: hidden; overscroll-behavior: none; }
+  .composer.is-quick .composer__edit { flex: 1; min-height: 0; overflow: hidden; gap: 0.5rem; padding: 0.5rem 1rem 0; }
+  .composer.is-quick .composer__card { display: contents; }
+  .brutal-main.composer.is-quick textarea.composer__text { flex: 1 1 0; min-height: 0; padding: 0.5rem 0 !important; overflow-y: auto; overscroll-behavior: contain; background: transparent !important; font-size: 17px; line-height: 1.6; resize: none; }
+  .composer.is-quick .compose-images { flex: none; padding: 0 !important; }
+  .composer.is-quick .composer__after { flex: none; display: grid; gap: 0.5rem; max-height: 40%; overflow-y: auto; overscroll-behavior: contain; }
+  .composer.is-quick .composer__after:empty { display: none; }
+  .composer.is-quick .composer__after > p { margin: 0; font-size: 0.8rem; }
+  .composer.is-quick .composer__toolbar { order: 10; flex: none; flex-wrap: wrap; row-gap: 0.35rem; margin: 0 -1rem; padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); }
 }
 @media (max-width: 767px) {
   .composer__toolbar { flex-wrap: wrap; row-gap: 0.25rem; }

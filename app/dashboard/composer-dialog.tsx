@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Clock, ImagePlus, Loader2, X } from 'lucide-react';
+import { ChevronDown, Clock, ImagePlus, Loader2, MessageSquareReply, MessagesSquare, X } from 'lucide-react';
 import { useDashboard, PLATFORM_NAME, type Account, type ComposerRequest, type Platform } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb, isVideo } from './media-thumb';
@@ -329,12 +329,18 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             )}
             <div className="composer__toolbar">
               <button type="button" onClick={() => fileInput.current?.click()} disabled={!canAddMore} className="flex items-center gap-1.5 px-3 py-1.5 text-sm">
-                <ImagePlus className="h-4 w-4" />{hasVideo ? (hasCover ? '圖片 / 影片' : '加封面圖') : '圖片 / 影片'}{images.length > 0 && !hasVideo && ` ${images.length}/${maxImages}`}
+                <ImagePlus className="h-4 w-4" />{hasVideo ? (hasCover ? '圖片 / 影片' : '加封面圖') : quickAccount ? '圖片' : '圖片 / 影片'}{images.length > 0 && !hasVideo && ` ${images.length}/${maxImages}`}
               </button>
               {quickAccount && (
                 <button type="button" onClick={() => setMode(!scheduled)} className={`composer__qtime${scheduled ? ' is-on' : ''}`} aria-pressed={scheduled}>
-                  <Clock className="h-4 w-4" />{scheduled ? '已指定時間' : '指定時間'}
+                  <Clock className="h-4 w-4" />{scheduled ? '已指定時間' : '時間'}
                 </button>
+              )}
+              {quickAccount && hasThreads && thread.length === 0 && (
+                <button type="button" onClick={() => setThread([''])} className="composer__qtime"><MessagesSquare className="h-4 w-4" />接留言</button>
+              )}
+              {quickAccount && (
+                <button type="button" onClick={() => setArOn(!arOn)} className={`composer__qtime${arOn ? ' is-on' : ''}`} aria-pressed={arOn}><MessageSquareReply className="h-4 w-4" />自動回覆</button>
               )}
               {hasInstagram && !edit && (
                 <label className="composer__story" title="IG 帳號發成限時動態；Threads 照常發">
@@ -347,10 +353,12 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             </div>
           </div>
 
-          {hasThreads && <ThreadReplies replies={thread} onChange={setThread} />}
+          {/* phone quick mode: everything under the text sits in one small box of its own, so the screen itself never scrolls */}
+          <div className="composer__after">
+          {hasThreads && (!quickAccount || thread.length > 0) && <ThreadReplies replies={thread} onChange={setThread} />}
           {hasThreads && hasInstagram && thread.some(t => t.trim()) && <p className="text-xs text-gray-500">接的留言只發在 Threads，IG 只發主文。</p>}
 
-          {!edit && <div className={`composer__ar ${arOn ? 'is-on' : ''}`}>
+          {!edit && (!quickAccount || arOn) && <div className={`composer__ar ${arOn ? 'is-on' : ''}`}>
             <label className="composer__ar-toggle">
               <input type="checkbox" checked={arOn} onChange={e => setArOn(e.target.checked)} />
               這篇有人留言就自動回覆<small>（選填）</small>
@@ -375,6 +383,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
           {scheduled && <WhenPicker value={when} onChange={setWhen} defaultLeadMin={DEFAULT_LEAD_MIN} resetValue={edit ? toLocalInput(edit.scheduled_at) : undefined} />}
           {edit?.queued && when !== toLocalInput(edit.scheduled_at) ? <p className="text-xs text-gray-500">改了時間就固定在這個時間，不跟著排隊。</p> : null}
           {(error || problem) && <p role="alert" className={`text-sm ${error ? 'text-red-700' : 'text-gray-500'}`}>{error || problem}</p>}
+          </div>
         </section>
 
         <aside className="composer__preview" aria-label="預覽">
