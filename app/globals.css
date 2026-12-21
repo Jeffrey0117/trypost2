@@ -1020,7 +1020,14 @@ a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underl
   .composer.is-quick .composer__after { flex: none; display: grid; gap: 0.5rem; max-height: 40%; overflow-y: auto; overscroll-behavior: contain; }
   .composer.is-quick .composer__after:empty { display: none; }
   .composer.is-quick .composer__after > p { margin: 0; font-size: 0.8rem; }
-  .composer.is-quick .composer__toolbar { order: 10; flex: none; flex-wrap: wrap; row-gap: 0.35rem; margin: 0 -1rem; padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); }
+  /* toolbar right under the top bar: the keyboard comes up from below and can never cover it */
+  .composer.is-quick .composer__edit { padding-top: 0; }
+  .composer.is-quick .composer__toolbar { order: -1; flex: none; flex-wrap: wrap; row-gap: 0.35rem; margin: 0 -1rem; padding: 0.45rem 1rem; border-bottom: 1px solid var(--line); background: var(--card); }
+}
+/* phone, normal window (several accounts): the 發出 buttons go right under the title for the same reason */
+@media (max-width: 700px) {
+  .composer:not(.is-quick) .composer__foot { order: 1; border-top: 0; border-bottom: 1px solid var(--line); padding: 0.5rem 0.75rem; }
+  .composer:not(.is-quick) .composer__body { order: 2; }
 }
 @media (max-width: 767px) {
   .composer__toolbar { flex-wrap: wrap; row-gap: 0.25rem; }
