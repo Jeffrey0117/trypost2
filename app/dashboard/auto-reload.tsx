@@ -18,16 +18,23 @@ async function serverBuild(): Promise<string> {
   }
 }
 
+// Anything typed on the page (writing window, an auto-reply rule, a card) holds the reload until it is gone.
+function somethingTyped(): boolean {
+  if (document.querySelector('.composer')) return true;
+  const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input:not([type]), input[type="text"], input[type="url"], input[type="search"]');
+  return [...fields].some(f => f.value.trim() !== '') || !!document.querySelector('[contenteditable="true"]');
+}
+
 export function AutoReload() {
   useEffect(() => {
     if (!MINE) return;
     let busy = false;
     const check = async () => {
-      if (busy || document.visibilityState !== 'visible' || document.querySelector('.composer')) return;
+      if (busy || document.visibilityState !== 'visible' || somethingTyped()) return;
       busy = true;
       const latest = await serverBuild();
       busy = false;
-      if (latest && latest !== MINE && !document.querySelector('.composer')) window.location.reload();
+      if (latest && latest !== MINE && !somethingTyped()) window.location.reload();
     };
     const timer = setInterval(check, EVERY_MS);
     document.addEventListener('visibilitychange', check);
