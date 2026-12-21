@@ -993,14 +993,27 @@ a.posts-status__fail, .ov-health__link { color: inherit; text-decoration: underl
   .quick__who b { font-size: 1.02rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .quick__who small { font-size: 0.78rem; color: var(--faint); }
   .quick__go { color: var(--faint); flex: none; }
-  /* the writing window opened from the picker: no preview, the editor gets the room */
-  .composer.is-quick .composer__preview { display: none; }
-  .composer.is-quick .composer__text { min-height: 38vh; font-size: 1.05rem; }
 }
-.composer__quick-who { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.75rem; }
-.composer__quick-who > span:not(.channel-avatar) { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
-.composer__quick-who small { font-size: 0.75rem; color: var(--faint); }
-.brutal-main .composer__quick-who button { height: 34px; padding: 0 0.9rem !important; border: 1px solid var(--line-strong) !important; border-radius: 999px !important; background: var(--card) !important; color: var(--ink) !important; font-size: 0.85rem; font-weight: 600 !important; box-shadow: none !important; }
+/* 12-21 phone writing screen (quick mode): like the Threads app. Close · account · 排程 · 發佈 on top,
+   the text fills the screen, the toolbar sits right above the keyboard. Height follows visualViewport in JS. */
+.composer__qhead { flex-wrap: nowrap !important; gap: 0.4rem !important; min-height: 56px !important; padding: 0.5rem 0.75rem !important; border-radius: 0 !important; }
+.brutal-main .composer__qwho { display: flex; flex: 1; min-width: 0; align-items: center; gap: 0.45rem; height: 40px; padding: 0 0.25rem !important; border: 0 !important; background: none !important; color: var(--ink) !important; font-size: 0.98rem; font-weight: 600 !important; box-shadow: none !important; }
+.composer__qwho span:not(.channel-avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer__qwho svg { flex: none; color: var(--faint); }
+.brutal-main .composer__qbtn { flex: none; height: 38px; padding: 0 1rem !important; border-radius: 999px !important; font-size: 0.95rem; font-weight: 700 !important; }
+.brutal-main .composer__qbtn.composer__queue { border: 1px solid var(--line-strong) !important; background: var(--card) !important; color: var(--ink) !important; }
+.brutal-main .composer__qtime { display: inline-flex; align-items: center; gap: 0.3rem; height: 36px; padding: 0 0.7rem !important; border: 1px solid var(--line) !important; border-radius: 999px !important; background: var(--card) !important; color: var(--ink) !important; font-size: 0.85rem; white-space: nowrap; box-shadow: none !important; }
+.brutal-main .composer__qtime.is-on { border-color: var(--ink) !important; font-weight: 600 !important; }
+@media (max-width: 767px) {
+  .composer.is-quick { inset: 0 0 auto 0; height: 100dvh; background: var(--card); }
+  .composer.is-quick .composer__foot, .composer.is-quick .composer__preview { display: none; }
+  .composer.is-quick .composer__body { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+  .composer.is-quick .composer__edit { flex: 1; min-height: 0; overflow-y: auto; gap: 0.75rem; padding: 0.5rem 1rem 0; }
+  .composer.is-quick .composer__card { display: flex; flex: 1 0 auto; flex-direction: column; border: 0; border-radius: 0; background: none; }
+  .brutal-main.composer.is-quick textarea.composer__text { flex: 1; min-height: 10rem; padding: 0.5rem 0 !important; background: transparent !important; font-size: 17px; line-height: 1.6; resize: none; }
+  .composer.is-quick .compose-images { padding-inline: 0 !important; }
+  .composer.is-quick .composer__toolbar { position: sticky; bottom: 0; z-index: 2; flex-wrap: wrap; row-gap: 0.35rem; margin: 0 -1rem; padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); }
+}
 @media (max-width: 767px) {
   .composer__toolbar { flex-wrap: wrap; row-gap: 0.25rem; }
   .composer__toolbar > button, .composer__story { white-space: nowrap; }

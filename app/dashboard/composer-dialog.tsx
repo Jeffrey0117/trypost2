@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ImagePlus, Loader2, X } from 'lucide-react';
+import { ChevronDown, Clock, ImagePlus, Loader2, X } from 'lucide-react';
 import { useDashboard, PLATFORM_NAME, type Account, type ComposerRequest, type Platform } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb, isVideo } from './media-thumb';
@@ -73,6 +73,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
+  const root = useRef<HTMLDivElement>(null);
 
   // Emoji from the toolbar row go where the cursor is, and the cursor lands right after them.
   const insertAtCursor = (piece: string) => {
@@ -113,6 +114,19 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = ''; };
   }, []);
+  // Phone quick mode: the window is exactly the part of the screen the keyboard leaves free,
+  // so the toolbar and the 發佈 button never hide behind the keyboard.
+  const quickId = quickAccount?.id;
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const el = root.current;
+    if (!quickId || !vv || !el || !window.matchMedia('(max-width: 767px)').matches) return;
+    const fit = () => { el.style.top = `${vv.offsetTop}px`; el.style.height = `${vv.height}px`; };
+    fit();
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); el.style.top = ''; el.style.height = ''; };
+  }, [quickId]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
@@ -235,23 +249,32 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   return (
     <>
     <div className="composer-backdrop" onClick={close} aria-hidden="true" />
-    <div className={`composer brutal-main${dragging ? ' is-dragging' : ''}${quickAccount ? ' is-quick' : ''}`} role="dialog" aria-modal="true" aria-label={edit ? '修改貼文' : '發布貼文'}
+    <div ref={root} className={`composer brutal-main${dragging ? ' is-dragging' : ''}${quickAccount ? ' is-quick' : ''}`} role="dialog" aria-modal="true" aria-label={edit ? '修改貼文' : '發布貼文'}
       onDragOver={onDragOver} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }} onDrop={onDrop}>
       {dragging && <div className="composer-drop">放開就加進來（圖片或影片）</div>}
+      {quickAccount ? (
+      <header className="composer__head composer__qhead">
+        <button type="button" className="composer__close" aria-label="關閉" onClick={close}><X className="h-5 w-5" /></button>
+        <button type="button" className="composer__qwho" onClick={close} title="換帳號">
+          <ChannelAvatar username={quickAccount.username} platform={quickAccount.platform} size={28} src={quickAccount.avatar_url} />
+          <span>@{quickAccount.username}</span><ChevronDown className="h-4 w-4" />
+        </button>
+        <button type="button" disabled={!canSubmit || (scheduled && !when)} onClick={() => void submit('later')} className="composer__qbtn composer__queue"
+          title={scheduled ? '排在下面選的時間' : '排進這個帳號的下一個時段'}>排程</button>
+        <button type="button" disabled={!canSubmit} onClick={() => void submit('now')} className="composer__qbtn bg-black">
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : '發佈'}
+        </button>
+      </header>
+      ) : (
       <header className="composer__head">
         <h2>{edit ? '修改貼文' : request.copyFrom?.id ? '再排一篇' : '發布貼文'}</h2>
         <button type="button" className="composer__close" aria-label="關閉" onClick={close}><X className="h-4 w-4" /></button>
       </header>
+      )}
 
       <div className="composer__body">
         <section className="composer__edit">
-          {quickAccount ? (
-            <div className="composer__quick-who">
-              <ChannelAvatar username={quickAccount.username} platform={quickAccount.platform} size={32} src={quickAccount.avatar_url} />
-              <span><b>@{quickAccount.username}</b><small>{PLATFORM_NAME[quickAccount.platform]}</small></span>
-              <button type="button" onClick={close}>換帳號</button>
-            </div>
-          ) : (
+          {quickAccount ? null : (
           <div className="composer__channels" aria-label="發到哪些帳號">
             {brandsOf(edit ? accounts.filter(a => a.id === edit.account_id) : accounts).map(brand => {
               const on = brand.filter(a => selected.includes(a.id));
@@ -280,7 +303,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             <p className="composer__queued">✓ 已排隊 {queued} 篇{lastQueued && `，最後一篇預計 ${lastQueued} 發`}。繼續寫下一篇，或關掉視窗。時間跟著帳號的發文時段走，改時段會自動重排。</p>
           )}
           <div className="composer__card">
-            <textarea ref={editor} value={text} onChange={e => setText(e.target.value)} onPaste={onPaste} placeholder="想說什麼？（圖片、影片可以直接貼上或拖進來）" aria-label="貼文內容" className="composer__text" />
+            <textarea ref={editor} value={text} onChange={e => setText(e.target.value)} onPaste={onPaste} placeholder={quickAccount ? '想說什麼？' : '想說什麼？（圖片、影片可以直接貼上或拖進來）'} aria-label="貼文內容" className="composer__text" />
             {(images.length > 0 || uploading > 0) && (
               <div className="compose-images px-3 pb-3">
                 {images.map(name => (
@@ -303,9 +326,14 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
               <button type="button" onClick={() => fileInput.current?.click()} disabled={!canAddMore} className="flex items-center gap-1.5 px-3 py-1.5 text-sm">
                 <ImagePlus className="h-4 w-4" />{hasVideo ? (hasCover ? '圖片 / 影片' : '加封面圖') : '圖片 / 影片'}{images.length > 0 && !hasVideo && ` ${images.length}/${maxImages}`}
               </button>
+              {quickAccount && (
+                <button type="button" onClick={() => setMode(!scheduled)} className={`composer__qtime${scheduled ? ' is-on' : ''}`} aria-pressed={scheduled}>
+                  <Clock className="h-4 w-4" />{scheduled ? '已指定時間' : '指定時間'}
+                </button>
+              )}
               {hasInstagram && !edit && (
                 <label className="composer__story" title="IG 帳號發成限時動態；Threads 照常發">
-                  <input type="checkbox" checked={story} onChange={e => setStory(e.target.checked)} />IG 發成限時動態
+                  <input type="checkbox" checked={story} onChange={e => setStory(e.target.checked)} />{quickAccount ? '限時動態' : 'IG 發成限時動態'}
                 </label>
               )}
               <EmojiRow onPick={insertAtCursor} />
