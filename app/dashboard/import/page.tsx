@@ -51,8 +51,8 @@ export default function ImportPage() {
     setPreview(pack);
     setDay(pack.posts.length ? dayOf(pack.posts[0].at) : '');
     const wanted = pack.account.toLowerCase();
-    const match = accounts?.find(a => a.username.toLowerCase() === wanted && (!pack.platform || a.platform === pack.platform))
-      ?? accounts?.find(a => a.username.toLowerCase() === wanted);
+    // a pack that names a platform never lands on the same name on another network
+    const match = accounts?.find(a => a.username.toLowerCase() === wanted && (!pack.platform || a.platform === pack.platform));
     setAccountId(match?.id ?? null);
   };
 

@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { initDB } from '@/lib/db';
 import { requireSameOrigin, requireUser } from '@/lib/auth';
 import { listAccounts } from '@/lib/accounts';
 import { saveImage, validateOwnedMedia } from '@/lib/media';
+import { getDb, initDB } from '@/lib/db';
 import { createScheduledPost, validatePostInput } from '@/lib/manual-posts';
+import { isVideoName } from '@/lib/video';
 import { readPack } from '@/lib/post-pack';
 
 // 匯入貼文包 (lib/post-pack.ts): POST the .zip → its posts with the pictures already uploaded, to look over;
@@ -21,6 +22,7 @@ export async function POST(req: NextRequest) {
   const form = await req.formData().catch(() => null);
   const file = form?.get('file');
   if (!file || typeof file === 'string') return NextResponse.json({ error: '沒收到檔案' }, { status: 400 });
+  if (file.size > MAX_PACK_BYTES) return NextResponse.json({ error: '檔案最大 100MB' }, { status: 413 });
 
   let read;
   try {
@@ -58,12 +60,22 @@ export async function PUT(req: NextRequest) {
   const ready = [];
   for (const [i, post] of list.entries()) {
     const media = validateOwnedMedia(session.sub, post?.media);
-    if (!media) return NextResponse.json({ error: `第 ${i + 1} 篇的圖片不對，重新匯入看看` }, { status: 400 });
+    // a pack only carries pictures (the POST above saves images only)
+    if (!media || media.some(isVideoName)) return NextResponse.json({ error: `第 ${i + 1} 篇的圖片不對，重新匯入看看` }, { status: 400 });
     const input = validatePostInput({ accountId: account.id, text: post?.text, scheduledAt: post?.at, platform: account.platform, mediaCount: media.length });
     if ('error' in input) return NextResponse.json({ error: `第 ${i + 1} 篇：${input.error}` }, { status: 400 });
     if (input.scheduledAt === null) return NextResponse.json({ error: `第 ${i + 1} 篇沒有時間` }, { status: 400 });
     ready.push({ text: input.text, at: input.scheduledAt, media });
   }
-  const ids = ready.map(r => createScheduledPost(session.sub, account.id, r.text, r.at, r.media));
-  return NextResponse.json({ success: true, count: ids.length });
+  // all or nothing, so a retry after an error never schedules the same post twice
+  const db = getDb();
+  db.exec('BEGIN');
+  try {
+    for (const r of ready) createScheduledPost(session.sub, account.id, r.text, r.at, r.media);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    return NextResponse.json({ error: error instanceof Error ? error.message : '排程失敗，再試一次' }, { status: 500 });
+  }
+  return NextResponse.json({ success: true, count: ready.length });
 }

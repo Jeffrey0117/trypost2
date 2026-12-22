@@ -19,7 +19,13 @@ const TIME = /^##\s+(?:(\d{4})-(\d{1,2})-(\d{1,2})\s+)?(\d{1,2}):(\d{2})\s*$/;
 const FIELD = /^(account|platform|image|images)\s*[:：]\s*(.*?)\s*$/i;
 
 const pad = (n: string) => n.padStart(2, '0');
-const taipei = (y: string, m: string, d: string, hh: string, mm: string) => Date.parse(`${y}-${pad(m)}-${pad(d)}T${pad(hh)}:${mm}:00+08:00`);
+// NaN for a day or time that does not exist (2027-02-29, 24:10), which Date.parse would quietly roll over
+function taipei(y: string, m: string, d: string, hh: string, mm: string): number {
+  const at = Date.parse(`${y}-${pad(m)}-${pad(d)}T${pad(hh)}:${mm}:00+08:00`);
+  const back = new Date(at + 8 * 3600_000);
+  const same = back.getUTCFullYear() === +y && back.getUTCMonth() + 1 === +m && back.getUTCDate() === +d && back.getUTCHours() === +hh && back.getUTCMinutes() === +mm;
+  return same ? at : NaN;
+}
 
 /** Read posts.md. Image paths come back as written (relative to posts.md). */
 export function parsePostsMd(md: string): Pack {

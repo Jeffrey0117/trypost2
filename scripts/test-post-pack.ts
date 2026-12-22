@@ -73,6 +73,8 @@ assert.equal(pack.posts[2].text, '隔天的');
 assert.match(parsePostsMd('## 07:00\nhi').problems[0], /沒有日期/);
 assert.match(parsePostsMd('隨便寫寫').problems[0], /沒找到貼文/);
 assert.match(parsePostsMd('# 2026-13-40\n## 07:00\nx').problems[0], /不對/);
+assert.match(parsePostsMd('# 2027-02-29\n## 07:00\nx').problems[0], /不對/, 'no rolling over to 03-01');
+assert.match(parsePostsMd('# 2026-12-24\n## 24:10\nx').problems[0], /不對/);
 
 // zip: posts.md in a folder, pictures relative to it, stored and deflated; a missing picture is reported
 const png = Buffer.from('89504e470d0a1a0a0000', 'hex');
@@ -94,5 +96,10 @@ assert.match(bare.pack.problems[0], /壓成 zip/);
 assert.throws(() => readPack(Buffer.from('hi'), 'a.png'), /zip/);
 assert.throws(() => readPack(Buffer.from('PK not a zip'), 'a.zip'), /不是 zip/);
 assert.throws(() => readPack(makeZip([['a.txt', Buffer.from('x')]], false), 'a.zip'), /posts\.md/);
+// a stored entry whose header claims a smaller size than its data is refused (the size cap counts headers)
+const lying = makeZip([['posts.md', Buffer.from(MD)]], false);
+const cen = lying.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+lying.writeUInt32LE(1, cen + 24);
+assert.throws(() => readZip(lying), /壞了/);
 
 console.log('post-pack: all passed');

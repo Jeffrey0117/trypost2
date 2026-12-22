@@ -33,7 +33,9 @@ export function readZip(buf: Buffer, limits: ZipLimits = DEFAULTS): Map<string, 
     if (local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50) throw new Error('壓縮檔壞了');
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const data = buf.subarray(start, start + packed);
-    if (method === 0) files.set(name, Buffer.from(data));
+    if (data.length !== packed) throw new Error('壓縮檔壞了');
+    // a stored file's real size is its packed size; a lying header must not get past the total above
+    if (method === 0) { if (packed !== size) throw new Error('壓縮檔壞了'); files.set(name, Buffer.from(data)); }
     else if (method === 8) files.set(name, zlib.inflateRawSync(data, { maxOutputLength: Math.max(size, 1) }));
     else throw new Error(`${name}：不支援這種壓縮方式`);
   }
