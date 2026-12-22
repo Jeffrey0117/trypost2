@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Clock, ImagePlus, Loader2, MessageSquareReply, MessagesSquare, Volume2, VolumeX, X } from 'lucide-react';
-import { keySoundOn, setKeySound, playKey, kindOf, unlockKeySound } from './key-sound';
+import { hushKeySound, KEY_SOUND_NAME, kindOf, kindOfInput, loadKeySound, nextKeySound, playKey, saveKeySound, savedKeySound, type KeyKind } from './key-sound';
 import { useDashboard, PLATFORM_NAME, type Account, type ComposerRequest, type Platform } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb, isVideo } from './media-thumb';
@@ -73,15 +73,22 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [arDm, setArDm] = useState('');
   const [error, setError] = useState('');
   // 機械鍵盤聲: phone writing screen only. Phone keyboards often send no real key, so input events click too.
-  const [sound, setSound] = useState(keySoundOn);
+  const [sound, setSound] = useState(savedKeySound);
   const lastClick = useRef(0);
-  const click = (kind: Parameters<typeof playKey>[0]) => {
+  const click = (kind: KeyKind | null) => {
     const now = performance.now();
-    if (now - lastClick.current < 25) return;
+    if (!kind || now - lastClick.current < 25) return;
     lastClick.current = now;
-    playKey(kind);
+    void playKey(sound, kind);
   };
-  const soundOn = (on: boolean) => { setSound(on); setKeySound(on); if (on) { unlockKeySound(); playKey('key'); } };
+  // 茶軸 → 紅軸 → 青軸 → 關; each tap plays the one it lands on
+  const switchSound = () => {
+    const next = nextKeySound(sound);
+    setSound(next);
+    saveKeySound(next);
+    void playKey(next, 'key', 3000);
+  };
+  useEffect(() => hushKeySound, []);
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -104,6 +111,8 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [onPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
   const [startedWithOne] = useState(() => !edit && selected.length === 1);
   const quickAccount = (request.quick || (onPhone && startedWithOne)) && !edit && chosen.length === 1 ? chosen[0] : null;
+  const clicks = quickAccount !== null && sound !== 'off';
+  useEffect(() => { if (clicks) void loadKeySound(sound); }, [clicks, sound]);
   const limits = (chosen.length ? chosen : [{ platform: 'threads' as Platform }]).map(a => LIMITS[a.platform]);
   const maxText = Math.min(...limits.map(l => l.maxText));
   const maxImages = Math.min(...limits.map(l => l.maxImages));
@@ -323,10 +332,10 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
           )}
           <div className="composer__card">
             <textarea ref={editor} value={text} onChange={e => setText(e.target.value)} onPaste={onPaste}
-              onPointerDown={quickAccount && sound ? unlockKeySound : undefined}
-              onKeyDown={quickAccount && sound ? e => click(kindOf(e.key)) : undefined}
-              onInput={quickAccount && sound ? e => { const t = (e.nativeEvent as InputEvent).inputType ?? ''; click(t.startsWith('delete') ? 'back' : t === 'insertLineBreak' ? 'enter' : 'key'); } : undefined}
-              onCompositionUpdate={quickAccount && sound ? () => click('key') : undefined} placeholder={quickAccount ? '想說什麼？' : '想說什麼？（圖片、影片可以直接貼上或拖進來）'} aria-label="貼文內容" className="composer__text" />
+              onPointerDown={clicks ? () => void loadKeySound(sound) : undefined}
+              onKeyDown={clicks ? e => click(kindOf(e.key)) : undefined}
+              onInput={clicks ? e => { const { inputType, data } = e.nativeEvent as InputEvent; click(kindOfInput(inputType, data)); } : undefined}
+              placeholder={quickAccount ? '想說什麼？' : '想說什麼？（圖片、影片可以直接貼上或拖進來）'} aria-label="貼文內容" className="composer__text" />
             {(images.length > 0 || uploading > 0) && (
               <div className="compose-images px-3 pb-3">
                 {images.map(name => (
@@ -366,8 +375,8 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
                 </label>
               )}
               {quickAccount && (
-                <button type="button" onClick={() => soundOn(!sound)} className={`composer__qtime${sound ? ' is-on' : ''}`} aria-pressed={sound} title="打字有機械鍵盤聲">
-                  {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}鍵盤聲
+                <button type="button" onClick={switchSound} className={`composer__qtime${sound !== 'off' ? ' is-on' : ''}`} aria-label={`鍵盤聲：${sound === 'off' ? '關' : KEY_SOUND_NAME[sound]}，按一下換`} title="打字的鍵盤聲，按一下換：茶軸、紅軸、青軸、關">
+                  {sound !== 'off' ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}{KEY_SOUND_NAME[sound]}
                 </button>
               )}
               <EmojiRow onPick={insertAtCursor} />

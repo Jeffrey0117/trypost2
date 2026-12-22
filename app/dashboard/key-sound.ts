@@ -1,17 +1,34 @@
-// Mechanical keyboard clicks for the phone writing screen, made on the spot with Web Audio (no sound files).
-// A short noise burst through a band-pass filter = the click; a low thump under it = the key bottoming out.
+// Keyboard clicks for the phone writing screen: real switch recordings (public/sounds, see CREDITS.txt).
+// Each file is 11 slots of SLOT seconds: 8 letters, space, enter, backspace. Made by scripts/build-key-sounds.mjs.
 const STORE_KEY = 'poopi_key_sound';
+const SLOT = 0.24;
+const LETTERS = 8;
+const SPECIAL = { space: 8, enter: 9, back: 10 } as const;
+
 export type KeyKind = 'key' | 'space' | 'enter' | 'back';
+export type Switch = 'brown' | 'red' | 'blue';
+export type KeySound = Switch | 'off';
+
+/** Order the toolbar button goes through. */
+export const KEY_SOUNDS: readonly KeySound[] = ['brown', 'red', 'blue', 'off'];
+export const KEY_SOUND_NAME: Record<KeySound, string> = { brown: '茶軸', red: '紅軸', blue: '青軸', off: '鍵盤聲' };
+
+/** 'on' (saved before there were switches to pick) and anything unknown = the default, brown. */
+export function parseKeySound(saved: string | null): KeySound {
+  return KEY_SOUNDS.find(s => s === saved) ?? 'brown';
+}
+export function nextKeySound(now: KeySound): KeySound {
+  return KEY_SOUNDS[(KEY_SOUNDS.indexOf(now) + 1) % KEY_SOUNDS.length];
+}
+export function savedKeySound(): KeySound {
+  try { return parseKeySound(localStorage.getItem(STORE_KEY)); } catch { return 'brown'; }
+}
+export function saveKeySound(sound: KeySound): void {
+  try { localStorage.setItem(STORE_KEY, sound); } catch { /* private mode */ }
+}
 
 let ctx: AudioContext | null = null;
-let noise: AudioBuffer | null = null;
-
-export function keySoundOn(): boolean {
-  try { return localStorage.getItem(STORE_KEY) !== 'off'; } catch { return true; }
-}
-export function setKeySound(on: boolean): void {
-  try { localStorage.setItem(STORE_KEY, on ? 'on' : 'off'); } catch { /* private mode */ }
-}
+const packs = new Map<Switch, Promise<AudioBuffer | null>>();
 
 function audio(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -19,58 +36,73 @@ function audio(): AudioContext | null {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
-    noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.05), ctx.sampleRate);
-    const data = noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  // iPhone also uses 'interrupted' (after a call), so anything but running gets a resume
+  if (ctx.state !== 'running') ctx.resume().catch(() => { /* not from a tap yet; the next key tries again */ });
   return ctx;
 }
 
-/** Call from a tap so phones allow sound later. */
-export function unlockKeySound(): void { audio(); }
-
-const SHAPE: Record<KeyKind, { freq: number; thump: number; gain: number; len: number }> = {
-  key: { freq: 3800, thump: 180, gain: 0.5, len: 0.035 },
-  space: { freq: 2200, thump: 120, gain: 0.6, len: 0.05 },
-  enter: { freq: 2600, thump: 140, gain: 0.65, len: 0.05 },
-  back: { freq: 3200, thump: 160, gain: 0.45, len: 0.03 },
-};
-
-export function playKey(kind: KeyKind = 'key'): void {
-  const ac = audio();
-  if (!ac || !noise) return;
-  const s = SHAPE[kind];
-  const t = ac.currentTime;
-  const wobble = 0.9 + Math.random() * 0.2;
-
-  const src = ac.createBufferSource();
-  src.buffer = noise;
-  const band = ac.createBiquadFilter();
-  band.type = 'bandpass';
-  band.frequency.value = s.freq * wobble;
-  band.Q.value = 1.2;
-  const click = ac.createGain();
-  click.gain.setValueAtTime(s.gain, t);
-  click.gain.exponentialRampToValueAtTime(0.001, t + s.len);
-  src.connect(band).connect(click).connect(ac.destination);
-  src.start(t);
-  src.stop(t + s.len);
-
-  const osc = ac.createOscillator();
-  osc.frequency.setValueAtTime(s.thump * wobble, t);
-  osc.frequency.exponentialRampToValueAtTime(60, t + 0.04);
-  const body = ac.createGain();
-  body.gain.setValueAtTime(s.gain * 0.5, t);
-  body.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
-  osc.connect(body).connect(ac.destination);
-  osc.start(t);
-  osc.stop(t + 0.05);
+async function fetchPack(ac: AudioContext, name: Switch): Promise<AudioBuffer | null> {
+  try {
+    const res = await fetch(`/sounds/keys-${name}.wav`);
+    if (!res.ok) throw new Error(String(res.status));
+    return await ac.decodeAudioData(await res.arrayBuffer());
+  } catch {
+    packs.delete(name); // offline or a bad answer: stay silent, try again on the next key
+    return null;
+  }
 }
 
-export function kindOf(key: string): KeyKind {
+/** Fetch the recording and wake the audio up. Call early, and again from a tap so phones allow sound. */
+export function loadKeySound(sound: KeySound): Promise<AudioBuffer | null> {
+  const ac = sound === 'off' ? null : audio();
+  if (!ac || sound === 'off') return Promise.resolve(null);
+  const known = packs.get(sound);
+  if (known) return known;
+  const loading = fetchPack(ac, sound);
+  packs.set(sound, loading);
+  return loading;
+}
+
+/** Which slot to play. Letters never repeat the same recording twice in a row. */
+export function slotFor(kind: KeyKind, last: number, random = Math.random()): number {
+  if (kind !== 'key') return SPECIAL[kind];
+  const pick = Math.floor(random * (LETTERS - 1));
+  return last < LETTERS && pick >= last ? pick + 1 : pick;
+}
+
+let lastSlot = LETTERS;
+let newest = 0;
+/** Drop clicks still waiting for a download (sound turned off, screen closed). */
+export function hushKeySound(): void { newest++; }
+
+/** maxWait: how late (ms) the click may still come when the recording has to download first. */
+export async function playKey(sound: KeySound, kind: KeyKind = 'key', maxWait = 400): Promise<void> {
+  const mine = ++newest;
+  const asked = performance.now();
+  const buffer = await loadKeySound(sound);
+  const ac = ctx;
+  // keys hit during the download all wake up together: only the newest one sounds, and not if it is too late
+  if (!buffer || !ac || mine !== newest || performance.now() - asked > maxWait) return;
+  const slot = slotFor(kind, lastSlot);
+  if (kind === 'key') lastSlot = slot;
+  const src = ac.createBufferSource();
+  src.buffer = buffer;
+  src.playbackRate.value = 0.97 + Math.random() * 0.06;
+  src.connect(ac.destination);
+  src.start(0, slot * SLOT, SLOT);
+}
+
+/** null = the phone keyboard did not say which key; the input event that follows knows. */
+export function kindOf(key: string): KeyKind | null {
+  if (key === 'Unidentified' || key === 'Process') return null;
   if (key === ' ') return 'space';
   if (key === 'Enter') return 'enter';
   if (key === 'Backspace') return 'back';
   return 'key';
+}
+export function kindOfInput(inputType = '', data: string | null = null): KeyKind {
+  if (inputType.startsWith('delete')) return 'back';
+  if (inputType === 'insertLineBreak' || inputType === 'insertParagraph') return 'enter';
+  return data === ' ' ? 'space' : 'key';
 }
