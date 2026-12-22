@@ -333,6 +333,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
           <div className="composer__card">
             <textarea ref={editor} value={text} onChange={e => setText(e.target.value)} onPaste={onPaste}
               onPointerDown={clicks ? () => void loadKeySound(sound) : undefined}
+              onClick={clicks ? () => void loadKeySound(sound) : undefined}
               onKeyDown={clicks ? e => click(kindOf(e.key)) : undefined}
               onInput={clicks ? e => { const { inputType, data } = e.nativeEvent as InputEvent; click(kindOfInput(inputType, data)); } : undefined}
               placeholder={quickAccount ? '想說什麼？' : '想說什麼？（圖片、影片可以直接貼上或拖進來）'} aria-label="貼文內容" className="composer__text" />

@@ -28,7 +28,33 @@ export function saveKeySound(sound: KeySound): void {
 }
 
 let ctx: AudioContext | null = null;
+let watching = false;
+let lastSeen: { time: number; at: number } | null = null;
+const STUCK_MS = 300;
 const packs = new Map<Switch, Promise<AudioBuffer | null>>();
+
+/** Throw the audio engine away; the next key or tap starts a fresh one. Recordings stay loaded. */
+function dropAudio(): void {
+  const old = ctx;
+  ctx = null;
+  lastSeen = null;
+  old?.close().catch(() => { /* already gone */ });
+}
+
+// Phones stop the engine when you switch to another app, and it may never come back: resume() hangs, or it
+// says 'running' and stays silent. So leaving the page drops it, and one whose clock stands still is replaced.
+function dropIfStuck(): void {
+  const now = performance.now();
+  if (ctx && lastSeen && now - lastSeen.at < STUCK_MS) return;
+  if (ctx && lastSeen && (ctx.state !== 'running' || ctx.currentTime <= lastSeen.time)) dropAudio();
+  lastSeen = ctx && { time: ctx.currentTime, at: now };
+}
+
+function watchLeaving(): void {
+  if (watching || typeof document === 'undefined') return;
+  watching = true;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { hushKeySound(); dropAudio(); } });
+}
 
 function audio(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -36,6 +62,7 @@ function audio(): AudioContext | null {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
+    watchLeaving();
   }
   // iPhone also uses 'interrupted' (after a call), so anything but running gets a resume
   if (ctx.state !== 'running') ctx.resume().catch(() => { /* not from a tap yet; the next key tries again */ });
@@ -80,6 +107,7 @@ export function hushKeySound(): void { newest++; }
 export async function playKey(sound: KeySound, kind: KeyKind = 'key', maxWait = 400): Promise<void> {
   const mine = ++newest;
   const asked = performance.now();
+  dropIfStuck();
   const buffer = await loadKeySound(sound);
   const ac = ctx;
   // keys hit during the download all wake up together: only the newest one sounds, and not if it is too late

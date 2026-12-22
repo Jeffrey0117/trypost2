@@ -33,16 +33,24 @@ for (const s of KEY_SOUNDS.filter(k => k !== 'off')) {
 // Slow network: keys hit during the download must not all go off together, nor sound after switching off
 async function slowNetwork() {
   let played = 0;
+  let engines = 0;
+  let hide = () => {};
   let arrive = () => {};
   class FakeAudio {
     state = 'running';
+    stopped = -1;
+    get currentTime() { return this.stopped >= 0 ? this.stopped : performance.now() / 1000; }
+    resume = () => new Promise<void>(() => {}); // a phone that never answers
+    close = async () => { this.state = 'closed'; };
     destination = {};
     decodeAudioData = async () => ({});
-    createBufferSource = () => ({ playbackRate: { value: 1 }, connect() {}, start() { played++; } });
+    createBufferSource = () => ({ playbackRate: { value: 1 }, connect() {}, start: () => { if (this.state === 'running' && this.stopped < 0) played++; } });
   }
+  let current: FakeAudio | null = null as FakeAudio | null;
   const real = globalThis.fetch;
   Object.assign(globalThis, {
-    window: { AudioContext: FakeAudio },
+    window: { AudioContext: function () { engines++; return (current = new FakeAudio()); } },
+    document: { hidden: false, addEventListener: (_: string, run: () => void) => { hide = run; } },
     fetch: () => new Promise(done => { arrive = () => done(new Response('x')); }),
   });
   const typed = [playKey('brown'), playKey('brown'), playKey('brown')];
@@ -63,6 +71,32 @@ async function slowNetwork() {
   arrive();
   await blue;
   assert.equal(played, 3, 'silent after switching off or closing');
+
+  // Back from another app (after posting): the engine is dead, whichever switch is picked. It must come back by itself.
+  const wait = () => new Promise(done => setTimeout(done, 350));
+  const soundsAgain = async (why: string) => {
+    await wait();
+    await playKey('brown');
+    await wait();
+    const before = played;
+    await playKey('brown');
+    await playKey('red');
+    assert.equal(played, before + 2, why);
+  };
+  await playKey('red', 'key', 3000).then(() => {}, () => {});
+  if (current) current.state = 'interrupted';
+  await soundsAgain('sounds again when resume() never answers');
+  if (current) current.stopped = current.currentTime;
+  await soundsAgain("sounds again when it says 'running' but its clock stands still");
+
+  const enginesBefore = engines;
+  Object.assign(document, { hidden: true });
+  hide();
+  Object.assign(document, { hidden: false });
+  const heard = played;
+  await playKey('red');
+  assert.equal(played, heard + 1, 'the first key after coming back sounds');
+  assert.equal(engines, enginesBefore + 1, 'on a fresh engine');
   globalThis.fetch = real;
 }
 slowNetwork().then(() => console.log('key sound: ok'), error => { console.error(error); process.exit(1); });
