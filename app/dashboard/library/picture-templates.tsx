@@ -38,6 +38,7 @@ export function Picture({ data }: { data: PicData }) {
     return (
       <div style={page('#f3f1ea', '#141414')}>
         {data.title && <Title color="#141414">{data.title}</Title>}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
         <div style={{ borderRadius: 28, background: '#1b1d23', boxShadow: '0 30px 60px rgba(0,0,0,.18)', overflow: 'hidden' }}>
           <div style={{ display: 'flex', gap: 14, padding: '26px 30px' }}>
             {['#ff5f57', '#febc2e', '#28c840'].map(c => <span key={c} style={{ width: 22, height: 22, borderRadius: 999, background: c }} />)}
@@ -45,6 +46,7 @@ export function Picture({ data }: { data: PicData }) {
           <pre style={{ margin: 0, padding: '10px 44px 48px', color: '#e8e6df', fontFamily: MONO, fontSize: fit(data.body, 38, 28, 260), lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{data.body}</pre>
         </div>
         {data.right && <div style={{ marginTop: 52, fontSize: 40, fontWeight: 700, lineHeight: 1.45 }}>{data.right}</div>}
+        </div>
         <Footer data={data} color="#141414" />
       </div>
     );
@@ -103,7 +105,8 @@ export function Picture({ data }: { data: PicData }) {
 export function guess(kind: PicKind, text: string, sign: string): PicData {
   const all = lines(text).filter(l => !/^【.+】$/.test(l));
   const fenced = /```[\w-]*\n?([\s\S]*?)```/.exec(text)?.[1] ?? /`([^`\n]+)`/.exec(text)?.[1];
-  const codeish = all.filter(l => /[{};=<>()]|^\s*(const|let|import|function|npm|npx|git)\b/.test(l));
+  // code lines: code-looking and without Chinese (a sentence that mentions clamp() is not code)
+  const codeish = all.filter(l => !/\p{Script=Han}/u.test(l) && /[{};=<>:]|^\s*(const|let|import|function|npm|npx|git)\b/.test(l));
   const head = all[0] ?? '';
   const base = { kind, title: '', body: '', left: '', right: '', mock: false, sign };
   if (kind === 'code') return { ...base, title: head.slice(0, 40), body: (fenced ?? codeish.join('\n')).trim() };

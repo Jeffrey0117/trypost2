@@ -1138,6 +1138,7 @@ a.lib-source { text-decoration: underline; text-underline-offset: 3px; text-deco
 .brutal-main .lib-chip.is-on { border-color: var(--fill) !important; background: var(--fill) !important; color: var(--on-fill) !important; }
 .lib-edit__actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 0.5rem; }
 .brutal-main .lib-edit__actions button { height: 36px; padding: 0 1.1rem; font-size: 0.85rem; }
+.brutal-main .lib-check input { width: auto !important; height: auto !important; padding: 0; }
 .lib-check { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--muted); font-size: 0.82rem; white-space: nowrap; }
 .lib-ai { margin-left: 0.35rem; padding: 0 0.35rem; border-radius: 5px; background: #ede7ff; color: #4b2aa8; font-size: 0.7rem; font-weight: 600; }
 .lib-score { margin-left: 0.35rem; padding: 0 0.35rem; border-radius: 5px; background: #fff1d6; color: #8a5a00; font-size: 0.7rem; font-weight: 600; }
