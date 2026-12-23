@@ -162,6 +162,14 @@ function nextNumber(ownerId: string, series: string): number | null {
   return listTerms(ownerId).find(t => t.kind === 'series' && t.name === series)?.next_number ?? 1;
 }
 
+const head = (series: string, n: number) => `【${series} #${String(n).padStart(3, '0')}】`;
+
+/** Claude was told to start at #told; another run took those numbers meanwhile, so the headers move to #now. */
+export function renumber(written: Written[], series: string, told: number | null, now: number | null): Written[] {
+  if (told === null || now === null || told === now) return written;
+  return written.map((w, n) => ({ ...w, text: w.text.replace(head(series, told + n), head(series, now + n)) }));
+}
+
 function writtenBefore(ownerId: string, materialId: number): string[] {
   return getOrm().select({ text: i.text }).from(i).where(and(eq(i.ownerId, ownerId), eq(i.materialId, materialId))).all().map(r => r.text).slice(-20);
 }
@@ -205,7 +213,11 @@ export function startWriting(ownerId: string, materialId: number, o: WriteOption
       if (!written.length) throw new Error('AI 回的格式不對，再按一次');
       setAiState(materialId, 'writing', `寫好 ${written.length} 篇，檢查中…`);
       const checks = parseChecked(await run(checkPrompt(m, written)), written.length);
-      const added = addWrittenItems(ownerId, o.accountId, materialId, draftsFrom(ownerId, m, o, written, checks, first));
+      // from here to the insert nothing waits, so no other run can take the same numbers in between
+      const fresh = getMaterial(ownerId, materialId); // dates may have changed while Claude wrote
+      if (!fresh) throw new Error('素材在寫的時候被刪掉了');
+      const now = nextNumber(ownerId, o.series);
+      const added = addWrittenItems(ownerId, o.accountId, materialId, draftsFrom(ownerId, fresh, o, renumber(written, o.series, first, now), checks, now));
       if ('error' in added) throw new Error(added.error);
       setAiState(materialId, 'done', `寫好 ${added.ok.length} 篇，放在內容庫「暫停」，看過再放行`);
     } catch (e) {

@@ -15,6 +15,8 @@ type Result<T> = { ok: T } | { error: string };
 
 const MAX_TITLE = 200, MAX_URL = 2000, MAX_NOTES = 20_000;
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/** Too long is refused, never cut short (notes are research; losing the end silently is worse than an error). */
+const tooLong = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > max;
 
 export interface Material {
   id: number; kind: MaterialKind; title: string; url: string; notes: string; topic: string; content_type: ContentType;
@@ -62,6 +64,9 @@ function fieldsFrom(raw: MaterialInput, partial: boolean): Result<Partial<typeof
     if (!(typeof raw.kind === 'string' && raw.kind in MATERIAL_KINDS)) return { error: '素材類型不對' };
     set.kind = raw.kind as MaterialKind;
   }
+  if (tooLong(raw.title, MAX_TITLE)) return { error: `名字最多 ${MAX_TITLE} 字` };
+  if (tooLong(raw.url, MAX_URL)) return { error: '網址太長了' };
+  if (tooLong(raw.notes, MAX_NOTES)) return { error: `筆記太長了，最多 ${MAX_NOTES.toLocaleString()} 字` };
   if (raw.title !== undefined || !partial) {
     const title = str(raw.title, MAX_TITLE);
     if (!title) return { error: '素材要有名字' };
@@ -96,7 +101,7 @@ export function addMaterial(ownerId: string, raw: MaterialInput, now = Date.now(
   return { ok: row.id };
 }
 
-/** Its posts still in the library follow a new 查證 / 到期 date (posts already queued keep theirs). */
+/** Its posts still in the library follow a new 查證 date (時效 ones) and 到期日 (all of them); queued posts keep theirs. */
 export function updateMaterial(ownerId: string, id: number, raw: MaterialInput, now = Date.now()): Result<{ posts: number }> {
   const fields = fieldsFrom(raw, true);
   if ('error' in fields) return fields;
@@ -106,13 +111,14 @@ export function updateMaterial(ownerId: string, id: number, raw: MaterialInput, 
   let posts = 0;
   orm.transaction(tx => {
     tx.update(mt).set({ ...fields.ok, updatedAt: now }).where(eq(mt.id, id)).run();
-    const dates: Partial<typeof i.$inferInsert> = {};
-    if (fields.ok.verifiedAt !== undefined && fields.ok.verifiedAt !== old.verifiedAt) dates.verifiedAt = fields.ok.verifiedAt;
-    if (fields.ok.expiresAt !== undefined && fields.ok.expiresAt !== old.expiresAt) dates.expiresAt = fields.ok.expiresAt;
-    if (Object.keys(dates).length) {
-      posts = Number(tx.update(i).set({ ...dates, updatedAt: now })
-        .where(and(eq(i.ownerId, ownerId), eq(i.materialId, id), eq(i.contentType, 'timely'), isNull(i.postId))).run().changes);
-    }
+    const waiting = and(eq(i.ownerId, ownerId), eq(i.materialId, id), isNull(i.postId));
+    const touched = new Set<number>();
+    const follow = (set: Partial<typeof i.$inferInsert>, where: SQL | undefined) => {
+      for (const r of tx.update(i).set({ ...set, updatedAt: now }).where(where).returning({ id: i.id }).all()) touched.add(r.id);
+    };
+    if (fields.ok.verifiedAt !== undefined && fields.ok.verifiedAt !== old.verifiedAt) follow({ verifiedAt: fields.ok.verifiedAt }, and(waiting, eq(i.contentType, 'timely')));
+    if (fields.ok.expiresAt !== undefined && fields.ok.expiresAt !== old.expiresAt) follow({ expiresAt: fields.ok.expiresAt }, waiting);
+    posts = touched.size;
   });
   return { ok: { posts } };
 }

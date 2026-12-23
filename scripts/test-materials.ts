@@ -156,9 +156,44 @@ async function database() {
   assert.match(said[2], /^跟第 1 篇很像/);
   assert.equal(said[3], '', 'the same words again are 重複, handled elsewhere');
 
+  // GPT review: two materials written into the same series at the same time do not both get the same number
+  const gitBook = ok(mats.addMaterial('me', { kind: 'book', title: '為你自己學 Git', notes: '免費線上教材' }));
+  const css = ok(mats.addMaterial('me', { kind: 'knowledge', title: 'CSS clamp()', notes: '一行做 RWD 字級' }));
+  const opts = { count: 1, accountId: th, topic: '', series: '必修課', strategies: [], direction: '' };
+  const slow = (text: string) => { let n = 0; return async () => { n++; await new Promise(r => setTimeout(r, 20)); return n === 1 ? JSON.stringify({ posts: [{ angle: 'x', text }] }) : JSON.stringify({ posts: [JSON.parse(pass)] }); }; };
+  await Promise.all([
+    ok(ai.startWriting('me', gitBook, opts, slow('【必修課 #001】\n\nAI 幫你改十個檔案之前，先 commit 一次。不然五分鐘開發，三小時考古。'))),
+    ok(ai.startWriting('me', css, opts, slow('【必修課 #001】\n\nfont-size: clamp(16px, 3vw, 32px); 一行搞定標題的 RWD 字級，不用再寫一堆 media query。'))),
+  ]);
+  const numbers = lib.listItems('me', { series: '必修課' }).rows.map(r => [r.series_number, r.text.split('\n')[0]]);
+  assert.deepEqual(numbers.map(n => n[0]).sort(), [1, 2], 'one #001, one #002');
+  assert.ok(numbers.every(([n, head]) => head === `【必修課 #${String(n).padStart(3, '0')}】`), `the header follows the number: ${JSON.stringify(numbers)}`);
+
+  // GPT review: a material changed while Claude writes: the new posts take its dates as they are now
+  let release = () => {};
+  const held = new Promise<void>(r => { release = r; });
+  let calls = 0;
+  const waiting = ok(ai.startWriting('me', css, { ...opts, series: '' }, async () => {
+    calls++;
+    if (calls === 1) { await held; return JSON.stringify({ posts: [{ angle: 'late', text: '我覺得 clamp() 是近幾年 CSS 最值得學的函式，最小值、理想值、最大值一次給，字級就會自己縮放。' }] }); }
+    return JSON.stringify({ posts: [JSON.parse(pass)] });
+  }));
+  ok(mats.updateMaterial('me', css, { expiresAt: '2026-01-01' }));
+  release();
+  await waiting;
+  assert.equal(lib.listItems('me', { materialId: css }).rows.find(r => r.angle === 'late')?.expires_at, '2026-01-01');
+
+  // GPT review: a new 到期日 reaches every post of the material still in the library, 常青 ones too
+  ok(mats.updateMaterial('me', css, { expiresAt: '2026-06-30' }));
+  assert.ok(lib.listItems('me', { materialId: css }).rows.every(r => r.expires_at === '2026-06-30'));
+
+  // GPT review: notes that are too long are refused, not cut short
+  assert.match(err(mats.addMaterial('me', { kind: 'book', title: '長', notes: '字'.repeat(20_001) })), /太長/);
+  assert.match(err(mats.updateMaterial('me', css, { notes: '字'.repeat(20_001) })), /太長/);
+
   // deleting a material keeps its posts
   assert.equal(mats.removeMaterial('me', embla), true);
-  assert.equal(lib.listItems('me', { origin: 'ai' }).rows.length, 4);
+  assert.equal(lib.listItems('me', { origin: 'ai' }).rows.length, 7);
   assert.equal(lib.listItems('me', { origin: 'ai' }).rows.filter(r => r.material_id === embla).length, 0);
   db.close();
 }

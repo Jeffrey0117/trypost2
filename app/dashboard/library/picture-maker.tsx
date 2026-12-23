@@ -66,7 +66,7 @@ export function PictureMaker({ text, sign, onAdd, onClose }: { text: string; sig
         <label className="lib-check"><input type="checkbox" checked={data.mock} onChange={e => set({ mock: e.target.checked })} />標「示意畫面」（數據或畫面是假的、模擬的，一定要勾）</label>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="lib-edit__actions">
-          <button type="button" onClick={onClose}>取消</button>
+          <button type="button" disabled={busy} onClick={onClose}>取消</button>
           <button type="button" className="bg-black" disabled={busy} onClick={() => void add()}>{busy ? '做圖中…' : '加進這篇'}</button>
         </div>
       </div>

@@ -68,7 +68,7 @@ export function LibraryPreview({ posts, onDone }: { posts: LibraryPost[]; onDone
             <input type="checkbox" checked={on} disabled={!item.text.trim()} aria-label={`匯入 ${item.code || `第 ${n + 1} 篇`}`} onChange={e => setTicks(new Map(ticks).set(n, e.target.checked))} />
             <div>
               <p className="lib-muted">{[item.code || `第 ${n + 1} 篇`, item.topic, item.series && `${item.series}${item.seriesNumber === null ? '' : ` #${item.seriesNumber}`}`, item.strategies.join('、'), item.contentType === 'timely' && '時效'].filter(Boolean).join(' · ')}</p>
-              <textarea value={item.text} rows={Math.min(10, item.text.split('\n').length + 1)} aria-label="正文" onChange={e => change(n, { text: e.target.value })} />
+              <textarea value={item.text} rows={Math.min(10, item.text.split('\n').length + 1)} aria-label="正文" onChange={e => change(n, { text: e.target.value, similar: '' })} />
               {[item.duplicate && `重複：跟${item.duplicate}一樣`, item.similar && `相似：${item.similar}`, problem, ...item.issues].filter(Boolean).map(w => <span key={String(w)} className="lib-warn">{w}</span>)}
               {item.missing && <button type="button" className="lib-link" onClick={() => change(n, { missing: '' })}>不附這張圖了</button>}
               {item.media.length > 0 && <div className="import-thumbs">{item.media.map(m => <MediaThumb key={m} name={m} />)}</div>}
