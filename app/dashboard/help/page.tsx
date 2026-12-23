@@ -33,6 +33,16 @@ export default function HelpPage() {
         </section>
 
         <section className="bg-white">
+          <h2>內容庫：寫好一大批，自動慢慢發</h2>
+          <ol>
+            <li>「匯入」丟 .md（格式寫在那頁下面），看過一遍，選帳號，放進內容庫。</li>
+            <li>「內容庫」點正文改字和標籤；勾起來可以一次改很多篇。</li>
+            <li>右上「自動補貨」打開帳號，佇列就一直保持兩天份。</li>
+          </ol>
+          <p className="help__note">開著補貨時，「加入排程」會排在那兩天的文後面；要插隊就自己選時間。連續 3 篇發失敗會自動停。</p>
+        </section>
+
+        <section className="bg-white">
           <h2>規則</h2>
           <ul>
             <li>Threads：500 字、最多 20 張圖，可以只有字。</li>

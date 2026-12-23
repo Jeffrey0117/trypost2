@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import { getOrm, getSetting, logAudit } from './db';
 import { accountOwner, notifyOwner } from './push';
 import { deleteThreadsPost, publishPost, repostThreadsPost, publishThreadsChain, type PublishOutcome } from './meta-publish';
@@ -103,12 +103,11 @@ export function createScheduledPost(ownerId: string, accountId: number, text: st
   return row.id;
 }
 
+/** Every waiting post (the 內容庫 keeps days of them lined up), then the latest `limit` finished ones. */
 export function listScheduledPosts(ownerId: string, limit = 200): ScheduledPost[] {
-  return getOrm().select(postFields).from(p).innerJoin(a, eq(a.id, p.accountId))
-    .where(and(sql`${p.status} <> 'cancelled'`, eq(a.ownerId, ownerId)))
-    .orderBy(sql`CASE WHEN ${p.status} IN ('scheduled', 'publishing') THEN 0 ELSE 1 END`, desc(p.scheduledAt))
-    .limit(limit)
-    .all();
+  const pick = (which: SQL, max: number) => getOrm().select(postFields).from(p).innerJoin(a, eq(a.id, p.accountId))
+    .where(and(which, eq(a.ownerId, ownerId))).orderBy(desc(p.scheduledAt)).limit(max).all();
+  return [...pick(sql`${p.status} IN ('scheduled', 'publishing')`, 2000), ...pick(sql`${p.status} NOT IN ('scheduled', 'publishing', 'cancelled')`, limit)];
 }
 
 export function ownedPostInfo(ownerId: string, id: number): { platform: Platform; mediaCount: number; videoSeconds: number; kind: PostKind } | null {

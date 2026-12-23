@@ -44,7 +44,7 @@ async function main() {
   );
   db.prepare("UPDATE scheduled_posts SET status = 'posted', posted_at = ? WHERE id = ?").run(now, b);
   assert.deepEqual(posts.listScheduledPosts('me').map(p => p.id), [a, b], 'posted ones go after the waiting ones');
-  assert.equal(posts.listScheduledPosts('me', 1).length, 1, 'limit');
+  assert.deepEqual(posts.listScheduledPosts('me', 0).map(p => p.id), [a], 'the limit is for finished posts; waiting ones always all show');
   db.prepare("UPDATE scheduled_posts SET media = 'not json' WHERE id = ?").run(b);
   assert.deepEqual(posts.listScheduledPosts('me').find(p => p.id === b)!.media, [], 'broken media reads as none');
 

@@ -1,37 +1,22 @@
-import { and, asc, eq, inArray, max } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, max, or, sql } from 'drizzle-orm';
 import { getOrm } from './db';
-import { scheduledPosts as p, threadsAccounts as a } from './schema';
-import { layoutByGap, parseSlots, skipQuiet } from './slot-times';
+import { libraryRefill, scheduledPosts as p, threadsAccounts as a } from './schema';
+import { layoutCapped, dayStart, type Rule } from './queue-cap';
+import { layoutByGap, nextSlotAfter, parseSlots, skipQuiet } from './slot-times';
 
-export { DEFAULT_SLOTS, parseSlots } from './slot-times';
+export { DEFAULT_SLOTS, nextSlotAfter, parseSlots } from './slot-times';
 
 // Where 「加入排程」 posts go. Each account has one of two rules:
 //  - 發文時段 (queue_gap = 0): a few fixed times a day; a new post takes the first one after the last queued post.
 //  - 每隔 N 分鐘 (queue_gap = N): a new post goes N minutes after the account's last scheduled post, skipping the
 //    quiet hours. Taipei has no daylight saving, so a fixed +08:00 offset is exact.
-const TAIPEI_OFFSET_MS = 8 * 3600_000;
-const DAY_MS = 86400_000;
 const LEAD_MS = 5 * 60_000;
-
-/** The first slot strictly after `after` (epoch ms). Pure, for tests. */
-export function nextSlotAfter(after: number, slotMinutes: number[]): number {
-  const localMidnight = Math.floor((after + TAIPEI_OFFSET_MS) / DAY_MS) * DAY_MS - TAIPEI_OFFSET_MS;
-  for (let day = 0; day < 400; day++) {
-    for (const m of slotMinutes) {
-      const at = localMidnight + day * DAY_MS + m * 60_000;
-      if (at > after) return at;
-    }
-  }
-  throw new Error('no slot found');
-}
 
 /** Pure core: next slot after max(now + lead, latest already-scheduled post of the account). */
 export function pickNextSlot(now: number, latestScheduled: number | null, slotMinutes: number[]): number {
   const floor = Math.max(now + LEAD_MS, latestScheduled ?? 0);
   return nextSlotAfter(floor, slotMinutes);
 }
-
-interface Rule { slots: number[]; gap: number; quietStart: number; quietEnd: number }
 
 function accountRule(accountId: number): Rule {
   const row = getOrm().select({ slots: a.postSlots, gap: a.queueGap, quietStart: a.quietStart, quietEnd: a.quietEnd }).from(a).where(eq(a.id, accountId)).get();
@@ -66,6 +51,37 @@ export function nextQueueSlot(accountId: number, now = Date.now()): number {
   return pickNextSlot(now, latest(p.scheduledAt, eq(p.accountId, accountId), eq(p.queued, 1), waiting), rule.slots);
 }
 
+/** Times of the account's posts from yesterday on that keep their place: sent, going out, or at a fixed time. */
+function takenTimes(accountId: number, now: number): number[] {
+  const when = sql<number>`COALESCE(${p.postedAt}, ${p.scheduledAt})`.mapWith(Number);
+  return getOrm().select({ at: when }).from(p).where(and(
+    eq(p.accountId, accountId), eq(p.kind, 'post'), gte(when, dayStart(now) - 86400_000),
+    or(inArray(p.status, ['posted', 'publishing', 'unknown']), and(eq(p.status, 'scheduled'), eq(p.queued, 0))),
+  )).all().map(r => r.at);
+}
+
+/** The next free times for posts from the 內容庫: behind the queue, at most `cap` a day (hand-made posts included).
+ *  Unlike 加入排程, a fixed post weeks away does not push them behind it — they go around it. */
+export function nextLibraryTimes(accountId: number, count: number, cap: number, now = Date.now()): number[] {
+  const queued = getOrm().select({ at: p.scheduledAt }).from(p)
+    .where(and(eq(p.accountId, accountId), eq(p.queued, 1), eq(p.status, 'scheduled'))).orderBy(asc(p.scheduledAt)).all().map(r => r.at);
+  return layoutCapped({ rule: accountRule(accountId), cap, taken: takenTimes(accountId, now) }, count, now + LEAD_MS, queued[queued.length - 1] ?? null, queued);
+}
+
+/** Some day already has more posts lined up than `cap`. */
+export function queueOverCap(accountId: number, cap: number, now = Date.now()): boolean {
+  const queued = getOrm().select({ at: p.scheduledAt }).from(p).where(and(eq(p.accountId, accountId), eq(p.queued, 1), eq(p.status, 'scheduled'))).all();
+  const perDay = new Map<number, number>();
+  for (const at of [...queued.map(r => r.at), ...takenTimes(accountId, now)]) perDay.set(dayStart(at), (perDay.get(dayStart(at)) ?? 0) + 1);
+  return queued.some(r => (perDay.get(dayStart(r.at)) ?? 0) > cap);
+}
+
+/** 每天最多幾篇, while the account's 自動補貨 is on; null = no cap. */
+function dailyCap(accountId: number): number | null {
+  const row = getOrm().select({ enabled: libraryRefill.enabled, perDay: libraryRefill.perDay }).from(libraryRefill).where(eq(libraryRefill.accountId, accountId)).get();
+  return row?.enabled ? row.perDay : null;
+}
+
 /** Lays the account's 排隊中 posts out again in their order (after a rule change or a removal).
  *  startAt: where the first one may go (每隔 N: the freed slot of a removed post, so the rest close the gap). */
 export function reflowQueue(accountId: number, now = Date.now(), startAt?: number, byWritten = false): number {
@@ -78,6 +94,14 @@ export function reflowQueue(accountId: number, now = Date.now(), startAt?: numbe
   if (rows.length === 0) return 0;
   const busy = latest(p.scheduledAt, inQueue, eq(p.status, 'publishing'));
   const moveTo = (id: number, at: number) => orm.update(p).set({ scheduledAt: at }).where(and(eq(p.id, id), eq(p.status, 'scheduled'))).run();
+  const cap = dailyCap(accountId);
+  if (cap !== null) {
+    // 每隔 N keeps the line's start (or the freed slot); daily slots start from the next one, as below
+    const first = rule.gap > 0 ? Math.min(startAt ?? Infinity, ...rows.map(r => r.scheduledAt)) : 0;
+    const times = layoutCapped({ rule, cap, taken: takenTimes(accountId, now) }, rows.length, Math.max(first, now + LEAD_MS));
+    rows.forEach((row, i) => moveTo(row.id, times[i]));
+    return rows.length;
+  }
   if (rule.gap > 0) {
     const earliest = Math.min(...rows.map(r => r.scheduledAt));
     const first = Math.min(startAt ?? earliest, earliest);

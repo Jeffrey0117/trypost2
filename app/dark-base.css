@@ -39,3 +39,7 @@ html[data-theme="dark"] .sidebar-actions .sidebar-new--alt { background: #2a2016
 html[data-theme="dark"] .composer-backdrop, html[data-theme="dark"] .send-overlay, html[data-theme="dark"] .cross-overlay, html[data-theme="dark"] .bigcal-overlay { background: rgba(0, 0, 0, 0.6); }
 html[data-theme="dark"] .composer, html[data-theme="dark"] .send-box, html[data-theme="dark"] .cross-box, html[data-theme="dark"] .user-menu__pop { box-shadow: 0 0 0 1px var(--line), 0 24px 80px rgba(0, 0, 0, 0.6); }
 html[data-theme="dark"] .ov-ic.ov-ic--main { background: var(--fill) !important; color: var(--on-fill) !important; }
+/* 內容庫: amber / green / red words made for a white page */
+html[data-theme="dark"] .lib-warn, html[data-theme="dark"] .brutal-main .lib-sheet select[data-state="hold"] { color: #e0b45c !important; }
+html[data-theme="dark"] .brutal-main .lib-sheet select[data-state="ready"], html[data-theme="dark"] .lib-state[data-state="posted"] { color: #7cc792 !important; }
+html[data-theme="dark"] .lib-state[data-state="failed"], html[data-theme="dark"] .brutal-main .lib-danger { color: #f08a8a !important; }

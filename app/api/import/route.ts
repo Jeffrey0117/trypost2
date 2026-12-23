@@ -5,9 +5,12 @@ import { saveImage, validateOwnedMedia } from '@/lib/media';
 import { getDb, initDB } from '@/lib/db';
 import { createScheduledPost, validatePostInput } from '@/lib/manual-posts';
 import { isVideoName } from '@/lib/video';
-import { readPack } from '@/lib/post-pack';
+import { openPack, packFrom, type PackFiles } from '@/lib/post-pack';
+import { detectFormat, parseLibraryMd, parsePlainMd } from '@/lib/library-parse';
+import { findDuplicates, MAX_ITEMS_PER_IMPORT, textKey } from '@/lib/library';
 
 // 匯入貼文包 (lib/post-pack.ts): POST the .zip → its posts with the pictures already uploaded, to look over;
+// (kind 'timed'). Posts without times (kind 'library') come back the same way and are saved by POST /api/library.
 // PUT the (possibly re-dated) list with an account → all of them scheduled, or none if one is wrong.
 
 const MAX_PACK_BYTES = 100 * 1024 * 1024;
@@ -24,25 +27,54 @@ export async function POST(req: NextRequest) {
   if (!file || typeof file === 'string') return NextResponse.json({ error: '沒收到檔案' }, { status: 400 });
   if (file.size > MAX_PACK_BYTES) return NextResponse.json({ error: '檔案最大 100MB' }, { status: 413 });
 
-  let read;
+  let files: PackFiles;
   try {
-    read = readPack(Buffer.from(await file.arrayBuffer()), file.name);
+    files = openPack(Buffer.from(await file.arrayBuffer()), file.name);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : '讀不懂這個檔案' }, { status: 400 });
   }
-  const { pack, images } = read;
-  if (pack.posts.length > MAX_POSTS) return NextResponse.json({ error: `一次最多 ${MAX_POSTS} 篇` }, { status: 400 });
+  return detectFormat(files.md) === 'timed' ? timedPreview(session.sub, files) : libraryPreview(session.sub, files);
+}
 
-  // each picture uploaded once, even if two posts use it
+/** Each picture uploaded once, even if two posts use it. full name → stored name, or why it was refused. */
+async function uploadAll(ownerId: string, images: Map<string, Buffer>) {
   const saved = new Map<string, string>();
-  const problems = [...pack.problems];
+  const refused = new Map<string, string>();
   for (const [name, bytes] of images) {
-    const result = await saveImage(session.sub, bytes);
-    if ('error' in result) problems.push(`${name}：${result.error}`);
+    const result = await saveImage(ownerId, bytes);
+    if ('error' in result) refused.set(name, result.error);
     else saved.set(name, result.name);
   }
+  return { saved, refused };
+}
+
+async function timedPreview(ownerId: string, files: PackFiles) {
+  const { pack, images } = packFrom(files);
+  if (pack.posts.length > MAX_POSTS) return NextResponse.json({ error: `一次最多 ${MAX_POSTS} 篇` }, { status: 400 });
+  const { saved, refused } = await uploadAll(ownerId, images);
+  const problems = [...pack.problems, ...[...refused].map(([name, why]) => `${name}：${why}`)];
   const posts = pack.posts.map(p => ({ at: p.at, text: p.text, media: p.images.map(i => saved.get(i)).filter((n): n is string => !!n) }));
-  return NextResponse.json({ account: pack.account, platform: pack.platform, posts, problems });
+  return NextResponse.json({ kind: 'timed', account: pack.account, platform: pack.platform, posts, problems });
+}
+
+async function libraryPreview(ownerId: string, files: PackFiles) {
+  const drafts = detectFormat(files.md) === 'library' ? parseLibraryMd(files.md) : parsePlainMd(files.md);
+  if (!drafts.length) return NextResponse.json({ error: '檔案裡沒有文章' }, { status: 400 });
+  if (drafts.length > MAX_ITEMS_PER_IMPORT) return NextResponse.json({ error: `一次最多 ${MAX_ITEMS_PER_IMPORT} 篇，這個檔有 ${drafts.length} 篇` }, { status: 400 });
+  const images = new Map<string, Buffer>();
+  for (const name of drafts.flatMap(d => d.images).map(files.find)) if (name) images.set(name, files.bytes(name));
+  const { saved } = await uploadAll(ownerId, images);
+  const known = findDuplicates(ownerId, drafts.map(d => d.text));
+  const seen = new Map<string, number>();
+  const items = drafts.map(({ images: wanted, ...d }, n) => {
+    const stored = wanted.map(w => ({ w, name: saved.get(files.find(w) ?? '') }));
+    const key = textKey(d.text);
+    const earlier = seen.get(key);
+    if (earlier === undefined) seen.set(key, n);
+    const duplicate = !d.text ? '' : earlier !== undefined ? `這個檔的第 ${earlier + 1} 篇` : known.get(key) ?? '';
+    return { ...d, media: stored.flatMap(s => s.name ?? []), missing: stored.filter(s => !s.name).map(s => s.w).join('、'), duplicate };
+  });
+  return NextResponse.json({ kind: 'library', items });
 }
 
 export async function PUT(req: NextRequest) {

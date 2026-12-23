@@ -184,3 +184,58 @@ export const cards = sqliteTable('cards', {
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });
+
+// 內容庫 (lib/library*.ts): posts written ahead, tagged, and moved into scheduled_posts by the refill job.
+export type LibraryStatus = 'ready' | 'hold';
+export type ContentType = 'evergreen' | 'timely';
+export const libraryItems = sqliteTable('library_items', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  ownerId: text('owner_id').notNull(),
+  /** which account it goes out on; NULL when that account was removed */
+  accountId: integer('account_id'),
+  /** the id in the imported file, e.g. POST-0001 */
+  code: text('code').notNull().default(''),
+  text: text('text').notNull(),
+  /** normalized text, hashed: equal = the same post */
+  textKey: text('text_key').notNull(),
+  media: stringList('media').notNull().default([]),
+  topic: text('topic').notNull().default(''),
+  strategies: stringList('strategies').notNull().default([]),
+  series: text('series').notNull().default(''),
+  seriesNumber: integer('series_number'),
+  emotion: text('emotion').notNull().default(''),
+  contentType: text('content_type').$type<ContentType>().notNull().default('evergreen'),
+  source: text('source').notNull().default(''),
+  /** YYYY-MM-DD, Taipei */
+  verifiedAt: text('verified_at').notNull().default(''),
+  expiresAt: text('expires_at').notNull().default(''),
+  status: text('status').$type<LibraryStatus>().notNull().default('ready'),
+  /** why it is on hold, when the system put it there */
+  problem: text('problem').notNull().default(''),
+  /** scheduled_posts.id once it is in the queue */
+  postId: integer('post_id'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export type TermKind = 'topic' | 'strategy' | 'series';
+/** UNIQUE(owner_id, kind, name) in initDB. */
+export const libraryTerms = sqliteTable('library_terms', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  ownerId: text('owner_id').notNull(),
+  kind: text('kind').$type<TermKind>().notNull(),
+  name: text('name').notNull(),
+  note: text('note').notNull().default(''),
+  createdAt: integer('created_at').notNull(),
+});
+
+/** 自動補貨 per account. No row = off. */
+export const libraryRefill = sqliteTable('library_refill', {
+  accountId: integer('account_id').primaryKey(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  perDay: integer('per_day').notNull().default(15),
+  /** failures before this do not count toward stopping */
+  enabledSince: integer('enabled_since').notNull().default(0),
+  /** why it stopped itself */
+  note: text('note').notNull().default(''),
+});

@@ -70,30 +70,55 @@ export function parsePostsMd(md: string): Pack {
   return pack;
 }
 
-/** A .zip with posts.md (+ pictures) or a bare posts.md → the pack and the picture bytes it points at. */
-export function readPack(file: Buffer, fileName: string): { pack: Pack; images: Map<string, Buffer> } {
+export interface PackFiles {
+  md: string;
+  isZip: boolean;
+  /** A picture path as written in the .md → its full name in the zip, or null when it is not there. */
+  find: (image: string) => string | null;
+  bytes: (fullName: string) => Buffer;
+}
+
+/** A .zip with posts.md (+ pictures), or a bare .md / .txt. */
+export function openPack(file: Buffer, fileName: string): PackFiles {
   const isZip = file.subarray(0, 2).toString('latin1') === 'PK';
   if (!isZip) {
     if (!/\.(md|txt)$/i.test(fileName)) throw new Error('要 .zip（posts.md + 圖片）或 posts.md');
-    const pack = parsePostsMd(file.toString('utf8'));
+    return { md: file.toString('utf8'), isZip, find: () => null, bytes: () => { throw new Error('沒有圖片'); } };
+  }
+  const files = readZip(file, { maxFiles: 3000, maxTotal: 200 * 1024 * 1024 });
+  const mds = [...files.keys()].filter(n => /\.md$/i.test(n) && !n.startsWith('__MACOSX/'));
+  const mdName = mds.filter(n => /(^|\/)posts\.md$/i.test(n)).sort((x, y) => x.length - y.length)[0] ?? (mds.length === 1 ? mds[0] : '');
+  if (!mdName) throw new Error('壓縮檔裡要有 posts.md');
+  const dir = path.posix.dirname(mdName);
+  return {
+    md: files.get(mdName)!.toString('utf8'), isZip,
+    find: image => {
+      const full = path.posix.normalize(path.posix.join(dir === '.' ? '' : dir, image.replace(/\\/g, '/')));
+      return files.has(full) ? full : null;
+    },
+    bytes: name => files.get(name)!,
+  };
+}
+
+/** 指定時間的貼文包: the posts and the picture bytes they point at. */
+export function readPack(file: Buffer, fileName: string): { pack: Pack; images: Map<string, Buffer> } {
+  return packFrom(openPack(file, fileName));
+}
+
+export function packFrom(files: PackFiles): { pack: Pack; images: Map<string, Buffer> } {
+  const pack = parsePostsMd(files.md);
+  if (!files.isZip) {
     const withImages = pack.posts.filter(p => p.images.length).length;
     if (withImages) pack.problems.push(`有 ${withImages} 篇要附圖，但只收到 posts.md：把圖片和它一起壓成 zip`);
     return { pack: { ...pack, posts: pack.posts.map(p => ({ ...p, images: [] })) }, images: new Map() };
   }
-  const files = readZip(file);
-  const mds = [...files.keys()].filter(n => /\.md$/i.test(n) && !n.startsWith('__MACOSX/'));
-  const mdName = mds.filter(n => /(^|\/)posts\.md$/i.test(n)).sort((x, y) => x.length - y.length)[0] ?? (mds.length === 1 ? mds[0] : '');
-  if (!mdName) throw new Error('壓縮檔裡要有 posts.md');
-  const pack = parsePostsMd(files.get(mdName)!.toString('utf8'));
-  const base = path.posix.dirname(mdName);
   const images = new Map<string, Buffer>();
   const posts = pack.posts.map(p => {
     const found: string[] = [];
     for (const img of p.images) {
-      const full = path.posix.normalize(path.posix.join(base === '.' ? '' : base, img.replace(/\\/g, '/')));
-      const bytes = files.get(full);
-      if (!bytes) { pack.problems.push(`找不到圖片 ${img}`); continue; }
-      images.set(full, bytes);
+      const full = files.find(img);
+      if (!full) { pack.problems.push(`找不到圖片 ${img}`); continue; }
+      images.set(full, files.bytes(full));
       found.push(full);
     }
     return { ...p, images: found };

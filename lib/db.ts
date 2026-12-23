@@ -574,6 +574,50 @@ function initPublishingTables(d: DatabaseSync): void {
     );
     CREATE INDEX IF NOT EXISTS idx_cards_owner ON cards(owner_id, created_at);
   `);
+  // 內容庫 (lib/library*.ts)
+  d.exec(`
+    CREATE TABLE IF NOT EXISTS library_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      account_id INTEGER REFERENCES threads_accounts(id) ON DELETE SET NULL,
+      code TEXT NOT NULL DEFAULT '',
+      text TEXT NOT NULL,
+      text_key TEXT NOT NULL,
+      media TEXT NOT NULL DEFAULT '[]',
+      topic TEXT NOT NULL DEFAULT '',
+      strategies TEXT NOT NULL DEFAULT '[]',
+      series TEXT NOT NULL DEFAULT '',
+      series_number INTEGER,
+      emotion TEXT NOT NULL DEFAULT '',
+      content_type TEXT NOT NULL DEFAULT 'evergreen',
+      source TEXT NOT NULL DEFAULT '',
+      verified_at TEXT NOT NULL DEFAULT '',
+      expires_at TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'ready',
+      problem TEXT NOT NULL DEFAULT '',
+      post_id INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_library_owner ON library_items(owner_id, text_key);
+    CREATE INDEX IF NOT EXISTS idx_library_waiting ON library_items(account_id, status, post_id);
+    CREATE TABLE IF NOT EXISTS library_terms (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      name TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      UNIQUE(owner_id, kind, name)
+    );
+    CREATE TABLE IF NOT EXISTS library_refill (
+      account_id INTEGER PRIMARY KEY REFERENCES threads_accounts(id) ON DELETE CASCADE,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      per_day INTEGER NOT NULL DEFAULT 15,
+      enabled_since INTEGER NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT ''
+    );
+  `);
 }
 
 // threads_accounts now also holds Instagram accounts (threads_user_id = the platform's user id).

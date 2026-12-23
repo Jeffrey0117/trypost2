@@ -6,8 +6,10 @@ import { FileArchive, Loader2 } from 'lucide-react';
 import { PLATFORM_NAME, useDashboard } from '../dashboard-context';
 import { ChannelAvatar } from '../channel-avatar';
 import { MediaThumb } from '../media-thumb';
+import { LibraryPreview, type LibraryPost } from './library-preview';
 
 // 匯入: a .zip of posts.md + pictures (lib/post-pack.ts) → look it over, pick the account, schedule it all.
+// Posts without times go to the 內容庫 instead (library-preview.tsx).
 
 type PackPost = { at: number; text: string; media: string[] };
 type Preview = { account: string; platform: string; posts: PackPost[]; problems: string[] };
@@ -26,10 +28,35 @@ image: none
 image: images/01.png
 第二篇，附一張圖`;
 
+const LIBRARY_EXAMPLE = `## POST-0001
+topic: CSS
+series: CSS 神招系列
+series_number: 1
+strategies: 系列識別, 降低門檻
+content_type: evergreen
+image: none
+
+【CSS 神招系列 #001】
+正文…
+
+---
+
+## POST-0002
+topic: GitHub
+content_type: timely
+verified: 2026-12-23
+expires: 2027-01-31
+source: https://github.com/…
+image: images/02.png
+
+正文…`;
+
 export default function ImportPage() {
   const { accounts, reload } = useDashboard();
   const input = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [library, setLibrary] = useState<LibraryPost[] | null>(null);
+  const [doneAt, setDoneAt] = useState('/dashboard/history');
   const [accountId, setAccountId] = useState<number | null>(null);
   const [day, setDay] = useState('');
   const [busy, setBusy] = useState<'' | 'read' | 'send'>('');
@@ -39,7 +66,7 @@ export default function ImportPage() {
 
   const read = async (file: File | undefined) => {
     if (!file || busy) return;
-    setBusy('read'); setError(''); setDone(''); setPreview(null); setNow(Date.now());
+    setBusy('read'); setError(''); setDone(''); setPreview(null); setLibrary(null); setNow(Date.now());
     const form = new FormData();
     form.set('file', file);
     const res = await fetch('/api/import', { method: 'POST', body: form }).catch(() => null);
@@ -47,6 +74,7 @@ export default function ImportPage() {
     setBusy('');
     if (input.current) input.current.value = '';
     if (!res?.ok) { setError(data.error || '讀不到這個檔案，再試一次'); return; }
+    if (data.kind === 'library') { setLibrary(data.items as LibraryPost[]); return; }
     const pack = data as Preview;
     setPreview(pack);
     setDay(pack.posts.length ? dayOf(pack.posts[0].at) : '');
@@ -73,6 +101,7 @@ export default function ImportPage() {
     setBusy('');
     if (!res?.ok) { setError(data.error || '沒排成功，再試一次'); return; }
     setDone(`已排進 ${PLATFORM_NAME[account.platform]} @${account.username}：${data.count} 篇`);
+    setDoneAt('/dashboard/history');
     setPreview(null);
     void reload();
   };
@@ -80,7 +109,7 @@ export default function ImportPage() {
   return (
     <div className="p-6">
       <div className="posts-head"><h1 className="posts-head__title">匯入</h1></div>
-      <p className="ar-hint mb-4">別處寫好的一整天貼文：posts.md 和圖片壓成一個 zip 丟進來，看過一遍，選帳號，整包排程。</p>
+      <p className="ar-hint mb-4">別處寫好的貼文：一個 .md，有圖就和圖片壓成 zip，丟進來看過一遍。有寫時間的整包排程，沒寫時間的放進內容庫。</p>
 
       <button type="button" className="import-drop" disabled={!!busy}
         onClick={() => input.current?.click()}
@@ -92,7 +121,9 @@ export default function ImportPage() {
       <input ref={input} type="file" accept=".zip,.md,.txt" hidden onChange={e => void read(e.target.files?.[0])} />
 
       {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-      {done && <p className="mt-3 text-sm text-green-700">{done}。<Link href="/dashboard/history" className="underline">看貼文紀錄</Link></p>}
+      {done && <p className="mt-3 text-sm text-green-700">{done}。<Link href={doneAt} className="underline">{doneAt.endsWith('library') ? '去內容庫' : '看貼文紀錄'}</Link></p>}
+
+      {library && <LibraryPreview posts={library} onDone={message => { setLibrary(null); setDoneAt('/dashboard/library'); setDone(message); }} />}
 
       {preview && (
         <div className="import-preview">
@@ -132,9 +163,15 @@ export default function ImportPage() {
       )}
 
       <details className="import-format">
-        <summary>posts.md 要怎麼寫</summary>
+        <summary>有指定時間：整包排程</summary>
         <pre>{EXAMPLE}</pre>
         <p>時間是台灣時間。「image:」放在時間下一行，none 或圖片路徑（多張用逗號隔開，路徑相對於 posts.md）。「account:」可省略，有寫就自動選好帳號。</p>
+      </details>
+      <details className="import-format">
+        <summary>沒有時間：放進內容庫</summary>
+        <pre>{LIBRARY_EXAMPLE}</pre>
+        <p>欄位都可以省略，寫在標題下面、空一行之後就是正文，欄位不會發出去。時效文（timely）要有查證日期（verified）才會發，沒寫到期日就是查證後 30 天。</p>
+        <p>只有正文也可以：每篇之間用一行 --- 隔開。一次最多 3,000 篇。</p>
       </details>
     </div>
   );

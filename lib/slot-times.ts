@@ -1,7 +1,7 @@
 // An account's daily posting times ("一天幾篇、幾點"), as minutes after midnight Taipei.
 // Pure (no db), so the dashboard can use it too.
 export const DEFAULT_SLOTS = ['12:00', '20:00'];
-export const MAX_SLOTS = 12;
+export const MAX_SLOTS = 15;
 
 /** "12:00,20:00" or ["9:30"] → sorted unique minutes-of-day; bad entries dropped, empty → defaults. */
 export function parseSlots(input: unknown): number[] {
@@ -62,4 +62,16 @@ export function layoutByGap(first: number, count: number, gapMinutes: number, qu
     times.push(at);
   }
   return times;
+}
+
+/** The first slot strictly after `after` (epoch ms). Pure, for tests. */
+export function nextSlotAfter(after: number, slotMinutes: number[]): number {
+  const localMidnight = Math.floor((after + TAIPEI_OFFSET_MS) / DAY_MS) * DAY_MS - TAIPEI_OFFSET_MS;
+  for (let day = 0; day < 400; day++) {
+    for (const m of slotMinutes) {
+      const at = localMidnight + day * DAY_MS + m * 60_000;
+      if (at > after) return at;
+    }
+  }
+  throw new Error('no slot found');
 }
