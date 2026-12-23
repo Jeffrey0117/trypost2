@@ -36,6 +36,7 @@
     "html-to-image": "^1.11.13",
     "jsonwebtoken": "^9.0.3",
     "jwks-verify-kit": "github:Jeffrey0117/jwks-verify-kit#v0.4.5",
+    "keysound-kit": "github:Jeffrey0117/keysound-kit#v0.1.1",
     "lucide-react": "^1.55.0",
     "next": "16.4.6",
     "node-cron": "^4.6.0",

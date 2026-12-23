@@ -1,3 +1,4 @@
 keys-blue.wav, keys-red.wav, keys-brown.wav
 Keyboard sounds from Mechvibes (https://mechvibes.com).
 CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: cut to single keys, mono, loudness evened out.
+Keep this file next to the recordings wherever you serve them.
