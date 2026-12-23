@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Image as ImageIcon, PackageOpen, Tags } from 'lucide-react';
 import { notNow } from '@/lib/library-pick';
+import { passed } from '@/lib/library-checks';
 import { PLATFORM_NAME, useDashboard } from '../dashboard-context';
 import { BulkBar } from './bulk-bar';
 import { call, inLibrary, PAGE_SIZE, shortTime, STATE_NAME, type ItemPatch, type ItemState, type LibraryRow, type Page, type Term } from './client';
@@ -12,14 +13,20 @@ import { RefillPanel } from './refill-panel';
 import { TermsPanel } from './terms-panel';
 
 // 內容庫: every post written ahead, as one sheet. Click the words to open a post; tick to change many at once.
-type Filter = Record<'state' | 'topic' | 'strategy' | 'series' | 'account' | 'type' | 'image' | 'check' | 'q', string>;
-const EMPTY: Filter = { state: '', topic: '', strategy: '', series: '', account: '', type: '', image: '', check: '', q: '' };
+type Filter = Record<'state' | 'topic' | 'strategy' | 'series' | 'account' | 'type' | 'image' | 'check' | 'similar' | 'origin' | 'material' | 'q', string>;
+const EMPTY: Filter = { state: '', topic: '', strategy: '', series: '', account: '', type: '', image: '', check: '', similar: '', origin: '', material: '', q: '' };
+/** ?material=3 / ?origin=ai, from the 素材庫 page */
+const fromUrl = (): Filter => {
+  if (typeof window === 'undefined') return EMPTY;
+  const q = new URLSearchParams(window.location.search);
+  return { ...EMPTY, material: q.get('material') ?? '', origin: q.get('origin') ?? '' };
+};
 const query = (f: Filter, more: Record<string, string>) => new URLSearchParams([...Object.entries(f), ...Object.entries(more)].filter(([, v]) => v)).toString();
 
 export default function LibraryPage() {
   const { accounts, reload } = useDashboard();
   const usable = (accounts ?? []).filter(a => a.platform !== 'youtube');
-  const [filter, setFilter] = useState<Filter>(EMPTY);
+  const [filter, setFilter] = useState<Filter>(fromUrl);
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Page | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
@@ -113,6 +120,11 @@ export default function LibraryPage() {
         <select value={filter.image} aria-label="圖片" onChange={e => narrow({ image: e.target.value })}>
           <option value="">圖片</option><option value="yes">有圖</option><option value="no">沒圖</option>
         </select>
+        <select value={filter.origin} aria-label="來源" onChange={e => narrow({ origin: e.target.value })}>
+          <option value="">匯入或 AI</option><option value="import">匯入的</option><option value="ai">AI 寫的</option>
+        </select>
+        <label className="lib-check"><input type="checkbox" checked={!!filter.similar} onChange={e => narrow({ similar: e.target.checked ? 'yes' : '' })} />很像別篇的</label>
+        {filter.material && <button type="button" className="lib-link" onClick={() => narrow({ material: '' })}>只看素材 #{filter.material} 寫的 ✕</button>}
         {filtered && <button type="button" className="lib-link" onClick={() => narrow(EMPTY)}>清掉篩選</button>}
       </div>
 
@@ -138,7 +150,10 @@ export default function LibraryPage() {
                     <td><input type="checkbox" aria-label={`選 ${r.code || r.id}`} checked={picked.has(r.id)} onChange={e => toggle([r.id], e.target.checked)} /></td>
                     <td className="lib-text">
                       <button type="button" aria-expanded={openId === r.id} onClick={() => setOpenId(openId === r.id ? null : r.id)}>{r.text.replace(/\n\s*\n/g, '\n')}</button>
-                      <span className="lib-muted">{r.code}{r.media.length > 0 && <><ImageIcon className="h-3 w-3" aria-label="有圖" />{r.media.length}</>}</span>
+                      <span className="lib-muted">{r.code}{r.media.length > 0 && <><ImageIcon className="h-3 w-3" aria-label="有圖" />{r.media.length}</>}
+                        {r.origin === 'ai' && <span className="lib-ai">AI{r.angle && ` · ${r.angle}`}</span>}
+                        {r.checks && <span className={`lib-score ${passed(r.checks) === 12 ? 'is-good' : ''}`} title="品質檢查，點正文看每一項">檢查 {passed(r.checks)}/12</span>}</span>
+                      {r.similar && <span className="lib-warn">很像：{r.similar.label}（{Math.round(r.similar.score * 100)}%）</span>}
                     </td>
                     <td><StateCell row={r} busy={busy} onSet={status => void patch([r.id], { status })} /></td>
                     <td><select value={r.topic} aria-label="主題" disabled={busy} onChange={e => void patch([r.id], { topic: e.target.value })}><option value="">—</option>{names('topic').map(t => <option key={t.id}>{t.name}</option>)}</select></td>

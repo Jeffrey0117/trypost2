@@ -1,12 +1,14 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ImagePlus, X } from 'lucide-react';
+import { ImagePlus, Palette, X } from 'lucide-react';
+import { CHECKS, passed } from '@/lib/library-checks';
 import type { Account } from '../dashboard-context';
 import { PLATFORM_NAME } from '../dashboard-context';
 import { MediaThumb } from '../media-thumb';
 import { uploadWithProgress } from '../upload';
 import { inLibrary, today, type ItemPatch, type LibraryRow, type Term } from './client';
+import { PictureMaker } from './picture-maker';
 
 /** One post opened up under its row. In the queue already: only the tags can change here. */
 export function ItemEditor({ row, terms, accounts, onSave, onClose }: {
@@ -27,6 +29,7 @@ export function ItemEditor({ row, terms, accounts, onSave, onClose }: {
   const [expires, setExpires] = useState(row.expires_at);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [drawing, setDrawing] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
   const names = (kind: Term['kind']) => terms.filter(t => t.kind === kind);
@@ -79,8 +82,16 @@ export function ItemEditor({ row, terms, accounts, onSave, onClose }: {
             </span>
           ))}
           {open && <button type="button" className="lib-edit__add" disabled={busy} onClick={() => file.current?.click()}><ImagePlus className="h-4 w-4" />加圖</button>}
+          {open && <button type="button" className="lib-edit__add" disabled={busy} aria-expanded={drawing} onClick={() => setDrawing(!drawing)}><Palette className="h-4 w-4" />做圖</button>}
           <input ref={file} type="file" accept="image/png,image/jpeg" multiple hidden onChange={e => void addImages(e.target.files)} />
         </div>
+        {drawing && <PictureMaker text={text} sign={`@${accounts.find(a => a.id === accountId)?.username ?? ''}`.replace(/^@$/, '')} onAdd={name => setMedia(prev => [...prev, name])} onClose={() => setDrawing(false)} />}
+        {row.checks && (
+          <details className="lib-checks" open={passed(row.checks) < CHECKS.length}>
+            <summary>品質檢查 {passed(row.checks)}/{CHECKS.length}{row.angle && ` · 角度：${row.angle}`}</summary>
+            <ol>{row.checks.results.map((r, n) => <li key={n} className={r.ok ? 'is-ok' : 'is-bad'}><b>{r.ok ? '✓' : '✗'} {CHECKS[n]}</b>{r.note && <span>{r.note}</span>}</li>)}</ol>
+          </details>
+        )}
       </div>
 
       <div className="lib-edit__tags">

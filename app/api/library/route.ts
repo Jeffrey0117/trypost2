@@ -9,13 +9,14 @@ const MAX_BODY = 30 * 1024 * 1024;
 
 function filterFrom(q: URLSearchParams): LibraryFilter {
   const get = (key: string) => q.get(key) || undefined;
-  return { q: get('q')?.trim(), state: get('state'), topic: get('topic'), strategy: get('strategy'), series: get('series'), accountId: Number(get('account')) || undefined, type: get('type'), image: get('image'), check: get('check') };
+  return { q: get('q')?.trim(), state: get('state'), topic: get('topic'), strategy: get('strategy'), series: get('series'), accountId: Number(get('account')) || undefined, type: get('type'), image: get('image'), check: get('check'),
+    similar: get('similar'), origin: get('origin'), materialId: Number(get('material')) || undefined };
 }
 
 const idList = (v: unknown): number[] | null =>
   Array.isArray(v) && v.length > 0 && v.length <= 20_000 && v.every(n => Number.isInteger(n) && n > 0) ? v : null;
 
-/** ?q= state= topic= strategy= series= account= type= image= check= page= ; ids=1 → only the ids of every match */
+/** ?q= state= topic= strategy= series= account= type= image= check= similar= origin= material= page= ; ids=1 → only the ids of every match */
 export async function GET(req: NextRequest) {
   const g = guardOwner(req, false);
   if ('res' in g) return g.res;

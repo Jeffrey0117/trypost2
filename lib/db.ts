@@ -618,6 +618,33 @@ function initPublishingTables(d: DatabaseSync): void {
       note TEXT NOT NULL DEFAULT ''
     );
   `);
+  // 研究素材庫 (lib/materials.ts) + what AI writing adds to a library post (lib/library-ai.ts)
+  d.exec(`
+    CREATE TABLE IF NOT EXISTS library_materials (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'knowledge',
+      title TEXT NOT NULL,
+      url TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      topic TEXT NOT NULL DEFAULT '',
+      content_type TEXT NOT NULL DEFAULT 'evergreen',
+      verified_at TEXT NOT NULL DEFAULT '',
+      expires_at TEXT NOT NULL DEFAULT '',
+      ai_status TEXT NOT NULL DEFAULT '',
+      ai_note TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_materials_owner ON library_materials(owner_id, id);
+  `);
+  const itemCols = d.prepare("SELECT name FROM pragma_table_info('library_items')").all() as { name: string }[];
+  if (!itemCols.some(c => c.name === 'material_id')) {
+    d.exec(`ALTER TABLE library_items ADD COLUMN material_id INTEGER;
+      ALTER TABLE library_items ADD COLUMN origin TEXT NOT NULL DEFAULT 'import';
+      ALTER TABLE library_items ADD COLUMN angle TEXT NOT NULL DEFAULT '';
+      ALTER TABLE library_items ADD COLUMN checks TEXT NOT NULL DEFAULT ''`);
+  }
 }
 
 // threads_accounts now also holds Instagram accounts (threads_user_id = the platform's user id).

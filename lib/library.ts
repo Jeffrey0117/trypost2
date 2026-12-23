@@ -9,6 +9,8 @@ import { rememberTerms, termName } from './library-terms';
 import { cancelScheduledPost, validatePostInput } from './manual-posts';
 import { isVideoName } from './video';
 import { validateOwnedMedia } from './media';
+import { similarItems, type Similar } from './library-similar';
+import { parseChecks } from './library-checks';
 
 // 內容庫: posts written ahead and tagged. lib/library-refill.ts moves them into the queue; from then on the
 // post itself lives in scheduled_posts and the item keeps its tags (and leads to its numbers).
@@ -36,11 +38,12 @@ const fields = {
   text: sql<string>`COALESCE(${p.text}, ${i.text})`, media: i.media, post_media: p.media,
   topic: i.topic, strategies: i.strategies, series: i.series, series_number: i.seriesNumber, emotion: i.emotion, content_type: i.contentType,
   source: i.source, verified_at: i.verifiedAt, expires_at: i.expiresAt, problem: i.problem, state: stateSql,
+  material_id: i.materialId, origin: i.origin, angle: i.angle, checks: i.checks,
   scheduled_at: p.scheduledAt, posted_at: p.postedAt, url: p.threadsUrl, error: p.error,
   views: m.views, likes: m.likes, comments: m.comments, shares: m.shares,
 };
 
-export interface LibraryFilter { q?: string; state?: string; topic?: string; strategy?: string; series?: string; accountId?: number; type?: string; image?: string; check?: string }
+export interface LibraryFilter { q?: string; state?: string; topic?: string; strategy?: string; series?: string; accountId?: number; type?: string; image?: string; check?: string; similar?: string; origin?: string; materialId?: number }
 
 function where(ownerId: string, f: LibraryFilter): SQL | undefined {
   const parts: (SQL | undefined)[] = [eq(i.ownerId, ownerId)];
@@ -53,6 +56,9 @@ function where(ownerId: string, f: LibraryFilter): SQL | undefined {
   if (f.type === 'timely' || f.type === 'evergreen') parts.push(eq(i.contentType, f.type));
   if (f.image) parts.push(f.image === 'yes' ? sql`${i.media} <> '[]'` : sql`${i.media} = '[]'`);
   if (f.check === 'todo') parts.push(and(eq(i.contentType, 'timely'), eq(i.verifiedAt, '')));
+  if (f.origin === 'ai' || f.origin === 'import') parts.push(eq(i.origin, f.origin));
+  if (f.materialId) parts.push(eq(i.materialId, f.materialId));
+  if (f.similar) parts.push(inArray(i.id, [...similarItems(ownerId).keys()]));
   return and(...parts);
 }
 
@@ -60,11 +66,14 @@ const joined = () => getOrm().select(fields).from(i).leftJoin(p, eq(p.id, i.post
 
 export function listItems(ownerId: string, filter: LibraryFilter, page = 0) {
   const rows = joined().where(where(ownerId, filter)).orderBy(asc(i.id)).limit(PAGE_SIZE).offset(Math.max(0, page) * PAGE_SIZE).all()
-    .map(({ post_media, ...r }) => ({ ...r, media: post_media ?? r.media, stuck_behind: null as number | null }));
+    .map(({ post_media, checks, ...r }) => ({ ...r, media: post_media ?? r.media, checks: parseChecks(checks), stuck_behind: null as number | null, similar: null as Similar | null }));
+  const similar = similarItems(ownerId);
   const stuck = stuckSeries(ownerId);
   for (const [n, r] of rows.entries()) {
     const head = r.state === 'ready' && r.series_number !== null ? stuck.get(`${r.account_id}|${r.series}`) : undefined;
-    if (head !== undefined && r.series_number! > head) rows[n] = { ...r, stuck_behind: head };
+    if (head !== undefined && r.series_number! > head) rows[n] = { ...rows[n], stuck_behind: head };
+    const like = similar.get(r.id);
+    if (like) rows[n] = { ...rows[n], similar: like };
   }
   return { rows, total: matchingIds(ownerId, filter).length, counts: stateCounts(ownerId, filter) };
 }
@@ -129,7 +138,7 @@ function whyNot(accountId: number, platform: Platform, text: string, mediaCount:
   return 'error' in check ? check.error : '';
 }
 
-function targetAccount(ownerId: string, accountId: unknown): Result<{ id: number; platform: Platform }> {
+export function targetAccount(ownerId: string, accountId: unknown): Result<{ id: number; platform: Platform }> {
   const row = getOrm().select({ id: a.id, platform: a.platform }).from(a).where(and(eq(a.id, Number(accountId)), eq(a.ownerId, ownerId))).get();
   if (!row) return { error: '請選一個帳號' };
   return row.platform === 'youtube' ? { error: '內容庫只能放 Threads 和 IG 的貼文' } : { ok: row };
@@ -170,6 +179,38 @@ export function importItems(ownerId: string, accountId: unknown, list: unknown):
   rememberTerms(ownerId, rows);
   logAudit('library_imported', `account=${id} added=${rows.length}`);
   return { ok: { added: rows.length, skipped: list.length - rows.length, held: rows.filter(r => r.status === 'hold').length } };
+}
+
+export interface WrittenDraft {
+  text: string; topic: string; strategies: string[]; series: string; seriesNumber: number | null; emotion: string;
+  contentType: 'evergreen' | 'timely'; source: string; verifiedAt: string; expiresAt: string; angle: string; checks: string;
+}
+
+/** AI drafts from a research material: always 暫停, so nothing written by AI goes out before the owner read it.
+ *  A post this account already has, word for word, is left out. */
+export function addWrittenItems(ownerId: string, accountId: unknown, materialId: number, drafts: WrittenDraft[]): Result<number[]> {
+  const target = targetAccount(ownerId, accountId);
+  if ('error' in target) return target;
+  const orm = getOrm();
+  const have = new Set(orm.select({ key: i.textKey }).from(i).where(and(eq(i.ownerId, ownerId), eq(i.accountId, target.ok.id))).all().map(r => r.key));
+  const now = Date.now();
+  const rows = drafts.filter(d => d.text.trim()).flatMap(d => {
+    const key = textKey(d.text);
+    if (have.has(key)) return [];
+    have.add(key);
+    const problem = whyNot(target.ok.id, target.ok.platform, d.text, 0);
+    return [{
+      ownerId, accountId: target.ok.id, code: '', text: d.text.trim(), textKey: key, media: [], topic: termName(d.topic), strategies: strategyList(d.strategies),
+      series: termName(d.series), seriesNumber: d.seriesNumber, emotion: str(d.emotion, 60), contentType: d.contentType, source: str(d.source, 2000),
+      verifiedAt: d.verifiedAt, expiresAt: d.expiresAt, status: 'hold' as const, problem, materialId, origin: 'ai' as const, angle: str(d.angle, 200),
+      checks: d.checks, createdAt: now, updatedAt: now,
+    }];
+  });
+  const ids: number[] = [];
+  orm.transaction(tx => { for (const row of rows) ids.push(tx.insert(i).values(row).returning({ id: i.id }).get().id); });
+  rememberTerms(ownerId, rows);
+  logAudit('library_written', `material=${materialId} added=${rows.length}`);
+  return { ok: ids };
 }
 
 // ---------- edit ----------

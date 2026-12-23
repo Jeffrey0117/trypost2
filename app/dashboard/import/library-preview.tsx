@@ -7,7 +7,7 @@ import { PLATFORM_NAME, useDashboard } from '../dashboard-context';
 import { MediaThumb } from '../media-thumb';
 
 // Posts without times: look them over, fix or untick, put them in the 內容庫.
-export type LibraryPost = Omit<LibraryDraft, 'images'> & { media: string[]; missing: string; duplicate: string };
+export type LibraryPost = Omit<LibraryDraft, 'images'> & { media: string[]; missing: string; duplicate: string; similar?: string };
 const PAGE = 50;
 
 export function LibraryPreview({ posts, onDone }: { posts: LibraryPost[]; onDone: (message: string) => void }) {
@@ -24,7 +24,7 @@ export function LibraryPreview({ posts, onDone }: { posts: LibraryPost[]; onDone
   const account = usable.find(a => a.id === accountId);
   const rows = items.map((item, n) => {
     const problem = draftProblem(item, account?.platform);
-    const bad = !!problem || !!item.duplicate;
+    const bad = !!problem || !!item.duplicate || !!item.similar;
     return { item, n, problem, bad, noted: bad || item.issues.length > 0, on: !!item.text.trim() && (ticks.get(n) ?? !bad) };
   });
   const chosen = rows.filter(r => r.on);
@@ -54,7 +54,7 @@ export function LibraryPreview({ posts, onDone }: { posts: LibraryPost[]; onDone
         </label>
         <button type="button" className="bg-black" disabled={!account || !chosen.length || busy} onClick={() => void send()}>{busy ? '存…' : `放進內容庫（${chosen.length} 篇）`}</button>
       </div>
-      <p className="ar-hint mb-3">共 {items.length} 篇，沒有指定時間，會先放進內容庫。{noted > 0 && `有 ${noted} 篇要看一下；重複、缺圖、太長的預設不勾。`}{held > 0 && `勾選的有 ${held} 篇還不能發，會先暫停。`}</p>
+      <p className="ar-hint mb-3">共 {items.length} 篇，沒有指定時間，會先放進內容庫。{noted > 0 && `有 ${noted} 篇要看一下；重複、很像、缺圖、太長的預設不勾。`}{held > 0 && `勾選的有 ${held} 篇還不能發，會先暫停。`}</p>
       {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
       {noted > 0 && (
         <div className="compose-segment mb-3" role="group" aria-label="顯示">
@@ -69,7 +69,7 @@ export function LibraryPreview({ posts, onDone }: { posts: LibraryPost[]; onDone
             <div>
               <p className="lib-muted">{[item.code || `第 ${n + 1} 篇`, item.topic, item.series && `${item.series}${item.seriesNumber === null ? '' : ` #${item.seriesNumber}`}`, item.strategies.join('、'), item.contentType === 'timely' && '時效'].filter(Boolean).join(' · ')}</p>
               <textarea value={item.text} rows={Math.min(10, item.text.split('\n').length + 1)} aria-label="正文" onChange={e => change(n, { text: e.target.value })} />
-              {[item.duplicate && `重複：跟${item.duplicate}一樣`, problem, ...item.issues].filter(Boolean).map(w => <span key={String(w)} className="lib-warn">{w}</span>)}
+              {[item.duplicate && `重複：跟${item.duplicate}一樣`, item.similar && `相似：${item.similar}`, problem, ...item.issues].filter(Boolean).map(w => <span key={String(w)} className="lib-warn">{w}</span>)}
               {item.missing && <button type="button" className="lib-link" onClick={() => change(n, { missing: '' })}>不附這張圖了</button>}
               {item.media.length > 0 && <div className="import-thumbs">{item.media.map(m => <MediaThumb key={m} name={m} />)}</div>}
             </div>

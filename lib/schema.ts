@@ -214,6 +214,36 @@ export const libraryItems = sqliteTable('library_items', {
   problem: text('problem').notNull().default(''),
   /** scheduled_posts.id once it is in the queue */
   postId: integer('post_id'),
+  /** the research material it was written from (library_materials.id) */
+  materialId: integer('material_id'),
+  /** 'import' | 'ai' */
+  origin: text('origin').$type<'import' | 'ai'>().notNull().default('import'),
+  /** what this post does with its material, in a few words (AI writing) */
+  angle: text('angle').notNull().default(''),
+  /** the 12 quality checks as JSON (lib/library-ai.ts → Checks); '' = never checked */
+  checks: text('checks').notNull().default(''),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export type MaterialKind = 'github' | 'package' | 'doc' | 'knowledge' | 'person' | 'video' | 'book' | 'case' | 'interview' | 'revenue' | 'tool' | 'experience' | 'product';
+// 研究素材庫 (lib/materials.ts): what posts are written from, so ideas do not come from nowhere.
+export const libraryMaterials = sqliteTable('library_materials', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  ownerId: text('owner_id').notNull(),
+  kind: text('kind').$type<MaterialKind>().notNull().default('knowledge'),
+  title: text('title').notNull(),
+  url: text('url').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  topic: text('topic').notNull().default(''),
+  contentType: text('content_type').$type<ContentType>().notNull().default('evergreen'),
+  /** YYYY-MM-DD, Taipei */
+  verifiedAt: text('verified_at').notNull().default(''),
+  expiresAt: text('expires_at').notNull().default(''),
+  /** '' | 'writing' | 'error' | 'done' — the last AI writing run */
+  aiStatus: text('ai_status').notNull().default(''),
+  /** what that run said (how many written, or why it failed) */
+  aiNote: text('ai_note').notNull().default(''),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });

@@ -51,3 +51,6 @@ html[data-theme="dark"] .composer__warn { background: #36240c !important; color:
 html[data-theme="dark"] .brutal-main .matrix-status[data-kind="open"] { background: #14381a !important; color: #aac7b1 !important; }
 html[data-theme="dark"] .brutal-main .matrix-status[data-kind="wait"] { background: #33270c !important; color: #d3c09e !important; }
 html[data-theme="dark"] .import-problems { background: #381717 !important; color: #e4a9a9 !important; }
+html[data-theme="dark"] .lib-ai { background: #1c1238 !important; color: #bbaede !important; }
+html[data-theme="dark"] .lib-score { background: #34260c !important; color: #d3c09e !important; }
+html[data-theme="dark"] .lib-score.is-good { background: #13381b !important; color: #aac7b1 !important; }

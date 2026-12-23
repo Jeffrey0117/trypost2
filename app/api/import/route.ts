@@ -8,6 +8,7 @@ import { isVideoName } from '@/lib/video';
 import { openPack, packFrom, type PackFiles } from '@/lib/post-pack';
 import { detectFormat, parseLibraryMd, parsePlainMd } from '@/lib/library-parse';
 import { findDuplicates, MAX_ITEMS_PER_IMPORT, textKey } from '@/lib/library';
+import { similarToNew } from '@/lib/library-similar';
 
 // 匯入貼文包 (lib/post-pack.ts): POST the .zip → its posts with the pictures already uploaded, to look over;
 // (kind 'timed'). Posts without times (kind 'library') come back the same way and are saved by POST /api/library.
@@ -65,6 +66,7 @@ async function libraryPreview(ownerId: string, files: PackFiles) {
   for (const name of drafts.flatMap(d => d.images).map(files.find)) if (name) images.set(name, files.bytes(name));
   const { saved } = await uploadAll(ownerId, images);
   const known = findDuplicates(ownerId, drafts.map(d => d.text));
+  const similar = similarToNew(ownerId, drafts.map(d => d.text), n => `這個檔的第 ${n + 1} 篇`);
   const seen = new Map<string, number>();
   const items = drafts.map(({ images: wanted, ...d }, n) => {
     const stored = wanted.map(w => ({ w, name: saved.get(files.find(w) ?? '') }));
@@ -72,7 +74,7 @@ async function libraryPreview(ownerId: string, files: PackFiles) {
     const earlier = seen.get(key);
     if (earlier === undefined) seen.set(key, n);
     const duplicate = !d.text ? '' : earlier !== undefined ? `這個檔的第 ${earlier + 1} 篇` : known.get(key) ?? '';
-    return { ...d, media: stored.flatMap(s => s.name ?? []), missing: stored.filter(s => !s.name).map(s => s.w).join('、'), duplicate };
+    return { ...d, media: stored.flatMap(s => s.name ?? []), missing: stored.filter(s => !s.name).map(s => s.w).join('、'), duplicate, similar: duplicate ? '' : similar[n] };
   });
   return NextResponse.json({ kind: 'library', items });
 }
