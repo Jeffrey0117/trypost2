@@ -118,6 +118,9 @@ async function database() {
   initDB();
   const db = getDb();
   const now = at('2026-12-24T07:00');
+  // validatePostInput reads the real clock: without this every post is "already past" once that day is over
+  const real = Date.now, started = real();
+  Date.now = () => now + real() - started;
   const add = (owner: string, platform: string, name: string) => Number(db.prepare(
     "INSERT INTO threads_accounts (owner_id, platform, threads_user_id, username, encrypted_token, created_at, updated_at, queue_gap) VALUES (?, ?, ?, ?, 'x', 1, 1, 60)").run(owner, platform, name + platform, name).lastInsertRowid);
   const th = add('me', 'threads', 'a'), ig = add('me', 'instagram', 'a'), yt = add('me', 'youtube', 'a'), theirs = add('them', 'threads', 'b');
