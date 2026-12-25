@@ -40,7 +40,7 @@ async function main() {
   assert.deepEqual(
     plain({ ...first, created_at: 0 }),
     { id: a, account_id: threads, username: 'Brand', platform: 'threads', text: 'first', media: ['a.jpg'], kind: 'post', queued: 0,
-      scheduled_at: now + HOUR, status: 'scheduled', threads_url: null, error: null, replies: ['r1', 'r2'], reply_error: null, created_at: 0, posted_at: null },
+      scheduled_at: now + HOUR, status: 'scheduled', threads_url: null, error: null, replies: ['r1', 'r2'], reply_error: null, title: '', board: '', created_at: 0, posted_at: null },
   );
   db.prepare("UPDATE scheduled_posts SET status = 'posted', posted_at = ? WHERE id = ?").run(now, b);
   assert.deepEqual(posts.listScheduledPosts('me').map(p => p.id), [a, b], 'posted ones go after the waiting ones');

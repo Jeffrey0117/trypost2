@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import { getOrm, logAudit } from './db';
-import { autoReplyRules, scheduledPosts, threadsAccounts as a } from './schema';
+import { autoReplyRules, scheduledPosts, scriptAccounts, threadsAccounts as a } from './schema';
+import { isScriptPlatform, SCRIPT_PLATFORMS, type ScriptPlatform } from './script-platforms';
 import { decrypt, encrypt, shouldRefreshThreadsToken } from './threads-api';
 import { refreshLongLivedToken } from './threads-oauth';
 import { refreshInstagramToken } from './instagram-oauth';
@@ -9,8 +10,8 @@ import { youtubeAccessToken } from './youtube-oauth';
 // Every account belongs to one signed-in person (owner_id = LetMeUse user id). Every query here is scoped by owner.
 // The table is still called threads_accounts; it holds Instagram accounts too (threads_user_id = that platform's user id).
 
-export type Platform = 'threads' | 'instagram' | 'youtube';
-export const PLATFORMS: Platform[] = ['threads', 'instagram', 'youtube'];
+export type Platform = 'threads' | 'instagram' | 'youtube' | ScriptPlatform;
+export const PLATFORMS: Platform[] = ['threads', 'instagram', 'youtube', ...SCRIPT_PLATFORMS];
 
 export interface ThreadsAccount {
   id: number;
@@ -86,6 +87,7 @@ export function removeAccount(ownerId: string, id: number): boolean {
   orm.update(scheduledPosts).set({ status: 'cancelled', error: '帳號已移除' })
     .where(and(eq(scheduledPosts.accountId, id), eq(scheduledPosts.status, 'scheduled'))).run();
   orm.delete(autoReplyRules).where(and(eq(autoReplyRules.accountId, id), eq(autoReplyRules.ownerId, ownerId))).run();
+  orm.delete(scriptAccounts).where(eq(scriptAccounts.accountId, id)).run();
   orm.delete(a).where(mine(ownerId, id)).run();
   logAudit('account_removed', `owner=${ownerId} ${row.platform} @${row.username}`);
   return true;
@@ -99,6 +101,7 @@ export async function getAccountToken(id: number): Promise<AccountToken | { erro
   const row = orm.select({ platform: a.platform, userId: a.threadsUserId, username: a.username, encryptedToken: a.encryptedToken, expiresAt: a.expiresAt })
     .from(a).where(eq(a.id, id)).get();
   if (!row) return { error: '找不到這個帳號，可能已經移除' };
+  if (isScriptPlatform(row.platform)) return { error: '這個帳號由瀏覽器腳本發文，沒有權杖' };
 
   let token: string;
   try {

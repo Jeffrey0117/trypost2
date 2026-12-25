@@ -9,6 +9,7 @@
 //   ---
 //
 // or no headings at all: just the texts, separated by --- lines.
+import type { Platform } from './accounts';
 import type { ContentType } from './schema';
 
 export interface LibraryDraft {
@@ -124,7 +125,7 @@ export function badDay(d: { verifiedAt: string; expiresAt: string }): string {
 }
 
 /** What the import preview warns about while you edit; the server checks again when saving. */
-export function draftProblem(d: { text: string; media: string[]; missing: string; verifiedAt: string; expiresAt: string }, platform: 'threads' | 'instagram' | 'youtube' = 'threads'): string {
+export function draftProblem(d: { text: string; media: string[]; missing: string; verifiedAt: string; expiresAt: string }, platform: Platform = 'threads'): string {
   const max = platform === 'instagram' ? 2200 : 500;
   const length = [...d.text.trim()].length;
   if (!length) return '沒有正文';

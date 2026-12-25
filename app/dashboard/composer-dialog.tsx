@@ -19,8 +19,9 @@ const LIMITS: Record<Platform, { maxText: number; maxImages: number; needsImage:
   threads: { maxText: 500, maxImages: 20, needsImage: false },
   instagram: { maxText: 2200, maxImages: 10, needsImage: true },
   youtube: { maxText: 5000, maxImages: 2, needsImage: false },
+  dcard: { maxText: 10_000, maxImages: 20, needsImage: false },
 };
-const SHORT_NAME: Record<Platform, string> = { threads: 'Threads', instagram: 'IG', youtube: 'YT' };
+const SHORT_NAME: Record<Platform, string> = { threads: 'Threads', instagram: 'IG', youtube: 'YT', dcard: 'Dcard' };
 const DEFAULT_LEAD_MIN = 5;
 
 interface Upload { id: number; pct: number; video: boolean }
@@ -60,6 +61,9 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const [dragging, setDragging] = useState(false);
   const [story, setStory] = useState(from?.kind === 'story');
   // 串文: own follow-up comments under the post (Threads accounts only)
+  // Dcard only
+  const [title, setTitle] = useState(from?.title ?? '');
+  const [board, setBoard] = useState(from?.board ?? '');
   const [thread, setThread] = useState<string[]>(from?.replies ?? []);
   // how many went into the queue from this window, and where the last one landed
   const [queued, setQueued] = useState(0);
@@ -105,7 +109,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const hasInstagram = chosen.some(a => a.platform === 'instagram');
   const asStory = story && hasInstagram;
   const length = [...text].length;
-  const changed = edit ? text !== edit.text || images.join() !== edit.media.join() || thread.join('\n') !== (edit.replies ?? []).join('\n') || when !== toLocalInput(edit.scheduled_at) : false;
+  const changed = edit ? text !== edit.text || images.join() !== edit.media.join() || thread.join('\n') !== (edit.replies ?? []).join('\n') || title !== (edit.title ?? '') || board !== (edit.board ?? '') || when !== toLocalInput(edit.scheduled_at) : false;
   const copied = request.copyFrom ? text !== request.copyFrom.text || images.join() !== request.copyFrom.media.join() : true;
   const dirty = edit ? changed : copied && (text.trim().length > 0 || images.length > 0);
   const hasVideo = images.some(isVideo);
@@ -149,7 +153,8 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   // One click on a brand's avatar picks all of its networks (Threads + IG of the same name); click again to drop them.
   const toggleBrand = (brand: Account[]) => {
     // YouTube only takes a video, so the avatar leaves it out until there is one.
-    const ids = brand.filter(a => a.platform !== 'youtube' || hasVideo).map(a => a.id);
+    // Dcard wants a title and a board of its own: only when it is the one you clicked, or by its own box.
+    const ids = brand.filter(a => (a.platform !== 'youtube' || hasVideo) && (a.platform !== 'dcard' || brand.length === 1)).map(a => a.id);
     setSelected(current => ids.some(id => current.includes(id)) ? current.filter(id => !ids.includes(id)) : [...current, ...ids]);
   };
   const toggle = (id: number) => setSelected(current => current.includes(id) ? current.filter(v => v !== id) : [...current, id]);
@@ -209,7 +214,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     const scheduledAt = mode === 'now' ? null : scheduled && when ? new Date(when).getTime() : 'queue';
     setBusy(true);
     const res = await fetch('/api/compose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountIds: selected, text, media: images, scheduledAt, story: asStory,
-      thread: hasThreads ? thread : [],
+      thread: hasThreads ? thread : [], title, board,
       autoReply: arOn ? { keywords: arKeywords.split(/[,，、\s]+/).map(k => k.trim()).filter(Boolean), replies: arReplies.map(r => r.trim()).filter(Boolean), dm: arDm } : undefined }) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
@@ -222,15 +227,16 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
       // 狂塞模式: stay open with the same accounts, clear the content, say where it went.
       setQueued(q => q + 1);
       setLastQueued(firstAt ? at(firstAt) : '');
-      setText(''); setImages([]); setStory(false); setThread([]);
+      setText(''); setTitle(''); setImages([]); setStory(false); setThread([]);
       setArOn(false); setArKeywords(''); setArReplies(['', '', '']); setArDm('');
       editor.current?.focus();
       return;
     }
-    setNotice(scheduledAt === null ? '' : firstAt ? `已排進 ${at(firstAt)}` : '已排程');
+    const dcardIds = new Set([...made].sort((a, b) => a.id - b.id).filter((_, i) => accounts.find(a => a.id === selected[i])?.platform === 'dcard').map(p => p.id));
+    setNotice(scheduledAt === null ? (dcardIds.size ? 'Dcard 那篇在等瀏覽器，打開登入那個帳號的 Dcard 就能接著發' : '') : firstAt ? `已排進 ${at(firstAt)}` : '已排程');
     if (scheduledAt === null) {
-      const ids = ((data.posts || []) as { id: number }[]).map(p => p.id);
-      setSendJob({ ids, kind: hasVideo ? 'video' : images.length ? 'image' : 'text', startedAt: Date.now() });
+      const ids = made.map(p => p.id).filter(id => !dcardIds.has(id));
+      if (ids.length) setSendJob({ ids, kind: hasVideo ? 'video' : images.length ? 'image' : 'text', startedAt: Date.now() });
     }
     closeComposer();
   };
@@ -243,19 +249,21 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
     setError('');
     setBusy(true);
     const res = await fetch('/api/compose', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: edit.id, text, media: images, scheduledAt: now ? null : at, thread: hasThreads ? thread : undefined }) });
+      body: JSON.stringify({ id: edit.id, text, media: images, scheduledAt: now ? null : at, thread: hasThreads ? thread : undefined, ...(hasDcard ? { title, board } : {}) }) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) { setError(data.error || '存不了'); return; }
     void reload();
-    if (now) setSendJob({ ids: [edit.id], kind: hasVideo ? 'video' : images.length ? 'image' : 'text', startedAt: Date.now() });
+    if (now && !hasDcard) setSendJob({ ids: [edit.id], kind: hasVideo ? 'video' : images.length ? 'image' : 'text', startedAt: Date.now() });
     closeComposer();
   };
 
   const hasThreads = chosen.some(a => a.platform === 'threads');
+  const hasDcard = chosen.some(a => a.platform === 'dcard');
+  const dcardProblem = !hasDcard ? '' : hasVideo ? 'Dcard 只能放圖片，不能放影片' : !title.trim() ? 'Dcard 要填標題' : !board.trim() ? 'Dcard 要填看板' : '';
   const needsVideo = chosen.some(a => a.platform === 'youtube') && !hasVideo;
   const arProblem = !arOn ? '' : !arReply.trim() && !(hasInstagram && arDm.trim()) ? '自動回覆要填回覆內容' : hasThreads && !arReply.trim() ? 'Threads 只能公開回覆，要填「回覆」' : '';
-  const storyProblem = asStory && images.length !== 1 ? '限時動態只能放一張圖或一支影片' : arProblem || (hasThreads ? threadProblem(thread) : '');
+  const storyProblem = asStory && images.length !== 1 ? '限時動態只能放一張圖或一支影片' : dcardProblem || arProblem || (hasThreads ? threadProblem(thread) : '');
   const canSubmit = selected.length > 0 && (edit || request.copyFrom ? text.trim().length > 0 || images.length > 0 : dirty) && !needsImage && !needsVideo && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0;
   const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : needsVideo ? 'YouTube 只能發影片' : storyProblem || (images.length > maxImages && !hasVideo ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '');
 
@@ -316,6 +324,12 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
             <p className="composer__queued">✓ 已排隊 {queued} 篇{lastQueued && `，最後一篇預計 ${lastQueued} 發`}。繼續寫下一篇，或關掉視窗。時間跟著帳號的發文時段走，改時段會自動重排。</p>
           )}
           <div className="composer__card">
+            {hasDcard && (
+              <div className="composer__dcard">
+                <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Dcard 標題" aria-label="Dcard 標題" maxLength={80} />
+                <input value={board} onChange={e => setBoard(e.target.value)} placeholder="看板，例如：心情" aria-label="Dcard 看板" maxLength={40} />
+              </div>
+            )}
             <textarea ref={editor} value={text} onChange={e => setText(e.target.value)} onPaste={onPaste}
               placeholder={quickAccount ? '想說什麼？' : '想說什麼？（圖片、影片可以直接貼上或拖進來）'} aria-label="貼文內容" className="composer__text" />
             {(images.length > 0 || uploading > 0) && (
@@ -348,7 +362,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
               {quickAccount && hasThreads && thread.length === 0 && (
                 <button type="button" onClick={() => setThread([''])} className="composer__qtime"><MessagesSquare className="h-4 w-4" />接留言</button>
               )}
-              {quickAccount && (
+              {quickAccount && !hasDcard && (
                 <button type="button" onClick={() => setArOn(!arOn)} className={`composer__qtime${arOn ? ' is-on' : ''}`} aria-pressed={arOn}><MessageSquareReply className="h-4 w-4" />自動回覆</button>
               )}
               {hasInstagram && !edit && (
@@ -372,7 +386,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
           {hasThreads && (!quickAccount || thread.length > 0) && <ThreadReplies replies={thread} onChange={setThread} />}
           {hasThreads && hasInstagram && thread.some(t => t.trim()) && <p className="text-xs text-gray-500">接的留言只發在 Threads，IG 只發主文。</p>}
 
-          {!edit && (!quickAccount || arOn) && <div className={`composer__ar ${arOn ? 'is-on' : ''}`}>
+          {!edit && (!quickAccount || arOn) && !(hasDcard && chosen.length === 1) && <div className={`composer__ar ${arOn ? 'is-on' : ''}`}>
             <label className="composer__ar-toggle">
               <input type="checkbox" checked={arOn} onChange={e => setArOn(e.target.checked)} />
               這篇有人留言就自動回覆<small>（選填）</small>
@@ -401,7 +415,7 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
         </section>
 
         <aside className="composer__preview" aria-label="預覽">
-          <PostPreview accounts={chosen} text={text} images={images} thread={thread} story={asStory} />
+          <PostPreview accounts={chosen} text={text} images={images} thread={thread} story={asStory} title={title} board={board} />
         </aside>
       </div>
       <footer className="composer__foot">

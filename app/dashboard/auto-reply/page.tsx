@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
-import { useDashboard } from '../dashboard-context';
+import { isMeta, useDashboard } from '../dashboard-context';
 import { ChannelAvatar } from '../channel-avatar';
 import { askConfirm } from '../confirm-dialog';
 import { RuleEditor, type Rule } from './rule-editor';
@@ -66,7 +66,7 @@ export default function AutoReplyPage() {
       <p className="ar-hint mb-4">有人在你貼文底下留言，幾分鐘內自動回他。只回開啟之後的新留言。第一次用：到<Link href="/dashboard/credentials" className="text-blue-600">帳號頁</Link>把要用的帳號各按一次「重新授權」。</p>
       {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
 
-      {editing === 'new' && <RuleEditor accounts={accounts} rule={null} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />}
+      {editing === 'new' && <RuleEditor accounts={accounts.filter(a => isMeta(a.platform))} rule={null} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />}
 
       {rules.length === 0 && editing === null && <section className="bg-white p-6 text-sm text-gray-500">還沒有自動回覆。按右上「新增自動回覆」。</section>}
       <div className="ar-list">

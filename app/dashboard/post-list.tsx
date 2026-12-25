@@ -1,6 +1,6 @@
 'use client';
 
-import { isSending, useDashboard, type Post, type PostStatus } from './dashboard-context';
+import { isSending, isWaitingForBrowser, useDashboard, type Post, type PostStatus } from './dashboard-context';
 import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb } from './media-thumb';
 import { askConfirm } from './confirm-dialog';
@@ -33,7 +33,7 @@ function usePostActions() {
     setNotice(res.ok ? '' : data.error || '操作失敗');
     // 重新發: the list is reloaded first so the popup does not open on the old "失敗" row.
     await reload();
-    if (res.ok && method === 'PATCH') setSendJob(newJob([post.id], jobKind(post)));
+    if (res.ok && method === 'PATCH' && post.platform !== 'dcard') setSendJob(newJob([post.id], jobKind(post)));
   };
   return { act };
 }
@@ -71,8 +71,9 @@ export function PostList({ posts, empty, showAccount = true }: { posts: Post[]; 
               {showAccount && <><span>@{post.username || '已移除的帳號'}</span><span>·</span></>}
               <span>{formatTime(post.posted_at || post.scheduled_at)}</span>
               {post.kind === 'story' && <span className="post-kind">限時動態</span>}
-              <span className={`ml-auto px-2 py-0.5 text-xs ${STATUS[post.status].tone}`}>{isSending(post) ? '發送中' : STATUS[post.status].label}</span>
+              <span className={`ml-auto px-2 py-0.5 text-xs ${STATUS[post.status].tone}`}>{isSending(post) ? '發送中' : isWaitingForBrowser(post) ? '等瀏覽器來領' : STATUS[post.status].label}</span>
             </div>
+            {post.title && <p className="mt-2 text-sm"><b>{post.title}</b> <span className="text-xs text-gray-500">{post.board}</span></p>}
             {post.text && <p className="mt-2 whitespace-pre-wrap text-sm">{post.text}</p>}
             {post.media.length > 0 && (
               <div className="compose-images mt-2">

@@ -11,6 +11,7 @@ const PLATFORMS: { id: Platform; label: string }[] = [
   { id: 'threads', label: 'Threads' },
   { id: 'instagram', label: 'IG' },
   { id: 'youtube', label: 'YT' },
+  { id: 'dcard', label: 'Dcard' },
 ];
 const TAB_KEY = 'poopi_quick_platform';
 const LAST_KEY = 'poopi_quick_last';

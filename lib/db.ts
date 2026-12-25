@@ -522,6 +522,32 @@ function initPublishingTables(d: DatabaseSync): void {
   if (!postCols.some(c => c.name === 'publish_sent_at')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN publish_sent_at INTEGER');
   // 轉發 (成效 → 表現最好的): when we reposted it, so it is not sent twice
   if (!postCols.some(c => c.name === 'reposted_at')) d.exec('ALTER TABLE scheduled_posts ADD COLUMN reposted_at INTEGER');
+  // 腳本發文 (lib/script-*.ts)
+  if (!postCols.some(c => c.name === 'title')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN title TEXT NOT NULL DEFAULT ''");
+  if (!postCols.some(c => c.name === 'board')) d.exec("ALTER TABLE scheduled_posts ADD COLUMN board TEXT NOT NULL DEFAULT ''");
+  d.exec(`
+    CREATE TABLE IF NOT EXISTS script_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      token_hash TEXT UNIQUE,
+      last_seen_at INTEGER,
+      created_at INTEGER NOT NULL,
+      UNIQUE(owner_id, name)
+    );
+    CREATE TABLE IF NOT EXISTS script_accounts (
+      account_id INTEGER PRIMARY KEY,
+      profile_id INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS script_jobs (
+      post_id INTEGER PRIMARY KEY,
+      profile_id INTEGER NOT NULL,
+      claim TEXT NOT NULL,
+      stage TEXT NOT NULL,
+      claimed_at INTEGER NOT NULL,
+      beat_at INTEGER NOT NULL
+    );
+  `);
   // 矩陣頁 (lib/matrix.ts)
   d.exec(`
     CREATE TABLE IF NOT EXISTS matrix_brands (

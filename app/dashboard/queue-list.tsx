@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CopyPlus, Pencil, Send } from 'lucide-react';
-import { isSending, useDashboard, type Post } from './dashboard-context';
+import { isSending, isWaitingForBrowser, useDashboard, type Post } from './dashboard-context';
 import { MediaThumb } from './media-thumb';
 import { askConfirm } from './confirm-dialog';
 import { jobKind, newJob } from './cross-post';
@@ -29,7 +29,7 @@ function usePatch() {
     setNotice(res.ok ? '' : data.error || '改不了');
     await reload();
     // 現在發 (no time given): follow it in the progress popup, like a new post.
-    if (res.ok && scheduledAt === null) setSendJob(newJob([post.id], jobKind(post)));
+    if (res.ok && scheduledAt === null && post.platform !== 'dcard') setSendJob(newJob([post.id], jobKind(post)));
     return res.ok;
   };
 }
@@ -47,10 +47,11 @@ function QueueRow({ post, onEdit }: { post: Post; onEdit: () => void }) {
   return (
     <div className="post-row">
       <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-        <span>{sending ? '發送中…' : formatTime(post.scheduled_at)}</span>
+        <span>{sending ? (post.platform === 'dcard' ? '瀏覽器處理中…' : '發送中…') : isWaitingForBrowser(post) ? '等瀏覽器來領，打開登入那個帳號的 Dcard' : formatTime(post.scheduled_at)}</span>
         {post.queued ? <span className="queue-tag" title="跟著發文時段走，改時段會自動重排">排隊</span> : null}
         {post.kind === 'story' && <span className="post-kind">限時動態</span>}
       </div>
+      {post.title && <p className="mt-2 text-sm"><b>{post.title}</b> <span className="text-xs text-gray-500">{post.board}</span></p>}
       {post.text && <p className="mt-2 whitespace-pre-wrap text-sm">{post.text}</p>}
       <ThreadPeek replies={post.replies ?? []} />
       {post.media.length > 0 && (

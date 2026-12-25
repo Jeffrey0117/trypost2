@@ -6,7 +6,7 @@ import { Plus, Sparkles } from 'lucide-react';
 import type { Material } from '@/lib/materials';
 import { MATERIAL_KINDS } from '@/lib/material-kinds';
 import { notNow } from '@/lib/library-pick';
-import { useDashboard } from '../dashboard-context';
+import { isMeta, useDashboard } from '../dashboard-context';
 import { askConfirm } from '../confirm-dialog';
 import { call, today, type Term } from '../library/client';
 import { MaterialForm } from './material-form';
@@ -20,7 +20,7 @@ type Open = { id: number; what: 'edit' | 'write' } | null;
 
 export default function MaterialsPage() {
   const { accounts } = useDashboard();
-  const usable = (accounts ?? []).filter(a => a.platform !== 'youtube');
+  const usable = (accounts ?? []).filter(a => isMeta(a.platform));
   const [filter, setFilter] = useState<Filter>(EMPTY);
   const [list, setList] = useState<Material[] | null>(null);
   const [terms, setTerms] = useState<Term[]>([]);

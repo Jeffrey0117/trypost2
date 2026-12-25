@@ -1,10 +1,10 @@
-import { PLATFORM_NAME, type Account, type Post, type SendJob } from './dashboard-context';
+import { isMeta, PLATFORM_NAME, type Account, type Post, type SendJob } from './dashboard-context';
 
 // "Also post to Threads / IG": the same-name account on the other platform (server: lib/manual-posts.ts crossPost).
 export function counterpartOf(accounts: Account[] | null, accountId: number): Account | undefined {
   const src = accounts?.find(a => a.id === accountId);
-  if (!src) return undefined;
-  return accounts?.find(a => a.platform !== src.platform && a.username.toLowerCase() === src.username.toLowerCase());
+  if (!src || !isMeta(src.platform)) return undefined;
+  return accounts?.find(a => isMeta(a.platform) && a.platform !== src.platform && a.username.toLowerCase() === src.username.toLowerCase());
 }
 
 export const crossLabel = (target: Account) => `也發到 ${PLATFORM_NAME[target.platform] === 'Instagram' ? 'IG' : 'Threads'}`;

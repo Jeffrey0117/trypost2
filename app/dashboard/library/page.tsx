@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Image as ImageIcon, PackageOpen, Tags } from 'lucide-react';
 import { notNow } from '@/lib/library-pick';
 import { passed } from '@/lib/library-checks';
-import { PLATFORM_NAME, useDashboard } from '../dashboard-context';
+import { PLATFORM_NAME, isMeta, useDashboard } from '../dashboard-context';
 import { BulkBar } from './bulk-bar';
 import { call, inLibrary, PAGE_SIZE, shortTime, STATE_NAME, type ItemPatch, type ItemState, type LibraryRow, type Page, type Term } from './client';
 import { ItemEditor } from './item-editor';
@@ -25,7 +25,7 @@ const query = (f: Filter, more: Record<string, string>) => new URLSearchParams([
 
 export default function LibraryPage() {
   const { accounts, reload } = useDashboard();
-  const usable = (accounts ?? []).filter(a => a.platform !== 'youtube');
+  const usable = (accounts ?? []).filter(a => isMeta(a.platform));
   const [filter, setFilter] = useState<Filter>(fromUrl);
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Page | null>(null);

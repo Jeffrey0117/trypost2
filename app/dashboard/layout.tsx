@@ -162,9 +162,9 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
 
         <ChannelsHeader />
         <div className="sidebar-tabs" role="tablist" aria-label="平台">
-          {(['threads', 'instagram', 'youtube'] as Platform[]).map(p => (
-            <button key={p} type="button" role="tab" aria-selected={tab === p} className={tab === p ? 'is-on' : ''} onClick={() => setTab(p)}>
-              <PlatformMark platform={p} size={13} />{p === 'threads' ? 'Threads' : p === 'instagram' ? 'IG' : 'YT'}<span>{accounts?.filter(a => a.platform === p).length ?? 0}</span>
+          {(['threads', 'instagram', 'youtube', 'dcard'] as Platform[]).map(p => (
+            <button key={p} type="button" role="tab" aria-selected={tab === p} aria-label={PLATFORM_NAME[p]} title={PLATFORM_NAME[p]} className={tab === p ? 'is-on' : ''} onClick={() => setTab(p)}>
+              <PlatformMark platform={p} size={13} />{tab === p && (p === 'instagram' ? 'IG' : PLATFORM_NAME[p])}<span>{accounts?.filter(a => a.platform === p).length ?? 0}</span>
             </button>
           ))}
         </div>
@@ -218,6 +218,7 @@ function ChannelsHeader() {
             <a role="menuitem" href="/api/auth/threads/connect"><PlatformMark platform="threads" size={16} />連 Threads</a>
             <a role="menuitem" href="/api/auth/instagram/connect"><PlatformMark platform="instagram" size={16} />連 Instagram</a>
             <a role="menuitem" href="/api/auth/youtube/connect"><PlatformMark platform="youtube" size={16} />連 YouTube</a>
+            <Link role="menuitem" href="/dashboard/credentials?platform=dcard" onClick={() => setOpen(false)}><PlatformMark platform="dcard" size={16} />加 Dcard</Link>
           </div>
         )}
       </div>

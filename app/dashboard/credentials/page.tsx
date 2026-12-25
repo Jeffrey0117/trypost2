@@ -7,15 +7,17 @@ import { useDashboard, PLATFORM_NAME, type Platform } from '../dashboard-context
 import { ChannelAvatar, PlatformMark } from '../channel-avatar';
 import { INVITE_PAGES } from '../invite-links';
 import { askConfirm } from '../confirm-dialog';
+import { ScriptAccounts } from './script-accounts';
 
 // Account hub: one tab per network, one clean row per account (picture, @name, real name, actions), like Instagram's own list.
 interface Account { id: number; platform: Platform; username: string; display_name: string; avatar_url: string; expires_at: number | null; stats_error?: string }
 
-const PLATFORMS: Platform[] = ['threads', 'instagram', 'youtube'];
+type ApiPlatform = Exclude<Platform, 'dcard'>;
+const PLATFORMS: Platform[] = ['threads', 'instagram', 'youtube', 'dcard'];
 const META_APPS = 'https://developers.facebook.com/apps/';
-const CONNECT: Record<Platform, string> = { threads: '/api/auth/threads/connect', instagram: '/api/auth/instagram/connect', youtube: '/api/auth/youtube/connect' };
+const CONNECT: Record<ApiPlatform, string> = { threads: '/api/auth/threads/connect', instagram: '/api/auth/instagram/connect', youtube: '/api/auth/youtube/connect' };
 const GOOGLE_CONSENT = 'https://console.cloud.google.com/auth/audience';
-const ENV_NAME: Record<Platform, string> = { threads: 'THREADS_APP_ID / SECRET', instagram: 'INSTAGRAM_APP_ID / SECRET', youtube: 'GOOGLE_CLIENT_ID / SECRET' };
+const ENV_NAME: Record<ApiPlatform, string> = { threads: 'THREADS_APP_ID / SECRET', instagram: 'INSTAGRAM_APP_ID / SECRET', youtube: 'GOOGLE_CLIENT_ID / SECRET' };
 const isExpired = (ms: number | null) => ms !== null && ms <= Date.now();
 
 function oauthMessage(error: string | null, platform: Platform): string {
@@ -31,7 +33,7 @@ function AccountsContent() {
   const { reload, setChannel } = useDashboard();
   const returnedFrom: Platform = (PLATFORMS as string[]).includes(params.get('platform') || '') ? params.get('platform') as Platform : 'threads';
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [configured, setConfigured] = useState<Record<Platform, boolean>>({ threads: true, instagram: true, youtube: true });
+  const [configured, setConfigured] = useState<Record<ApiPlatform, boolean>>({ threads: true, instagram: true, youtube: true });
   const [tab, setTab] = useState<Platform>(returnedFrom);
   const [error, setError] = useState(oauthMessage(params.get('oauth_error'), returnedFrom));
   const justConnected = params.get('oauth_success') === '1';
@@ -91,17 +93,17 @@ function AccountsContent() {
                 <ChannelAvatar username={account.username} platform={account.platform} size={44} src={account.avatar_url} />
                 <span className="min-w-0">
                   <span className="account-row__name">{account.username}</span>
-                  <span className="account-row__sub">{isExpired(account.expires_at) ? <em>授權過期，按重新授權</em> : account.stats_error ? <em>要重新授權才看得到成效</em> : account.display_name || '　'}</span>
+                  <span className="account-row__sub">{isExpired(account.expires_at) ? <em>授權過期，按重新授權</em> : account.stats_error ? <em>要重新授權才看得到成效</em> : account.display_name || (account.platform === 'dcard' ? '瀏覽器腳本發文' : '　')}</span>
                 </span>
               </button>
-              <a href={CONNECT[account.platform]} className={`account-row__btn ${isExpired(account.expires_at) || account.stats_error ? 'is-warn' : ''}`}>重新授權</a>
+              {account.platform !== 'dcard' && <a href={CONNECT[account.platform]} className={`account-row__btn ${isExpired(account.expires_at) || account.stats_error ? 'is-warn' : ''}`}>重新授權</a>}
               <button type="button" className="account-row__btn" onClick={() => void remove(account)}>移除</button>
             </li>
           ))}
         </ul>
       )}
         </div>
-      <section className="account-steps">
+      {tab === 'dcard' ? <ScriptAccounts accountCount={accounts.length} onChanged={() => { void load(); void reload(); }} /> : <section className="account-steps">
         <h2>新增 {PLATFORM_NAME[tab]} 帳號</h2>
         {tab === 'youtube' ? (
         <ol>
@@ -139,7 +141,7 @@ function AccountsContent() {
           </li>
         </ol>
         )}
-      </section>
+      </section>}
       </div>
     </div>
   );

@@ -141,7 +141,7 @@ function whyNot(accountId: number, platform: Platform, text: string, mediaCount:
 export function targetAccount(ownerId: string, accountId: unknown): Result<{ id: number; platform: Platform }> {
   const row = getOrm().select({ id: a.id, platform: a.platform }).from(a).where(and(eq(a.id, Number(accountId)), eq(a.ownerId, ownerId))).get();
   if (!row) return { error: '請選一個帳號' };
-  return row.platform === 'youtube' ? { error: '內容庫只能放 Threads 和 IG 的貼文' } : { ok: row };
+  return row.platform !== 'threads' && row.platform !== 'instagram' ? { error: '內容庫只能放 Threads 和 IG 的貼文' } : { ok: row };
 }
 
 /** All or nothing, except that a post this account already has is left out (so sending the same file twice is harmless). */

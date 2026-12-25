@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, notInArray, sql, type SQL } from 'drizzle-orm';
 import { getOrm, getSetting, logAudit } from './db';
 import { accountOwner, notifyOwner } from './push';
 import { deleteThreadsPost, publishPost, repostThreadsPost, publishThreadsChain, type PublishOutcome } from './meta-publish';
@@ -8,14 +8,18 @@ import type { Platform } from './accounts';
 import { splitMedia, type PostKind } from './post-media';
 import { reflowQueue } from './slots';
 import { reconcileInterruptedPosts } from './publish-reconcile';
+import { isScriptPlatform, SCRIPT_PLATFORMS } from './script-platforms';
+import { expireScriptJobs } from './script-jobs';
 
 // What each platform accepts in one post.
 // YouTube takes only a video (the first line becomes its title, the whole text its description); a vertical one
 // under 3 minutes shows as a Short. An image next to the video (the IG cover) is simply not sent.
-export const PLATFORM_LIMITS: Record<Platform, { label: string; maxText: number; maxImages: number; needsImage: boolean; needsVideo?: boolean; maxVideoSec: number }> = {
+export const PLATFORM_LIMITS: Record<Platform, { label: string; maxText: number; maxImages: number; needsImage: boolean; needsVideo?: boolean; noVideo?: boolean; maxVideoSec: number }> = {
   threads: { label: 'Threads', maxText: 500, maxImages: 20, needsImage: false, maxVideoSec: 5 * 60 },
   instagram: { label: 'Instagram', maxText: 2200, maxImages: 10, needsImage: true, maxVideoSec: 15 * 60 },
   youtube: { label: 'YouTube', maxText: 5000, maxImages: 2, needsImage: true, needsVideo: true, maxVideoSec: 15 * 60 },
+  // our own caps, not Dcard's published ones
+  dcard: { label: 'Dcard', maxText: 10_000, maxImages: 20, needsImage: false, noVideo: true, maxVideoSec: 0 },
 };
 // Videos can take Meta several minutes to process, so give a publish attempt plenty of time before calling it stuck.
 const STALE_PUBLISHING_MS = 30 * 60 * 1000;
@@ -40,12 +44,15 @@ export interface ScheduledPost {
   replies: string[];
   /** Which follow-up did not go out, if one failed (the post itself is up). */
   reply_error: string | null;
+  /** Dcard only ('' elsewhere) */
+  title: string;
+  board: string;
   created_at: number;
   posted_at: number | null;
 }
 
 /** A calendar row: the post without its follow-up comments. */
-export type CalendarPost = Omit<ScheduledPost, 'replies' | 'reply_error'>;
+export type CalendarPost = Omit<ScheduledPost, 'replies' | 'reply_error' | 'title' | 'board'>;
 
 export function validatePostInput(input: { accountId: unknown; text: unknown; scheduledAt: unknown; platform?: Platform; mediaCount?: number; videoSeconds?: number; kind?: PostKind }): { accountId: number; text: string; scheduledAt: number | null } | { error: string } {
   const accountId = Number(input.accountId);
@@ -54,6 +61,7 @@ export function validatePostInput(input: { accountId: unknown; text: unknown; sc
   const mediaCount = input.mediaCount ?? 0;
   const text = typeof input.text === 'string' ? input.text.trim() : '';
   if (limits.needsVideo && !((input.videoSeconds ?? 0) > 0)) return { error: `${limits.label} 只能發影片` };
+  if (limits.noVideo && (input.videoSeconds ?? 0) > 0) return { error: `${limits.label} 只能放圖片，不能放影片` };
   if (limits.needsImage && mediaCount === 0) return { error: `${limits.label} 一定要有圖片或影片` };
   if (!text && mediaCount === 0) return { error: '內容不能空白' };
   if ([...text].length > limits.maxText) return { error: `${limits.label} 一篇最多 ${limits.maxText} 字` };
@@ -81,7 +89,7 @@ const calendarFields = {
 };
 // Same order as before the move, so the API's JSON does not change.
 const { created_at, posted_at, ...beforeReplies } = calendarFields;
-const postFields = { ...beforeReplies, replies: p.replies, reply_error: p.replyError, created_at, posted_at };
+const postFields = { ...beforeReplies, replies: p.replies, reply_error: p.replyError, title: p.title, board: p.board, created_at, posted_at };
 
 /** How long a stored video is (0 if unknown), so a words-only edit of a YouTube post still counts as "has a video". */
 function videoLength(name: string | undefined): number {
@@ -93,12 +101,15 @@ function queueInfo(id: number) {
   return getOrm().select({ account_id: p.accountId, queued: p.queued, scheduled_at: p.scheduledAt }).from(p).where(eq(p.id, id)).get();
 }
 
-export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number, media: string[] = [], kind: PostKind = 'post', queued = false, replies: string[] = []): number {
+export interface PostExtras { title: string; board: string }
+const NO_EXTRAS: PostExtras = { title: '', board: '' };
+
+export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number, media: string[] = [], kind: PostKind = 'post', queued = false, replies: string[] = [], extras: PostExtras = NO_EXTRAS): number {
   const orm = getOrm();
   const owned = orm.select({ id: a.id }).from(a).where(and(eq(a.id, accountId), eq(a.ownerId, ownerId))).get();
   if (!owned) throw new Error('找不到這個帳號');
   const row = orm.insert(p).values({
-    accountId, text, media, kind, queued: queued ? 1 : 0, replies, scheduledAt, status: 'scheduled', createdAt: Date.now(),
+    accountId, text, media, kind, queued: queued ? 1 : 0, replies, ...extras, scheduledAt, status: 'scheduled', createdAt: Date.now(),
   }).returning({ id: p.id }).get();
   return row.id;
 }
@@ -139,7 +150,7 @@ export async function deletePublishedPost(ownerId: string, id: number, remove = 
     .innerJoin(a, eq(a.id, p.accountId))
     .where(and(eq(p.id, id), eq(p.status, 'posted'), eq(a.ownerId, ownerId))).get();
   if (!row) return { error: '找不到這篇，可能已經刪掉了' };
-  if (row.platform !== 'threads' || !row.threadsId) return { error: 'IG 和 YouTube 的貼文要到 App 裡刪' };
+  if (row.platform !== 'threads' || !row.threadsId) return { error: 'IG、YouTube 和 Dcard 的貼文要到 App 裡刪' };
   const done = await remove(row.accountId, row.threadsId);
   if ('error' in done) return done;
   getOrm().update(p).set({ status: 'cancelled' }).where(eq(p.id, id)).run();
@@ -176,7 +187,7 @@ export function respaceScheduledPosts(ownerId: string, accountId: number, gapMin
 
 /** Edit the words and/or the time. A queued post whose time is changed by hand leaves the queue, and the ones
  *  behind it move up into its slot. Same time = only the words changed, it keeps its place. */
-export function updateScheduledPost(ownerId: string, id: number, text: string, scheduledAt: number, replies?: string[], media?: string[]): boolean {
+export function updateScheduledPost(ownerId: string, id: number, text: string, scheduledAt: number, replies?: string[], media?: string[], extras?: PostExtras): boolean {
   const row = queueInfo(id);
   const leavesQueue = !!row?.queued && row.scheduled_at !== scheduledAt;
   const done = changed(getOrm().update(p).set({
@@ -184,6 +195,7 @@ export function updateScheduledPost(ownerId: string, id: number, text: string, s
     // left out = keep what the post has
     ...(replies ? { replies } : {}),
     ...(media ? { media } : {}),
+    ...(extras ?? {}),
   }).where(and(eq(p.id, id), changeable, ownedBy(ownerId))).run());
   if (done && leavesQueue && row) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
   return done;
@@ -231,8 +243,12 @@ async function publishOne(id: number): Promise<void> {
 /** Where to go check by hand, for a post whose send was cut off: the account's platform, by name. */
 const platformName = sql<string>`(SELECT CASE platform WHEN 'instagram' THEN 'Instagram' WHEN 'youtube' THEN 'YouTube' ELSE 'Threads' END FROM threads_accounts WHERE id = scheduled_posts.account_id)`;
 
+/** 腳本發文 accounts are never published from here: their browser script claims the post (lib/script-jobs.ts). */
+const sentByServer = () => notInArray(p.accountId, getOrm().select({ id: a.id }).from(a).where(inArray(a.platform, [...SCRIPT_PLATFORMS])));
+
 /** Publishes every scheduled post that is due. Safe to call often, even while an earlier pass is still running. */
 export async function publishDuePosts(onlyId?: number): Promise<void> {
+  expireScriptJobs();
   if (getSetting('kill_switch') === 'true') return;
   const orm = getOrm();
   // A crash or restart mid-publish leaves the row in 'publishing'. If the final publish request was never sent,
@@ -240,12 +256,12 @@ export async function publishDuePosts(onlyId?: number): Promise<void> {
   // Sends cut off right after the final request: check the platform first (found → posted, long gone → again).
   await reconcileInterruptedPosts().catch(() => undefined);
   const stale = Date.now() - STALE_PUBLISHING_MS;
-  const stuck = and(eq(p.status, 'publishing'), lt(p.attemptedAt, stale));
+  const stuck = and(eq(p.status, 'publishing'), lt(p.attemptedAt, stale), sentByServer());
   orm.update(p).set({ status: 'scheduled' }).where(and(stuck, isNull(p.publishSentAt))).run();
   orm.update(p).set({ status: 'unknown', error: sql`'發文中途中斷，請到 ' || ${platformName} || ' 確認有沒有發出'` }).where(stuck).run();
   const due = onlyId !== undefined
-    ? orm.select({ id: p.id }).from(p).where(and(eq(p.id, onlyId), eq(p.status, 'scheduled'))).all()
-    : orm.select({ id: p.id }).from(p).where(and(eq(p.status, 'scheduled'), sql`${p.scheduledAt} <= ${Date.now()}`)).orderBy(asc(p.scheduledAt)).limit(20).all();
+    ? orm.select({ id: p.id }).from(p).where(and(eq(p.id, onlyId), eq(p.status, 'scheduled'), sentByServer())).all()
+    : orm.select({ id: p.id }).from(p).where(and(eq(p.status, 'scheduled'), sql`${p.scheduledAt} <= ${Date.now()}`, sentByServer())).orderBy(asc(p.scheduledAt)).limit(20).all();
   // Posts are claimed one by one (status scheduled → publishing), so overlapping passes never send twice,
   // and a video Meta takes minutes to process does not hold up the others.
   await Promise.all(due.map(({ id }) => publishOne(id)));
@@ -279,6 +295,7 @@ export function crossPost(ownerId: string, postId: number, mediaOverride?: strin
   if (!src) return { error: '找不到這篇' };
   if (src.kind === 'story') return { error: '限時動態不能轉發' };
   if (src.platform === 'youtube') return { error: 'YouTube 的片不能轉發' };
+  if (isScriptPlatform(src.platform)) return { error: '這個平台的文不能轉發' };
   const other: Platform = src.platform === 'instagram' ? 'threads' : 'instagram';
   const target = orm.select({ id: a.id, username: a.username }).from(a)
     .where(and(eq(a.ownerId, ownerId), eq(a.platform, other), sql`lower(${a.username}) = lower(${src.username})`)).get();

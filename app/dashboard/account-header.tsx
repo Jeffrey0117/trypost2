@@ -13,7 +13,7 @@ const postedInLastDays = (list: Post[], days: number) => {
   return list.filter(p => p.status === 'posted' && (p.posted_at ?? 0) >= since).length;
 };
 const profileUrl = (a: Account) => a.platform === 'instagram' ? `https://www.instagram.com/${a.username}/`
-  : a.platform === 'youtube' ? `https://www.youtube.com/@${a.username}` : `https://www.threads.com/@${a.username}`;
+  : a.platform === 'youtube' ? `https://www.youtube.com/@${a.username}` : a.platform === 'dcard' ? `https://www.dcard.tw/@${a.username}` : `https://www.threads.com/@${a.username}`;
 
 export function AccountHeader({ account }: { account: Account }) {
   const { posts, setChannel } = useDashboard();

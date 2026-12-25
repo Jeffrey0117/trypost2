@@ -41,6 +41,6 @@ export async function refreshProfile(accountId: number): Promise<void> {
 }
 
 export async function refreshAllProfiles(): Promise<void> {
-  const rows = getDb().prepare('SELECT id FROM threads_accounts').all() as { id: number }[];
+  const rows = getDb().prepare("SELECT id FROM threads_accounts WHERE platform IN ('threads', 'instagram', 'youtube')").all() as { id: number }[];
   for (const row of rows) await refreshProfile(row.id);
 }

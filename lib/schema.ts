@@ -2,6 +2,7 @@
 // 這裡只告訴 Drizzle 欄位長怎樣, 讓查詢有型別。欄位要跟 initDB 一致; 其他表還在用手寫 SQL。
 import { customType, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { PostKind } from './post-media';
+import type { ScriptPlatform } from './script-platforms';
 
 /** A list of strings stored as JSON text. A broken value reads as an empty list instead of throwing. */
 const stringList = customType<{ data: string[]; driverData: string }>({
@@ -20,7 +21,7 @@ const stringList = customType<{ data: string[]; driverData: string }>({
 export const threadsAccounts = sqliteTable('threads_accounts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   ownerId: text('owner_id').notNull(),
-  platform: text('platform').$type<'threads' | 'instagram' | 'youtube'>().notNull().default('threads'),
+  platform: text('platform').$type<'threads' | 'instagram' | 'youtube' | ScriptPlatform>().notNull().default('threads'),
   threadsUserId: text('threads_user_id').notNull(),
   username: text('username').notNull(),
   encryptedToken: text('encrypted_token').notNull(),
@@ -61,6 +62,35 @@ export const scheduledPosts = sqliteTable('scheduled_posts', {
   publishSentAt: integer('publish_sent_at'),
   /** 轉發: when it was reposted from 成效 (NULL = never) */
   repostedAt: integer('reposted_at'),
+  /** 腳本發文 (Dcard) only: these sites want a title and a board */
+  title: text('title').notNull().default(''),
+  board: text('board').notNull().default(''),
+});
+
+// 腳本發文 (lib/script-*.ts): browser profiles, which account is signed in where, and who holds which post.
+export const scriptProfiles = sqliteTable('script_profiles', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  ownerId: text('owner_id').notNull(),
+  name: text('name').notNull(),
+  /** SHA-256 of the 連線碼; NULL = revoked */
+  tokenHash: text('token_hash'),
+  lastSeenAt: integer('last_seen_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const scriptAccounts = sqliteTable('script_accounts', {
+  accountId: integer('account_id').primaryKey(),
+  profileId: integer('profile_id').notNull(),
+});
+
+export const scriptJobs = sqliteTable('script_jobs', {
+  postId: integer('post_id').primaryKey(),
+  profileId: integer('profile_id').notNull(),
+  /** changes on every claim, so an old tab cannot report on a post that was sent out again */
+  claim: text('claim').notNull(),
+  stage: text('stage').notNull(),
+  claimedAt: integer('claimed_at').notNull(),
+  beatAt: integer('beat_at').notNull(),
 });
 
 export const media = sqliteTable('media', {

@@ -6,8 +6,8 @@ import { ChannelAvatar } from './channel-avatar';
 import { MediaThumb } from './media-thumb';
 
 // Live preview per network, like TryPost's right-hand panel. One card per platform picked.
-export function PostPreview({ accounts, text, images, thread = [], story = false }: { accounts: Account[]; text: string; images: string[]; thread?: string[]; story?: boolean }) {
-  const byPlatform = (['threads', 'instagram', 'youtube'] as Platform[])
+export function PostPreview({ accounts, text, images, thread = [], story = false, title = '', board = '' }: { accounts: Account[]; text: string; images: string[]; thread?: string[]; story?: boolean; title?: string; board?: string }) {
+  const byPlatform = (['threads', 'instagram', 'youtube', 'dcard'] as Platform[])
     .map(platform => accounts.find(a => a.platform === platform))
     .filter((a): a is Account => Boolean(a));
   const [tab, setTab] = useState<Platform | null>(null);
@@ -25,7 +25,7 @@ export function PostPreview({ accounts, text, images, thread = [], story = false
           ))}
         </div>
       )}
-      {shown.platform === 'youtube' ? <YouTubeCard account={shown} text={text} images={images} /> : shown.platform === 'instagram' && story ? <StoryCard account={shown} images={images} /> : shown.platform === 'instagram' ? <InstagramCard account={shown} text={text} images={images} /> : <><ThreadsCard account={shown} text={text} images={images} />
+      {shown.platform === 'dcard' ? <DcardCard account={shown} title={title} board={board} text={text} images={images} /> : shown.platform === 'youtube' ? <YouTubeCard account={shown} text={text} images={images} /> : shown.platform === 'instagram' && story ? <StoryCard account={shown} images={images} /> : shown.platform === 'instagram' ? <InstagramCard account={shown} text={text} images={images} /> : <><ThreadsCard account={shown} text={text} images={images} />
         {thread.filter(t => t.trim()).map((t, i) => <ThreadsCard key={i} account={shown} text={t} images={[]} reply />)}</>}
     </div>
   );
@@ -58,6 +58,21 @@ function InstagramCard({ account, text, images }: { account: Account; text: stri
       </div>
       {images.length > 1 && <div className="preview-ig-dots">{images.map((name, i) => <i key={name} className={i === 0 ? 'is-on' : ''} />)}</div>}
       <p className="preview-card__text"><b>{account.username}</b> {text || <span className="preview-card__placeholder">說明文字</span>}</p>
+    </article>
+  );
+}
+
+// Dcard: board, title, words, then the pictures (the script adds them after the words).
+function DcardCard({ account, title, board, text, images }: { account: Account; title: string; board: string; text: string; images: string[] }) {
+  return (
+    <article className="preview-card preview-card--threads">
+      <ChannelAvatar username={account.username} platform="dcard" size={36} src={account.avatar_url} />
+      <div className="min-w-0 flex-1">
+        <p className="preview-card__name">{board || '看板'} <span>@{account.username}</span></p>
+        <p className="preview-card__text"><b>{title || '標題'}</b></p>
+        {text ? <p className="preview-card__text">{text}</p> : <p className="preview-card__placeholder">內容會出現在這裡</p>}
+        {images.length > 0 && <div className="preview-threads-images">{images.map(name => <MediaThumb key={name} name={name} controls />)}</div>}
+      </div>
     </article>
   );
 }

@@ -1200,3 +1200,20 @@ a.lib-source { text-decoration: underline; text-underline-offset: 3px; text-deco
   .brutal-main .lib-filters input { width: 100%; }
   .lib-bulk__set { margin-left: 0; }
 }
+
+/* 腳本發文 (Dcard) */
+.composer__dcard { display: flex; gap: 0.5rem; padding: 0.75rem 0.75rem 0; }
+.brutal-main .composer__dcard input { min-width: 0; padding: 0.55rem 0.75rem; }
+.composer__dcard input:first-child { flex: 2; font-weight: 600; }
+.composer__dcard input:last-child { flex: 1; }
+.script-form { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.6rem; align-items: end; padding-left: 2.35rem; }
+.script-form label { display: grid; gap: 0.25rem; min-width: 0; font-size: 0.8rem; color: var(--muted); }
+.brutal-main .script-form :is(input, select) { width: 100%; min-width: 0; padding: 0.5rem 0.7rem; font-size: 0.9rem; }
+.brutal-main .script-form button { justify-content: center; }
+.script-code { display: grid; gap: 0.5rem; justify-items: start; margin-top: 1rem; border-radius: 10px; background: var(--hover); padding: 0.8rem 1rem; font-size: 0.9rem; }
+.script-code code { overflow-wrap: anywhere; font-size: 0.85rem; user-select: all; }
+.script-code button { display: inline-flex; align-items: center; gap: 0.35rem; }
+.script-profiles { display: grid; gap: 0.5rem; margin: 1rem 0 0; border-top: 1px solid var(--line); padding: 1rem 0 0; list-style: none; }
+.script-profiles li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.script-profiles li > span { flex: 1 1 11rem; min-width: 0; font-size: 0.9rem; }
+.script-profiles small { display: block; color: var(--muted); font-size: 0.78rem; }

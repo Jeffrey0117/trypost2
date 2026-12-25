@@ -1,8 +1,9 @@
-import { and, asc, count, desc, eq, gte, lt, lte, min, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, lt, lte, min, notInArray, sql } from 'drizzle-orm';
 import { getOrm } from './db';
 import { accountFollowers as f, autoReplyLog as log, autoReplyRules as r, postMetrics as m, scheduledPosts as p, threadsAccounts as a } from './schema';
 import { taipeiDay } from './insights';
 import type { Platform } from './accounts';
+import { SCRIPT_PLATFORMS } from './script-platforms';
 
 // 成效報表 / 粉絲成長 for one owner over a period, plus the same-length period right before it.
 const TAIPEI_OFFSET_MS = 8 * 3600_000;
@@ -70,7 +71,8 @@ function topPosts(ownerId: string, from: number, to: number, limit = 5): TopPost
 function followerCards(ownerId: string, from: number, to: number): FollowerCard[] {
   const orm = getOrm();
   const accounts = orm.select({ id: a.id, username: a.username, platform: a.platform, avatar_url: a.avatarUrl, stats_error: a.statsError }).from(a)
-    .where(eq(a.ownerId, ownerId)).orderBy(desc(a.platform), asc(a.createdAt)).all();
+    // 腳本發文 accounts have no numbers to read
+    .where(and(eq(a.ownerId, ownerId), notInArray(a.platform, [...SCRIPT_PLATFORMS]))).orderBy(desc(a.platform), asc(a.createdAt)).all();
   const fromDay = taipeiDay(from), toDay = taipeiDay(to - 1);
   return accounts.map(a => {
     const series = orm.select({ day: f.day, followers: f.followers }).from(f)

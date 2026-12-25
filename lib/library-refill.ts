@@ -32,7 +32,7 @@ export function listRefill(ownerId: string): RefillSetting[] {
 export function setRefill(ownerId: string, accountId: number, patch: { enabled?: unknown; perDay?: unknown }, now = Date.now()): { ok: { added: number } } | { error: string } {
   const orm = getOrm();
   const account = orm.select({ platform: a.platform }).from(a).where(and(eq(a.id, accountId), eq(a.ownerId, ownerId))).get();
-  if (!account || account.platform === 'youtube') return { error: '找不到這個帳號' };
+  if (!account || (account.platform !== 'threads' && account.platform !== 'instagram')) return { error: '找不到這個帳號' };
   const old = orm.select().from(r).where(eq(r.accountId, accountId)).get();
   const perDay = patch.perDay === undefined ? old?.perDay ?? MAX_PER_DAY : Number(patch.perDay);
   if (!Number.isInteger(perDay) || perDay < 1 || perDay > MAX_PER_DAY) return { error: `一天 1 到 ${MAX_PER_DAY} 篇` };

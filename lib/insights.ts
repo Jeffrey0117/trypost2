@@ -54,7 +54,7 @@ async function readFollowers(account: AccountToken): Promise<number> {
 /** Today's follower count for every account. Safe to run often: it overwrites today's row. */
 export async function recordFollowers(now = Date.now()): Promise<void> {
   const orm = getOrm();
-  const rows = orm.select({ id: a.id }).from(a).where(ne(a.platform, 'youtube')).all();
+  const rows = orm.select({ id: a.id }).from(a).where(inArray(a.platform, ['threads', 'instagram'])).all();
   const day = taipeiDay(now);
   for (const { id } of rows) {
     const account = await getAccountToken(id);
@@ -114,7 +114,7 @@ export async function refreshPostMetrics(now = Date.now()): Promise<void> {
     .leftJoin(m, eq(m.postId, p.id))
     .where(and(
       eq(p.status, 'posted'), eq(p.kind, 'post'), isNotNull(p.threadsId), gte(p.postedAt, now - METRICS_WINDOW_MS),
-      inArray(p.accountId, orm.select({ id: a.id }).from(a).where(ne(a.platform, 'youtube'))),
+      inArray(p.accountId, orm.select({ id: a.id }).from(a).where(inArray(a.platform, ['threads', 'instagram']))),
       // never read, or read more than 6 h ago
       or(isNull(m.fetchedAt), lt(m.fetchedAt, now - METRICS_REFRESH_MS)),
     ))

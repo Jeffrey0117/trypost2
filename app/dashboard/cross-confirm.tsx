@@ -10,7 +10,7 @@ import { crossLabel, jobKind, newJob, requestCrossPost } from './cross-post';
 
 // "也發到 Threads / IG" asks first: which account, the text and media that will go out, then GO.
 // Mirrors the server's checks (lib/manual-posts.ts crossPost) so obvious problems show before you press.
-const LIMIT = { threads: 500, instagram: 2200, youtube: 5000 };
+const LIMIT = { threads: 500, instagram: 2200, youtube: 5000, dcard: 10_000 };
 
 export function CrossButton({ post, target, onClick }: { post: Post; target: Account; onClick: (post: Post, target: Account) => void }) {
   return (

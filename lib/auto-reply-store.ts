@@ -73,7 +73,8 @@ export function saveRule(ownerId: string, input: RuleInput): AutoReplyRule | { e
   if (!ownsAccount(ownerId, input.accountId)) return { error: '找不到這個帳號' };
   const orm = getOrm();
   const account = orm.select({ platform: a.platform }).from(a).where(eq(a.id, input.accountId)).get();
-  const dmText = account?.platform === 'instagram' ? input.dmText : '';
+  if (account?.platform !== 'threads' && account?.platform !== 'instagram') return { error: '這個平台不能自動回覆' };
+  const dmText = account.platform === 'instagram' ? input.dmText : '';
   if (input.replies.length === 0 && !dmText) return { error: 'Threads 不能私訊，要填公開回覆' };
   const now = Date.now();
   const values = { accountId: input.accountId, enabled: input.enabled, keywords: input.keywords, replies: input.replies, dmText, oncePerUser: input.oncePerUser };

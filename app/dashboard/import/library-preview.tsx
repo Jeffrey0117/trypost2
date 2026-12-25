@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { draftProblem, type LibraryDraft } from '@/lib/library-parse';
-import { PLATFORM_NAME, useDashboard } from '../dashboard-context';
+import { PLATFORM_NAME, isMeta, useDashboard } from '../dashboard-context';
 import { MediaThumb } from '../media-thumb';
 
 // Posts without times: look them over, fix or untick, put them in the 內容庫.
@@ -12,7 +12,7 @@ const PAGE = 50;
 
 export function LibraryPreview({ posts, onDone }: { posts: LibraryPost[]; onDone: (message: string) => void }) {
   const { accounts } = useDashboard();
-  const usable = (accounts ?? []).filter(a => a.platform !== 'youtube');
+  const usable = (accounts ?? []).filter(a => isMeta(a.platform));
   const [items, setItems] = useState(posts);
   const [accountId, setAccountId] = useState<number | null>(null);
   const [ticks, setTicks] = useState<ReadonlyMap<number, boolean>>(new Map());

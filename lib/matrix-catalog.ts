@@ -55,5 +55,6 @@ export function safeUrl(value: string): string {
 export function profileUrl(platform: Platform, username: string, userId: string): string {
   if (platform === 'instagram') return `https://www.instagram.com/${encodeURIComponent(username)}/`;
   if (platform === 'threads') return `https://www.threads.net/@${encodeURIComponent(username)}`;
+  if (platform === 'dcard') return `https://www.dcard.tw/@${encodeURIComponent(username)}`;
   return `https://www.youtube.com/channel/${encodeURIComponent(userId)}`;
 }
