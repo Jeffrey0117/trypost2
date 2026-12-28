@@ -105,7 +105,7 @@ async function main() {
   assert.equal(row(a2).error, '登入的帳號不對');
   assert.equal(claim(), null, 'not picked up again by itself');
   assert.ok(posts.updateScheduledPost('me', a2, '改過', now - 1));
-  bad(report(j2, 'ready'), /改過或取消/);
+  bad(report(j2, 'ready'), /不是你的/);
   const j2b = claim()!;
   assert.deepEqual([j2b.postId, j2b.title, j2b.board, j2b.text], [a2, '第二篇', '心情', '改過']);
   bad(report(j2, 'posted', { url: URL_OK }), /不是你的/);
@@ -127,10 +127,32 @@ async function main() {
   good(report(j3, 'ready', {}, now + 8 * MIN));
   assert.equal(row(a3).status, 'publishing', 'the laptop woke up');
   assert.equal(jobs.expireScriptJobs(now + 20 * MIN), 1);
-  assert.ok(posts.updateScheduledPost('me', a3, '第三篇', now - 1), 'the owner put it back in line');
+  assert.ok(posts.updateScheduledPost('me', a3, '第三篇 內文', now - 1), 'the owner put it back in line');
   good(report(j3, 'posted', { url: URL_OK }, now + 21 * MIN));
   assert.equal(row(a3).status, 'posted', 'it was out after all');
   assert.equal(claim(made.id, now + 22 * MIN), null, 'so it does not go out twice');
+
+  // gone quiet, then rewritten: a late "it is out" is about the old words and must not swallow the new ones
+  const a5 = add(acct, '舊內容');
+  const j5 = claim()!;
+  assert.equal(jobs.expireScriptJobs(now + 6 * MIN), 1);
+  assert.ok(posts.updateScheduledPost('me', a5, '新內容', now - 1));
+  bad(report(j5, 'posted', { url: URL_OK }), /不是你的/);
+  assert.equal(row(a5).status, 'scheduled');
+  const j5b = claim()!;
+  assert.equal(j5b.text, '新內容');
+  good(report(j5b, 'posted', { url: URL_OK }));
+
+  // claiming is all or nothing: a post is never 'publishing' without a job that can expire
+  const a6 = add(acct, '領到一半');
+  db.exec("CREATE TRIGGER no_jobs BEFORE INSERT ON script_jobs BEGIN SELECT RAISE(ABORT, 'crash'); END");
+  assert.throws(() => claim());
+  assert.equal(row(a6).status, 'scheduled');
+  db.exec('DROP TRIGGER no_jobs');
+  good(report(claim()!, 'posted', { url: URL_OK }));
+
+  // no way in without a title and a board (匯入, the tools' API)
+  assert.throws(() => posts.createScheduledPost('me', acct, '沒標題', now), /標題/);
 
   // removing the account cancels what waits and frees the profile
   const a4 = add(acct2, '朋友的');

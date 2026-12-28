@@ -134,7 +134,7 @@ export default function ImportPage() {
             <label>帳號
               <select value={accountId ?? ''} onChange={e => setAccountId(e.target.value ? Number(e.target.value) : null)}>
                 <option value="">選一個帳號</option>
-                {accounts?.map(a => <option key={a.id} value={a.id}>{PLATFORM_NAME[a.platform]} @{a.username}</option>)}
+                {accounts?.filter(a => a.platform !== 'dcard').map(a => <option key={a.id} value={a.id}>{PLATFORM_NAME[a.platform]} @{a.username}</option>)}
               </select>
             </label>
             <label>日期

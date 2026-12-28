@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isScriptPlatform } from '@/lib/script-platforms';
 import { requireSameOrigin, requireUser } from '@/lib/auth';
 import { listAccounts } from '@/lib/accounts';
 import { saveImage, validateOwnedMedia } from '@/lib/media';
@@ -87,6 +88,7 @@ export async function PUT(req: NextRequest) {
   const body = await req.json().catch(() => null) as { accountId?: unknown; posts?: unknown } | null;
   const account = listAccounts(session.sub).find(a => a.id === Number(body?.accountId));
   if (!account) return NextResponse.json({ error: '請選一個帳號' }, { status: 400 });
+  if (isScriptPlatform(account.platform)) return NextResponse.json({ error: 'Dcard 每篇要有標題和看板，不能用匯入' }, { status: 400 });
   const list = Array.isArray(body?.posts) ? body.posts as { at?: unknown; text?: unknown; media?: unknown }[] : [];
   if (!list.length || list.length > MAX_POSTS) return NextResponse.json({ error: `要 1 到 ${MAX_POSTS} 篇` }, { status: 400 });
 

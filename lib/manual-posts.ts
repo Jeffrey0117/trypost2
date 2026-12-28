@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, lt, notInArray, sql, type SQL } fr
 import { getOrm, getSetting, logAudit } from './db';
 import { accountOwner, notifyOwner } from './push';
 import { deleteThreadsPost, publishPost, repostThreadsPost, publishThreadsChain, type PublishOutcome } from './meta-publish';
-import { media as mediaTable, scheduledPosts as p, threadsAccounts as a, type PostStatus } from './schema';
+import { media as mediaTable, scheduledPosts as p, threadsAccounts as a, type PostStatus, scriptJobs } from './schema';
 
 import type { Platform } from './accounts';
 import { splitMedia, type PostKind } from './post-media';
@@ -106,8 +106,9 @@ const NO_EXTRAS: PostExtras = { title: '', board: '' };
 
 export function createScheduledPost(ownerId: string, accountId: number, text: string, scheduledAt: number, media: string[] = [], kind: PostKind = 'post', queued = false, replies: string[] = [], extras: PostExtras = NO_EXTRAS): number {
   const orm = getOrm();
-  const owned = orm.select({ id: a.id }).from(a).where(and(eq(a.id, accountId), eq(a.ownerId, ownerId))).get();
+  const owned = orm.select({ platform: a.platform }).from(a).where(and(eq(a.id, accountId), eq(a.ownerId, ownerId))).get();
   if (!owned) throw new Error('找不到這個帳號');
+  if (isScriptPlatform(owned.platform) && !(extras.title && extras.board)) throw new Error('Dcard 要填標題和看板，請用「發布貼文」一篇一篇排');
   const row = orm.insert(p).values({
     accountId, text, media, kind, queued: queued ? 1 : 0, replies, ...extras, scheduledAt, status: 'scheduled', createdAt: Date.now(),
   }).returning({ id: p.id }).get();
@@ -190,6 +191,8 @@ export function respaceScheduledPosts(ownerId: string, accountId: number, gapMin
 export function updateScheduledPost(ownerId: string, id: number, text: string, scheduledAt: number, replies?: string[], media?: string[], extras?: PostExtras): boolean {
   const row = queueInfo(id);
   const leavesQueue = !!row?.queued && row.scheduled_at !== scheduledAt;
+  const content = () => JSON.stringify(getOrm().select({ text: p.text, media: p.media, title: p.title, board: p.board }).from(p).where(eq(p.id, id)).get());
+  const before = content();
   const done = changed(getOrm().update(p).set({
     text, scheduledAt, status: 'scheduled', error: null, queued: leavesQueue ? 0 : (row?.queued ?? 0),
     // left out = keep what the post has
@@ -197,6 +200,8 @@ export function updateScheduledPost(ownerId: string, id: number, text: string, s
     ...(media ? { media } : {}),
     ...(extras ?? {}),
   }).where(and(eq(p.id, id), changeable, ownedBy(ownerId))).run());
+  // Rewritten: whatever the browser script still reports is about the old words, so its claim ends here.
+  if (done && content() !== before) getOrm().delete(scriptJobs).where(eq(scriptJobs.postId, id)).run();
   if (done && leavesQueue && row) reflowQueue(row.account_id, Date.now(), row.scheduled_at);
   return done;
 }

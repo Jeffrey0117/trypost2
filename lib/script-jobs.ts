@@ -53,11 +53,16 @@ export function claimJob(profileId: number, platform: ScriptPlatform, now = Date
   const row = orm.select({ id: p.id, text: p.text, title: p.title, board: p.board, media: p.media, username: a.username })
     .from(p).innerJoin(a, eq(a.id, p.accountId)).where(dueFor(profileId, platform, now)).orderBy(asc(p.scheduledAt), asc(p.id)).limit(1).get();
   if (!row) return null;
-  const taken = orm.update(p).set({ status: 'publishing', attemptedAt: now, publishSentAt: null, error: null }).where(and(eq(p.id, row.id), eq(p.status, 'scheduled'))).run();
-  if (Number(taken.changes) === 0) return null;
   const claim = crypto.randomBytes(18).toString('base64url');
   const held = { profileId, claim, stage: 'claimed', claimedAt: now, beatAt: now };
-  orm.insert(j).values({ postId: row.id, ...held }).onConflictDoUpdate({ target: j.postId, set: held }).run();
+  // Both or neither: a post marked 'publishing' without a job would never expire.
+  const taken = orm.transaction(tx => {
+    const hit = tx.update(p).set({ status: 'publishing', attemptedAt: now, publishSentAt: null, error: null }).where(and(eq(p.id, row.id), eq(p.status, 'scheduled'))).run();
+    if (Number(hit.changes) === 0) return false;
+    tx.insert(j).values({ postId: row.id, ...held }).onConflictDoUpdate({ target: j.postId, set: held }).run();
+    return true;
+  });
+  if (!taken) return null;
   logAudit('script_job_claimed', `id=${row.id} profile=${profileId}`);
   return { postId: row.id, claim, platform, username: row.username, title: row.title, board: row.board, text: row.text, images: splitMedia(row.media).images };
 }

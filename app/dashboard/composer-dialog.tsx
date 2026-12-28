@@ -110,8 +110,10 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const asStory = story && hasInstagram;
   const length = [...text].length;
   const changed = edit ? text !== edit.text || images.join() !== edit.media.join() || thread.join('\n') !== (edit.replies ?? []).join('\n') || title !== (edit.title ?? '') || board !== (edit.board ?? '') || when !== toLocalInput(edit.scheduled_at) : false;
-  const copied = request.copyFrom ? text !== request.copyFrom.text || images.join() !== request.copyFrom.media.join() : true;
-  const dirty = edit ? changed : copied && (text.trim().length > 0 || images.length > 0);
+  const copied = request.copyFrom ? text !== request.copyFrom.text || images.join() !== request.copyFrom.media.join() || title !== (request.copyFrom.title ?? '') || board !== (request.copyFrom.board ?? '') : true;
+  const hasContent = text.trim().length > 0 || images.length > 0;
+  // the board alone does not count: it stays filled in for the next post
+  const dirty = edit ? changed : copied && (hasContent || title.trim().length > 0);
   const hasVideo = images.some(isVideo);
   // A video can take ONE extra image: it becomes the Reel's cover on IG.
   const hasCover = hasVideo && images.some(n => !isVideo(n));
@@ -262,9 +264,9 @@ function Composer({ request, accounts }: { request: ComposerRequest; accounts: A
   const hasDcard = chosen.some(a => a.platform === 'dcard');
   const dcardProblem = !hasDcard ? '' : hasVideo ? 'Dcard 只能放圖片，不能放影片' : !title.trim() ? 'Dcard 要填標題' : !board.trim() ? 'Dcard 要填看板' : '';
   const needsVideo = chosen.some(a => a.platform === 'youtube') && !hasVideo;
-  const arProblem = !arOn ? '' : !arReply.trim() && !(hasInstagram && arDm.trim()) ? '自動回覆要填回覆內容' : hasThreads && !arReply.trim() ? 'Threads 只能公開回覆，要填「回覆」' : '';
+  const arProblem = !arOn || (hasDcard && chosen.length === 1) ? '' : !arReply.trim() && !(hasInstagram && arDm.trim()) ? '自動回覆要填回覆內容' : hasThreads && !arReply.trim() ? 'Threads 只能公開回覆，要填「回覆」' : '';
   const storyProblem = asStory && images.length !== 1 ? '限時動態只能放一張圖或一支影片' : dcardProblem || arProblem || (hasThreads ? threadProblem(thread) : '');
-  const canSubmit = selected.length > 0 && (edit || request.copyFrom ? text.trim().length > 0 || images.length > 0 : dirty) && !needsImage && !needsVideo && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0;
+  const canSubmit = selected.length > 0 && hasContent && !needsImage && !needsVideo && !storyProblem && images.length <= Math.max(maxImages, 2) && length <= maxText && !busy && uploading === 0;
   const problem = selected.length === 0 ? '先在上面選要發到哪些帳號' : needsImage ? 'Instagram 一定要有圖或影片' : needsVideo ? 'YouTube 只能發影片' : storyProblem || (images.length > maxImages && !hasVideo ? `最多 ${maxImages} 張圖` : length > maxText ? `超過 ${maxText} 字` : '');
 
   return (
