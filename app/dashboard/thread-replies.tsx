@@ -22,6 +22,7 @@ export function ThreadReplies({ replies, onChange }: { replies: string[]; onChan
           </div>
         );
       })}
+      {replies.length > 0 && <p className="text-xs text-gray-500">要遮住答案，前後加兩條直線：||答案||，點了才看得到。</p>}
       {replies.length < MAX_THREAD_REPLIES && (
         <button type="button" className="thread-replies__add" onClick={() => onChange([...replies, ''])}><Plus className="h-3.5 w-3.5" />接一則留言</button>
       )}

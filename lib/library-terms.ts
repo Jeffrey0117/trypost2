@@ -2,9 +2,9 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { getOrm, getSetting, setSetting } from './db';
 import { libraryItems as i, libraryTerms as t, type TermKind } from './schema';
 
-// 主題 / 策略 / 系列: the owner's own lists. The strategies and topics below are only a start, put in once.
+// 主題 / 策略 / 系列 / 發文形式: the owner's own lists. The ones below are only a start, put in once.
 
-export const TERM_KINDS: TermKind[] = ['topic', 'strategy', 'series'];
+export const TERM_KINDS: TermKind[] = ['topic', 'strategy', 'series', 'form'];
 const MAX_NAME = 60;
 const MAX_NOTE = 300;
 type Result<T> = { ok: T } | { error: string };
@@ -29,7 +29,21 @@ const SEED: Record<'topic' | 'strategy', [string, string][]> = {
   ],
 };
 
+// 發文形式 came later than the other two, so it has its own "put in once" mark. Posts are not tagged with one yet.
+const FORMS: [string, string][] = [
+  ['圖片出題＋遮住答案', '圖：一題四個選項。主文：一句話，最後一行 #[話題]。第一則留言：正解和每個選項的說明，每行用 ||兩條直線|| 包起來遮住。適合字音、錯別字、觀念題，各科都能用。'],
+  ['單字填空', '圖：只露單字開頭幾個字母，其他用底線，下面放詞性、中文、出處（例如 109 學測）。主文：一句挑戰。第一則留言：完整單字、中文、例句和翻譯，最後可以帶到整理好的單字表。'],
+  ['主文講完、網址放留言', '主文把重點講完，不放網址。第一則留言用一句有內容的話帶出網址，每篇寫不一樣的。適合工具推薦。'],
+];
+
 export interface Term { id: number; kind: TermKind; name: string; note: string; used: number; next_number: number | null }
+
+function seedForms(ownerId: string): void {
+  const key = `library_forms_seeded:${ownerId}`;
+  if (getSetting(key)) return;
+  getOrm().insert(t).values(FORMS.map(([name, note]) => ({ ownerId, kind: 'form' as const, name, note, createdAt: Date.now() }))).onConflictDoNothing().run();
+  setSetting(key, '1');
+}
 
 function seedOnce(ownerId: string): void {
   const key = `library_seeded:${ownerId}`;
@@ -42,7 +56,7 @@ function seedOnce(ownerId: string): void {
 
 /** How many posts carry each name, per kind, and the highest number of each series. */
 function usage(ownerId: string) {
-  const used = { topic: new Map<string, number>(), strategy: new Map<string, number>(), series: new Map<string, number>() };
+  const used = { topic: new Map<string, number>(), strategy: new Map<string, number>(), series: new Map<string, number>(), form: new Map<string, number>() };
   const top = new Map<string, number>();
   const bump = (m: Map<string, number>, name: string) => m.set(name, (m.get(name) ?? 0) + 1);
   for (const row of getOrm().select({ topic: i.topic, strategies: i.strategies, series: i.series, n: i.seriesNumber }).from(i).where(eq(i.ownerId, ownerId)).all()) {
@@ -55,6 +69,7 @@ function usage(ownerId: string) {
 
 export function listTerms(ownerId: string): Term[] {
   seedOnce(ownerId);
+  seedForms(ownerId);
   const { used, top } = usage(ownerId);
   return getOrm().select({ id: t.id, kind: t.kind, name: t.name, note: t.note }).from(t).where(eq(t.ownerId, ownerId)).orderBy(asc(t.id)).all()
     .map(r => ({ ...r, used: used[r.kind].get(r.name) ?? 0, next_number: r.kind === 'series' ? (top.get(r.name) ?? 0) + 1 : null }));
@@ -101,7 +116,7 @@ export function updateTerm(ownerId: string, id: number, patch: { name?: unknown;
     if (name === old.name) return;
     if (old.kind === 'topic') tx.update(i).set({ topic: name }).where(and(eq(i.ownerId, ownerId), eq(i.topic, old.name))).run();
     else if (old.kind === 'series') tx.update(i).set({ series: name }).where(and(eq(i.ownerId, ownerId), eq(i.series, old.name))).run();
-    else {
+    else if (old.kind === 'strategy') {
       const rows = tx.select({ id: i.id, strategies: i.strategies }).from(i).where(and(eq(i.ownerId, ownerId), sql`instr(${i.strategies}, ${JSON.stringify(old.name)}) > 0`)).all();
       for (const row of rows) tx.update(i).set({ strategies: row.strategies.map(s => (s === old.name ? name : s)) }).where(eq(i.id, row.id)).run();
     }

@@ -68,6 +68,16 @@ async function main() {
   const created = calls.filter(c => c.path.endsWith('/threads'));
   assert.deepEqual(created.map(c => [c.params.get('text'), c.params.get('reply_to_id')]), [['one', 'root'], ['two', 'pc100'], ['three', 'pc101']]);
 
+  // a hidden answer goes out without its marks, with the place to cover; a plain one carries no such field
+  calls.length = 0;
+  assert.equal(await publishThreadsChain(1, 'root', ['答案：\n||C||', 'plain'], 0), null);
+  const [hid, plain] = calls.filter(c => c.path.endsWith('/threads')).map(c => c.params);
+  assert.equal(hid.get('text'), '答案：\nC');
+  assert.deepEqual(JSON.parse(hid.get('text_entities')!), [{ entity_type: 'SPOILER', offset: 4, length: 1 }]);
+  assert.equal(plain.get('text_entities'), null);
+  const { matchPublished } = await import('../lib/publish-reconcile');
+  assert.ok(matchPublished([{ id: 'x', text: '猜猜 C', at: now, url: 'u' }], '猜猜 ||C||', now, 'threads'), 'found again after a restart');
+
   // stops at the first failure and says which one
   calls.length = 0;
   failOnReplyText = 'two';

@@ -10,9 +10,29 @@ const cases: [string, { text: string; topicTag?: string }][] = [
   ['內文\n#1', { text: '內文\n#1' }],
   ['內文\n#a.b', { text: '內文\n#a.b' }],
   ['沒有標籤', { text: '沒有標籤' }],
+  ['題目\n#[116 學測生]', { text: '題目', topicTag: '116 學測生' }],
+  ['題目\n#[a.b]', { text: '題目\n#[a.b]' }],
+  ['題目 #[116 學測生]', { text: '題目 #[116 學測生]' }],
 ];
 for (const [input, expected] of cases) assert.deepEqual(splitThreadsTopic(input), expected, input);
 console.log(`ok ${cases.length}`);
+
+// 遮字: ||…|| is sent as a Threads spoiler, one entity a line
+import { splitSpoilers, MAX_SPOILERS } from '../lib/threads-spoiler';
+{
+  const hidden = (t: string) => { const s = splitSpoilers(t); return { text: s.text, parts: s.entities.map(e => s.text.slice(e.offset, e.offset + e.length)) }; };
+  assert.deepEqual(hidden('答案：\n||C||\n||A 殄||'), { text: '答案：\nC\nA 殄', parts: ['C', 'A 殄'] });
+  assert.deepEqual(hidden('||一\n二||'), { text: '一\n二', parts: ['一', '二'] });
+  assert.deepEqual(hidden('if (a || b || c)'), { text: 'if (a || b || c)', parts: [] }, 'code stays code');
+  for (const code of ['if (a||b||c)', 'f(x)||g(y)||z', 'const v = a || b || c;', 'ok\n  || b\n  || c']) assert.deepEqual(hidden(code), { text: code, parts: [] }, code);
+  assert.deepEqual(hidden('正確答案：|| C ||'), { text: '正確答案：C', parts: ['C'] }, 'spaces inside do not give the answer away');
+  assert.deepEqual(hidden('|| C ||\n答案||是 D||喔'), { text: 'C\n答案是 D喔', parts: ['C', '是 D'] });
+  assert.deepEqual(hidden('沒有'), { text: '沒有', parts: [] });
+  const many = hidden(Array.from({ length: 12 }, (_, n) => `||第${n}||`).join('\n'));
+  assert.equal(many.parts.length, MAX_SPOILERS);
+  assert.ok(many.parts.at(-1)!.includes('第11'), 'past the limit the last one covers the rest: an answer is never shown');
+  console.log('ok spoilers');
+}
 
 // Media shapes: a video plus one image = video with cover.
 import { mediaShapeError, splitMedia } from '../lib/post-media';

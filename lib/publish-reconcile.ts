@@ -2,6 +2,7 @@ import { getDb, logAudit } from './db';
 import { getAccountToken, type AccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
 import { splitThreadsTopic } from './threads-topic';
+import { withoutSpoilerMarks } from './threads-spoiler';
 
 // A restart (a deploy) can cut a send off right after the final publish request went out: the post is up, but we never
 // stored the answer and the row hangs in 'publishing'. Instead of guessing, look at the account's newest posts:
@@ -41,7 +42,7 @@ async function recentPosts(account: AccountToken): Promise<Recent[] | null> {
 
 /** Pure: the newest post made after `since` whose text starts like ours (Threads drops a trailing topic tag line). */
 export function matchPublished(recent: Recent[], text: string, since: number, platform: string): Found | null {
-  const ours = prefix(platform === 'threads' ? splitThreadsTopic(text).text : text);
+  const ours = prefix(withoutSpoilerMarks(platform === 'threads' ? splitThreadsTopic(text).text : text));
   const hit = recent.find(p => p.at >= since - CLOCK_SLACK_MS && (ours === '' || prefix(p.text) === ours));
   return hit ? { id: hit.id, url: hit.url } : null;
 }

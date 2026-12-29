@@ -1,4 +1,5 @@
 import { splitThreadsTopic } from './threads-topic';
+import { splitSpoilers, withoutSpoilerMarks } from './threads-spoiler';
 import { getAccountToken, type AccountToken } from './accounts';
 import { INSTAGRAM_GRAPH } from './instagram-oauth';
 import { instagramSafeImage, publicMediaUrl, storyImage } from './media';
@@ -98,10 +99,16 @@ async function carousel(p: Platform, account: AccountToken, imageUrls: string[],
   return createReady(p, account, { media_type: 'CAROUSEL', children: children.join(','), ...caption });
 }
 
+/** ||hidden|| parts go out covered. */
+function threadsText(marked: string): Record<string, string> {
+  const { text, entities } = splitSpoilers(marked);
+  return { ...(text ? { text } : {}), ...(entities.length ? { text_entities: JSON.stringify(entities) } : {}) };
+}
+
 async function threadsContainer(account: AccountToken, fullText: string, media: string[]): Promise<Result> {
   // A lone #tag on the last line goes out as the post's topic tag (the chip), not as text.
   const { text, topicTag } = splitThreadsTopic(fullText);
-  const caption: Record<string, string> = { ...(text ? { text } : {}), ...(topicTag ? { topic_tag: topicTag } : {}) };
+  const caption: Record<string, string> = { ...threadsText(text), ...(topicTag ? { topic_tag: topicTag } : {}) };
   // Text too: a link in it makes Threads fetch a preview first, and publishing before that says the container doesn't exist.
   if (media.length === 0) return createReady(THREADS, account, { media_type: 'TEXT', ...caption });
   // A video's extra image is its IG cover; Threads has no cover, so only the video goes.
@@ -167,10 +174,10 @@ async function publishContainer(p: Platform, account: AccountToken, creationId: 
 export async function publishPost(accountId: number, text: string, media: string[], kind: PostKind = 'post', onCommit?: () => void): Promise<PublishOutcome> {
   const account = await getAccountToken(accountId);
   if ('error' in account) return { posted: false, error: account.error, uncertain: false };
-  if (account.platform === 'youtube') return publishYouTube(account, text, media, onCommit);
+  if (account.platform === 'youtube') return publishYouTube(account, withoutSpoilerMarks(text), media, onCommit);
   const p = account.platform === 'instagram' ? INSTAGRAM : THREADS;
   const created = account.platform === 'instagram'
-    ? await instagramContainer(account, text, media, kind)
+    ? await instagramContainer(account, withoutSpoilerMarks(text), media, kind)
     : await threadsContainer(account, text, media);
   if ('error' in created) return { posted: false, error: created.error, uncertain: false };
   return publishContainer(p, account, created.id, onCommit);
@@ -188,7 +195,7 @@ export async function publishThreadsChain(accountId: number, rootId: string, rep
   let parent = rootId;
   for (const [i, text] of replies.entries()) {
     if (pause) await new Promise(resolve => setTimeout(resolve, pause));
-    const created = await createReady(THREADS, account, { media_type: 'TEXT', text, reply_to_id: parent })
+    const created = await createReady(THREADS, account, { media_type: 'TEXT', ...threadsText(text), reply_to_id: parent })
       .catch((error: unknown) => ({ error: error instanceof Error ? error.message : '連線中斷' }));
     if ('error' in created) return `第 ${i + 1} 則留言沒發出去：${created.error}`;
     const out = await publishContainer(THREADS, account, created.id);

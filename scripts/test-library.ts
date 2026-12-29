@@ -129,6 +129,15 @@ async function database() {
   assert.equal(terms.listTerms('me').filter(t => t.kind === 'strategy').length, 24);
   ok(terms.removeTerm('me', terms.listTerms('me').find(t => t.name === '荒謬幽默')!.id));
   assert.ok(!terms.listTerms('me').some(t => t.name === '荒謬幽默'), 'stays deleted');
+  // 發文形式: a list of its own; owners from before it existed get the first ones too, and renaming one leaves strategies alone
+  const forms = () => terms.listTerms('me').filter(t => t.kind === 'form');
+  assert.ok(forms().length >= 2 && forms().every(f => f.note));
+  ok(terms.updateTerm('me', forms()[0].id, { name: '出題' }));
+  assert.equal(forms()[0].name, '出題');
+  ok(terms.addTerm('me', 'form', '對比圖', '左右兩張'));
+  ok(terms.removeTerm('me', forms().at(-1)!.id));
+  db.prepare("DELETE FROM library_terms WHERE owner_id = 'me' AND kind = 'form'").run();
+  assert.equal(forms().length, 0, 'the first ones are put in only once');
 
   // import: whose account, duplicates, problems go on hold
   assert.match(err(lib.importItems('me', theirs, [{ text: 'x' }])), /帳號/);

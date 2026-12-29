@@ -280,7 +280,8 @@ export const libraryMaterials = sqliteTable('library_materials', {
   updatedAt: integer('updated_at').notNull(),
 });
 
-export type TermKind = 'topic' | 'strategy' | 'series';
+/** form = 發文形式: how a post is built (picture + covered answer…), as opposed to a strategy, how it is told */
+export type TermKind = 'topic' | 'strategy' | 'series' | 'form';
 /** UNIQUE(owner_id, kind, name) in initDB. */
 export const libraryTerms = sqliteTable('library_terms', {
   id: integer('id').primaryKey({ autoIncrement: true }),
