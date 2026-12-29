@@ -11,7 +11,8 @@ import { DATA_DIR, getDb } from './db';
 const run = promisify(execFile);
 const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE_PATH || 'ffprobe';
-const MEDIA_DIR = path.join(DATA_DIR, 'media');
+// turbopackIgnore on every MEDIA_DIR join: without it the build reads all uploaded pictures and videos (6.5 GB, 80 s).
+const MEDIA_DIR = path.join(/* turbopackIgnore: true */ DATA_DIR, 'media');
 // Uploads pass through Cloudflare, which refuses request bodies over 100MB.
 export const MAX_VIDEO_BYTES = 95 * 1024 * 1024;
 const MAX_EDGE = 1920;
@@ -53,7 +54,7 @@ export async function saveVideo(ownerId: string, bytes: Buffer): Promise<{ name:
   const id = crypto.randomBytes(16).toString('hex');
   const temp = path.join(os.tmpdir(), `tp-upload-${id}`);
   const name = `${id}.mp4`;
-  const target = path.join(MEDIA_DIR, name);
+  const target = path.join(/* turbopackIgnore: true */ MEDIA_DIR, name);
   fs.writeFileSync(temp, bytes);
   try {
     const info = await probe(temp);

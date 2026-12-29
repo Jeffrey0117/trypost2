@@ -8,7 +8,8 @@ import { DATA_DIR, getDb } from './db';
 // Everything is stored as JPEG: Instagram publishes JPEG only, Threads takes it too.
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_IMAGES = 20;
-const MEDIA_DIR = path.join(DATA_DIR, 'media');
+// turbopackIgnore on every MEDIA_DIR join: without it the build reads all uploaded pictures and videos (6.5 GB, 80 s).
+const MEDIA_DIR = path.join(/* turbopackIgnore: true */ DATA_DIR, 'media');
 const NAME_PATTERN = /^[a-f0-9]{32}\.(jpg|png|mp4)$/;
 const SERVE_PATTERN = /^[a-f0-9]{32}(-ig|-story)?\.(jpg|png|mp4)$/;
 const MAX_EDGE = 2160;
@@ -35,7 +36,7 @@ export async function saveImage(ownerId: string, bytes: Buffer): Promise<{ name:
   }
   const name = `${crypto.randomBytes(16).toString('hex')}.jpg`;
   fs.mkdirSync(MEDIA_DIR, { recursive: true });
-  fs.writeFileSync(path.join(MEDIA_DIR, name), jpeg);
+  fs.writeFileSync(path.join(/* turbopackIgnore: true */ MEDIA_DIR, name), jpeg);
   getDb().prepare('INSERT INTO media (name, owner_id, created_at) VALUES (?, ?, ?)').run(name, ownerId, Date.now());
   return { name };
 }
@@ -45,7 +46,7 @@ const TYPES: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', mp4
 /** A stored upload, for serving. Videos are streamed (with range support), so this returns the path, not the bytes. */
 export function mediaFile(name: string): { file: string; size: number; type: string } | null {
   if (!SERVE_PATTERN.test(name)) return null;
-  const file = path.join(MEDIA_DIR, name);
+  const file = path.join(/* turbopackIgnore: true */ MEDIA_DIR, name);
   if (!fs.existsSync(file)) return null;
   return { file, size: fs.statSync(file).size, type: TYPES[name.split('.').pop() as string] };
 }
@@ -56,7 +57,7 @@ export function mediaFile(name: string): { file: string; size: number; type: str
  */
 export async function instagramSafeImage(name: string): Promise<string> {
   if (!NAME_PATTERN.test(name)) throw new Error('圖片名稱不對');
-  const source = path.join(MEDIA_DIR, name);
+  const source = path.join(/* turbopackIgnore: true */ MEDIA_DIR, name);
   const image = sharp(fs.readFileSync(source));
   const { width = 0, height = 0 } = await image.metadata();
   const ratio = width / height;
@@ -64,7 +65,7 @@ export async function instagramSafeImage(name: string): Promise<string> {
   if (isJpeg && ratio >= IG_MIN_RATIO && ratio <= IG_MAX_RATIO) return name;
 
   const padded = `${name.slice(0, 32)}-ig.jpg`;
-  const target = path.join(MEDIA_DIR, padded);
+  const target = path.join(/* turbopackIgnore: true */ MEDIA_DIR, padded);
   if (fs.existsSync(target)) return padded;
   const canvasW = ratio < IG_MIN_RATIO ? Math.round(height * IG_MIN_RATIO) : width;
   const canvasH = ratio > IG_MAX_RATIO ? Math.round(width / IG_MAX_RATIO) : height;
@@ -85,9 +86,9 @@ const STORY_H = 1920;
 export async function storyImage(name: string): Promise<string> {
   if (!NAME_PATTERN.test(name)) throw new Error('圖片名稱不對');
   const out = `${name.slice(0, 32)}-story.jpg`;
-  const target = path.join(MEDIA_DIR, out);
+  const target = path.join(/* turbopackIgnore: true */ MEDIA_DIR, out);
   if (fs.existsSync(target)) return out;
-  const source = fs.readFileSync(path.join(MEDIA_DIR, name));
+  const source = fs.readFileSync(path.join(/* turbopackIgnore: true */ MEDIA_DIR, name));
   const { width = 0, height = 0 } = await sharp(source).metadata();
   // already (about) 9:16: just size it
   if (width && height && Math.abs(width / height - STORY_W / STORY_H) < 0.02) {
