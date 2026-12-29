@@ -35,6 +35,7 @@ series_number: 1
 strategies: 系列識別, 降低門檻
 content_type: evergreen
 image: none
+reply: 官方說明在這 https://…
 
 【CSS 神招系列 #001】
 正文…

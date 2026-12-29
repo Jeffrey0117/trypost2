@@ -22,3 +22,34 @@ export function parseReplies(value: string | null | undefined): string[] {
     return [];
   }
 }
+
+/** The sentence before a link nobody wrote one for. */
+export const LINK_LEAD = '想看的從這裡進去：';
+// a whole line that is a link, maybe with a bullet or a short label ("官網：https://…"); links inside a sentence or code are not
+const LINK_LINE = /^\s*(?:[-*・•]\s*)?(?:[^\s:：]{1,12}\s*[:：]\s*)?https?:\/\/\S+\s*$/i;
+const BARE = /^\s*(?:[-*・•]\s*)?https?:/i;
+const LINKS = /https?:\/\/\S+/gi;
+export const linksIn = (texts: string[]): string[] => texts.flatMap(t => t.match(LINKS) ?? []);
+
+/** Threads: links do not sit in the post itself but in its first reply, after a sentence. Same result when run twice.
+ *  Left as it was when nothing but the link would remain, or when it does not fit in the replies. */
+export function linksToReply(text: string, replies: string[] = []): { text: string; replies: string[] } {
+  const same = { text, replies };
+  const lines = text.replace(/\r/g, '').split('\n');
+  const isLink = lines.map(l => LINK_LINE.test(l));
+  if (!isLink.includes(true)) return same;
+  // "專案在這：" right above a link goes along with it
+  const goes = lines.map((l, n) => isLink[n] || (isLink[n + 1] === true && /[:：]\s*$/.test(l)));
+  const rest = lines.filter((_, n) => !goes[n]).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!rest) return same;
+  // a bare link the replies already have is not said twice; one with words of its own always goes along
+  const there = new Set(linksIn(replies));
+  const again = (l: string, n: number) => BARE.test(l) && !(n > 0 && goes[n - 1] && !isLink[n - 1]) && linksIn([l]).every(u => there.has(u));
+  const moved = lines.map((l, n) => (goes[n] && !again(l, n) ? l.trim() : '')).filter(Boolean);
+  if (!moved.length) return { text: rest, replies };
+  const [first, ...others] = replies;
+  const joined = first ? `${first}\n${moved.join('\n')}` : '';
+  const next = joined && [...joined].length <= MAX_REPLY_CHARS ? [joined, ...others]
+    : [...replies, (BARE.test(moved[0]) ? [LINK_LEAD, ...moved] : moved).join('\n')];
+  return 'error' in validateReplies(next) ? same : { text: rest, replies: next };
+}

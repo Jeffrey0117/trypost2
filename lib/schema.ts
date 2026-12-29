@@ -229,6 +229,8 @@ export const libraryItems = sqliteTable('library_items', {
   /** normalized text, hashed: equal = the same post */
   textKey: text('text_key').notNull(),
   media: stringList('media').notNull().default([]),
+  /** 接在底下的留言 (Threads), as in scheduled_posts */
+  replies: stringList('replies').notNull().default([]),
   topic: text('topic').notNull().default(''),
   strategies: stringList('strategies').notNull().default([]),
   series: text('series').notNull().default(''),

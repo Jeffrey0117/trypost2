@@ -3,9 +3,11 @@
 import { useRef, useState } from 'react';
 import { ImagePlus, Palette, X } from 'lucide-react';
 import { CHECKS, passed } from '@/lib/library-checks';
+import { linksToReply } from '@/lib/post-replies';
 import type { Account } from '../dashboard-context';
 import { PLATFORM_NAME } from '../dashboard-context';
 import { MediaThumb } from '../media-thumb';
+import { ThreadReplies, threadProblem } from '../thread-replies';
 import { uploadWithProgress } from '../upload';
 import { inLibrary, today, type ItemPatch, type LibraryRow, type Term } from './client';
 import { PictureMaker } from './picture-maker';
@@ -17,6 +19,7 @@ export function ItemEditor({ row, terms, accounts, onSave, onClose }: {
   const open = inLibrary(row.state);
   const [text, setText] = useState(row.text);
   const [media, setMedia] = useState(row.media);
+  const [replies, setReplies] = useState(row.replies);
   const [accountId, setAccountId] = useState(row.account_id);
   const [topic, setTopic] = useState(row.topic);
   const [strategies, setStrategies] = useState(row.strategies);
@@ -34,7 +37,9 @@ export function ItemEditor({ row, terms, accounts, onSave, onClose }: {
 
   const names = (kind: Term['kind']) => terms.filter(t => t.kind === kind);
   const length = [...text.trim()].length;
-  const max = accounts.find(a => a.id === accountId)?.platform === 'instagram' ? 2200 : 500;
+  const instagram = accounts.find(a => a.id === accountId)?.platform === 'instagram';
+  const max = instagram ? 2200 : 500;
+  const moved = linksToReply(text, replies.map(r => r.trim()).filter(Boolean));
 
   const addImages = async (files: FileList | null) => {
     setBusy(true); setError('');
@@ -55,12 +60,15 @@ export function ItemEditor({ row, terms, accounts, onSave, onClose }: {
   };
 
   const save = async () => {
-    setBusy(true);
+    const tooLong = threadProblem(replies);
+    if (tooLong) { setError(tooLong); return; }
+    setBusy(true); setError('');
     const same = (a: string[], b: string[]) => a.length === b.length && a.every((v, n) => v === b[n]);
     const ok = await onSave({
       topic, strategies, series, seriesNumber: number === '' ? null : Number(number), emotion, contentType: timely ? 'timely' : 'evergreen', source, verifiedAt: verified, expiresAt: expires,
       ...(open && text !== row.text ? { text } : {}),
       ...(open && !same(media, row.media) ? { media } : {}),
+      ...(open && !same(replies, row.replies) ? { replies } : {}),
       ...(open && accountId !== row.account_id ? { accountId } : {}),
     });
     setBusy(false);
@@ -74,7 +82,10 @@ export function ItemEditor({ row, terms, accounts, onSave, onClose }: {
         <div className="lib-edit__under">
           <span className={length > max ? 'is-over' : ''}>{length} / {max}</span>
           {!open && <span>已經進佇列，要改字到「貼文紀錄」改，或先收回庫裡</span>}
+          {open && !instagram && moved.text !== text && <button type="button" className="lib-link" onClick={() => { setText(moved.text); setReplies(moved.replies); }}>網址移到留言</button>}
         </div>
+        {open && (!instagram || replies.length > 0) && <ThreadReplies replies={replies} onChange={setReplies} />}
+        {!open && row.replies.length > 0 && <div className="thread-peek"><ol>{row.replies.map((r, n) => <li key={n}>{r}</li>)}</ol></div>}
         <div className="lib-edit__media">
           {media.map(name => (
             <span key={name}><MediaThumb name={name} />

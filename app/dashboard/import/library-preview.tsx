@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { draftProblem, type LibraryDraft } from '@/lib/library-parse';
+import { linksToReply } from '@/lib/post-replies';
 import { PLATFORM_NAME, isMeta, useDashboard } from '../dashboard-context';
 import { MediaThumb } from '../media-thumb';
 
@@ -22,8 +23,10 @@ export function LibraryPreview({ posts, onDone }: { posts: LibraryPost[]; onDone
   const [error, setError] = useState('');
 
   const account = usable.find(a => a.id === accountId);
+  const threads = account?.platform !== 'instagram';
   const rows = items.map((item, n) => {
-    const problem = draftProblem(item, account?.platform);
+    // judged as it will be saved: on Threads the links go to the reply
+    const problem = draftProblem(threads ? { ...item, ...linksToReply(item.text, item.replies) } : item, account?.platform);
     const bad = !!problem || !!item.duplicate || !!item.similar;
     return { item, n, problem, bad, noted: bad || item.issues.length > 0, on: !!item.text.trim() && (ticks.get(n) ?? !bad) };
   });
@@ -70,6 +73,7 @@ export function LibraryPreview({ posts, onDone }: { posts: LibraryPost[]; onDone
               <p className="lib-muted">{[item.code || `第 ${n + 1} 篇`, item.topic, item.series && `${item.series}${item.seriesNumber === null ? '' : ` #${item.seriesNumber}`}`, item.strategies.join('、'), item.contentType === 'timely' && '時效'].filter(Boolean).join(' · ')}</p>
               <textarea value={item.text} rows={Math.min(10, item.text.split('\n').length + 1)} aria-label="正文" onChange={e => change(n, { text: e.target.value, similar: '' })} />
               {[item.duplicate && `重複：跟${item.duplicate}一樣`, item.similar && `相似：${item.similar}`, problem, ...item.issues].filter(Boolean).map(w => <span key={String(w)} className="lib-warn">{w}</span>)}
+              <Replies item={item} threads={threads} />
               {item.missing && <button type="button" className="lib-link" onClick={() => change(n, { missing: '' })}>不附這張圖了</button>}
               {item.media.length > 0 && <div className="import-thumbs">{item.media.map(m => <MediaThumb key={m} name={m} />)}</div>}
             </div>
@@ -83,6 +87,18 @@ export function LibraryPreview({ posts, onDone }: { posts: LibraryPost[]; onDone
         </div>
       )}
       <p className="ar-hint mt-3">放進去之後，到 <Link href="/dashboard/library" className="underline">內容庫</Link> 改標籤、打開自動補貨。</p>
+    </div>
+  );
+}
+
+/** What goes under the post: its own reply, and the links that will leave the words (Threads). */
+function Replies({ item, threads }: { item: LibraryPost; threads: boolean }) {
+  const { text, replies } = threads ? linksToReply(item.text, item.replies) : { text: item.text, replies: item.replies };
+  if (!replies.length) return null;
+  return (
+    <div className="thread-peek">
+      <span className="lib-muted">{text === item.text ? '底下的留言' : '網址會移到底下的留言'}</span>
+      <ol>{replies.map((r, i) => <li key={i}>{r}</li>)}</ol>
     </div>
   );
 }

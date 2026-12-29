@@ -671,6 +671,7 @@ function initPublishingTables(d: DatabaseSync): void {
       ALTER TABLE library_items ADD COLUMN angle TEXT NOT NULL DEFAULT '';
       ALTER TABLE library_items ADD COLUMN checks TEXT NOT NULL DEFAULT ''`);
   }
+  if (!itemCols.some(c => c.name === 'replies')) d.exec("ALTER TABLE library_items ADD COLUMN replies TEXT NOT NULL DEFAULT '[]'");
 }
 
 // threads_accounts now also holds Instagram accounts (threads_user_id = the platform's user id).

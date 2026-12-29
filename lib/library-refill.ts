@@ -97,7 +97,7 @@ export function refillAccount(accountId: number, now = Date.now()): number {
     const db = getDb();
     db.exec('BEGIN IMMEDIATE');
     try {
-      const postId = createScheduledPost(setting.owner, accountId, input.text, at, next.media, 'post', true);
+      const postId = createScheduledPost(setting.owner, accountId, input.text, at, next.media, 'post', true, next.replies);
       // a deploy runs the old and the new server side by side for a moment: only one of them gets the post
       const mine = orm.update(i).set({ postId, updatedAt: now }).where(and(eq(i.id, next.id), isNull(i.postId))).run();
       if (Number(mine.changes) === 0) { db.exec('ROLLBACK'); break; }

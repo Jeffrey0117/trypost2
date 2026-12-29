@@ -151,6 +151,7 @@ export default function LibraryPage() {
                     <td className="lib-text">
                       <button type="button" aria-expanded={openId === r.id} onClick={() => setOpenId(openId === r.id ? null : r.id)}>{r.text.replace(/\n\s*\n/g, '\n')}</button>
                       <span className="lib-muted">{r.code}{r.media.length > 0 && <><ImageIcon className="h-3 w-3" aria-label="有圖" />{r.media.length}</>}
+                        {r.replies.length > 0 && <span>＋{r.replies.length} 則留言</span>}
                         {r.origin === 'ai' && <span className="lib-ai">AI{r.angle && ` · ${r.angle}`}</span>}
                         {r.checks && <span className={`lib-score ${passed(r.checks) === 12 ? 'is-good' : ''}`} title="品質檢查，點正文看每一項">檢查 {passed(r.checks)}/12</span>}</span>
                       {r.similar && <span className="lib-warn">很像：{r.similar.label}（{Math.round(r.similar.score * 100)}%）</span>}

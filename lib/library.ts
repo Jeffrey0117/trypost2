@@ -11,6 +11,7 @@ import { isVideoName } from './video';
 import { validateOwnedMedia } from './media';
 import { similarItems, type Similar } from './library-similar';
 import { parseChecks } from './library-checks';
+import { linksIn, linksToReply, validateReplies } from './post-replies';
 
 // 內容庫: posts written ahead and tagged. lib/library-refill.ts moves them into the queue; from then on the
 // post itself lives in scheduled_posts and the item keeps its tags (and leads to its numbers).
@@ -24,6 +25,8 @@ export type ItemState = 'ready' | 'hold' | 'queued' | 'posted' | 'failed' | 'pul
 export const ITEM_STATES: ItemState[] = ['ready', 'hold', 'queued', 'posted', 'failed', 'pulled'];
 
 export const textKey = (text: string) => crypto.createHash('sha256').update(normalizeText(text) || text.trim()).digest('hex').slice(0, 32);
+/** The key of a post with its replies: the same words with another link are another post, wherever the link sits. */
+export const postKey = (text: string, replies: string[]) => textKey([text, ...linksIn(replies)].join('\n'));
 
 const stateSql = sql<ItemState>`CASE
   WHEN ${i.postId} IS NULL THEN ${i.status}
@@ -35,7 +38,7 @@ const stateSql = sql<ItemState>`CASE
 const fields = {
   id: i.id, account_id: i.accountId, username: a.username, platform: a.platform, code: i.code,
   // once queued, the words that go out are the queue's (they can be edited there)
-  text: sql<string>`COALESCE(${p.text}, ${i.text})`, media: i.media, post_media: p.media,
+  text: sql<string>`COALESCE(${p.text}, ${i.text})`, media: i.media, post_media: p.media, replies: i.replies, post_replies: p.replies,
   topic: i.topic, strategies: i.strategies, series: i.series, series_number: i.seriesNumber, emotion: i.emotion, content_type: i.contentType,
   source: i.source, verified_at: i.verifiedAt, expires_at: i.expiresAt, problem: i.problem, state: stateSql,
   material_id: i.materialId, origin: i.origin, angle: i.angle, checks: i.checks,
@@ -47,7 +50,8 @@ export interface LibraryFilter { q?: string; state?: string; topic?: string; str
 
 function where(ownerId: string, f: LibraryFilter): SQL | undefined {
   const parts: (SQL | undefined)[] = [eq(i.ownerId, ownerId)];
-  if (f.q) parts.push(sql`(instr(lower(COALESCE(${p.text}, ${i.text})), lower(${f.q})) > 0 OR instr(lower(${i.code}), lower(${f.q})) > 0 OR instr(lower(${i.source}), lower(${f.q})) > 0)`);
+  if (f.q) parts.push(sql`(instr(lower(COALESCE(${p.text}, ${i.text})), lower(${f.q})) > 0 OR instr(lower(${i.code}), lower(${f.q})) > 0 OR instr(lower(${i.source}), lower(${f.q})) > 0
+    OR instr(lower(COALESCE(${p.replies}, ${i.replies})), lower(${f.q})) > 0)`);
   if (f.state) parts.push(sql`${stateSql} = ${f.state}`);
   if (f.topic) parts.push(eq(i.topic, f.topic === '-' ? '' : f.topic));
   if (f.series) parts.push(eq(i.series, f.series === '-' ? '' : f.series));
@@ -66,7 +70,7 @@ const joined = () => getOrm().select(fields).from(i).leftJoin(p, eq(p.id, i.post
 
 export function listItems(ownerId: string, filter: LibraryFilter, page = 0) {
   const rows = joined().where(where(ownerId, filter)).orderBy(asc(i.id)).limit(PAGE_SIZE).offset(Math.max(0, page) * PAGE_SIZE).all()
-    .map(({ post_media, checks, ...r }) => ({ ...r, media: post_media ?? r.media, checks: parseChecks(checks), stuck_behind: null as number | null, similar: null as Similar | null }));
+    .map(({ post_media, post_replies, checks, ...r }) => ({ ...r, media: post_media ?? r.media, replies: post_replies ?? r.replies, checks: parseChecks(checks), stuck_behind: null as number | null, similar: null as Similar | null }));
   const similar = similarItems(ownerId);
   const stuck = stuckSeries(ownerId);
   for (const [n, r] of rows.entries()) {
@@ -106,17 +110,23 @@ function stateCounts(ownerId: string, filter: LibraryFilter): Record<ItemState, 
 
 // ---------- import ----------
 
-/** Texts that already exist: in the library, or among this owner's posts. key → where. */
-export function findDuplicates(ownerId: string, texts: string[]): Map<string, string> {
-  const wanted = new Set(texts.map(textKey));
+/** Drafts that already exist: in the library, or among this owner's posts. postKey → where. */
+export function findDuplicates(ownerId: string, drafts: { text: string; replies?: string[] }[]): Map<string, string> {
+  // with its links in the words or already in a reply (importItems moves them), it is the same post
+  const wanted = new Map(drafts.flatMap(({ text, replies = [] }) => {
+    const key = postKey(text, replies), moved = linksToReply(text, replies);
+    return [[key, key], [postKey(moved.text, moved.replies), key]] as const;
+  }));
   const found = new Map<string, string>();
   const orm = getOrm();
-  for (const r of orm.select({ text: p.text, username: a.username }).from(p).innerJoin(a, eq(a.id, p.accountId)).where(and(eq(a.ownerId, ownerId), ne(p.status, 'cancelled'))).all()) {
-    const key = textKey(r.text);
-    if (r.text.trim() && wanted.has(key)) found.set(key, `@${r.username} 的貼文`);
+  for (const r of orm.select({ text: p.text, replies: p.replies, username: a.username }).from(p).innerJoin(a, eq(a.id, p.accountId)).where(and(eq(a.ownerId, ownerId), ne(p.status, 'cancelled'))).all()) {
+    if (!r.text.trim()) continue;
+    const key = wanted.get(postKey(r.text, r.replies)) ?? wanted.get(textKey(r.text));
+    if (key) found.set(key, `@${r.username} 的貼文`);
   }
   for (const r of orm.select({ key: i.textKey, code: i.code }).from(i).where(eq(i.ownerId, ownerId)).all()) {
-    if (wanted.has(r.key)) found.set(r.key, `內容庫${r.code ? ` ${r.code}` : ''}`);
+    const key = wanted.get(r.key);
+    if (key) found.set(key, `內容庫${r.code ? ` ${r.code}` : ''}`);
   }
   return found;
 }
@@ -133,9 +143,12 @@ const strategyList = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map
 const number = (v: unknown) => (Number.isInteger(v) && Number(v) >= 0 ? Number(v) : null);
 
 /** Why this post cannot go out on this account; '' = fine. */
-function whyNot(accountId: number, platform: Platform, text: string, mediaCount: number): string {
+function whyNot(accountId: number, platform: Platform, text: string, mediaCount: number, replies: string[]): string {
   const check = validatePostInput({ accountId, text, scheduledAt: null, platform, mediaCount });
-  return 'error' in check ? check.error : '';
+  if ('error' in check) return check.error;
+  const chain = validateReplies(replies);
+  if ('error' in chain) return chain.error;
+  return chain.length && platform !== 'threads' ? '接的留言只有 Threads 能發，IG 要先拿掉' : '';
 }
 
 export function targetAccount(ownerId: string, accountId: unknown): Result<{ id: number; platform: Platform }> {
@@ -152,24 +165,31 @@ export function importItems(ownerId: string, accountId: unknown, list: unknown):
   const { id, platform } = target.ok;
   const orm = getOrm();
   const have = new Set(orm.select({ key: i.textKey }).from(i).where(and(eq(i.ownerId, ownerId), eq(i.accountId, id))).all().map(r => r.key));
-  for (const r of orm.select({ text: p.text }).from(p).where(and(eq(p.accountId, id), ne(p.status, 'cancelled'))).all()) if (r.text.trim()) have.add(textKey(r.text));
+  for (const r of orm.select({ text: p.text, replies: p.replies }).from(p).where(and(eq(p.accountId, id), ne(p.status, 'cancelled'))).all()) {
+    if (r.text.trim()) [textKey(r.text), postKey(r.text, r.replies)].forEach(k => have.add(k));
+  }
 
   const now = Date.now();
   const rows: (typeof i.$inferInsert)[] = [];
   for (const [n, raw] of (list as ImportItem[]).entries()) {
     const media = validateOwnedMedia(ownerId, raw?.media);
     if (!media || media.some(isVideoName)) return { error: `第 ${n + 1} 篇的圖片不對，重新匯入看看` };
-    const text = fullText(raw?.text);
-    if (text.length > MAX_STORED_TEXT) return { error: `第 ${n + 1} 篇太長了` };
-    if (!text) return { error: `第 ${n + 1} 篇沒有正文` };
-    const key = textKey(text);
-    if (have.has(key)) continue;
+    const written = fullText(raw?.text);
+    if (written.length > MAX_STORED_TEXT) return { error: `第 ${n + 1} 篇太長了` };
+    if (!written) return { error: `第 ${n + 1} 篇沒有正文` };
+    // too long or too many: kept, and whyNot puts the post on hold
+    const given = (Array.isArray(raw.replies) ? raw.replies : []).map(fullText).filter(Boolean);
+    if (given.join('').length > MAX_STORED_TEXT) return { error: `第 ${n + 1} 篇的留言太長了` };
+    const { text, replies } = platform === 'threads' ? linksToReply(written, given) : { text: written, replies: given };
+    const key = postKey(text, replies);
+    // also as it was written: a file imported before links moved to the reply is still the same file
+    if (have.has(key) || have.has(postKey(written, given))) continue;
     have.add(key);
     const missing = str(raw.missing, 300);
-    const problem = missing ? `缺圖：${missing}` : whyNot(id, platform, text, media.length)
+    const problem = missing ? `缺圖：${missing}` : whyNot(id, platform, text, media.length, replies)
       || badDay({ verifiedAt: str(raw.verifiedAt, 20), expiresAt: str(raw.expiresAt, 20) });
     rows.push({
-      ownerId, accountId: id, code: str(raw.code, 40), text, textKey: key, media, topic: termName(raw.topic), strategies: strategyList(raw.strategies),
+      ownerId, accountId: id, code: str(raw.code, 40), text, textKey: key, media, replies, topic: termName(raw.topic), strategies: strategyList(raw.strategies),
       series: termName(raw.series), seriesNumber: number(raw.seriesNumber), emotion: str(raw.emotion, 60), contentType: raw.contentType === 'timely' ? 'timely' : 'evergreen',
       source: str(raw.source, 2000), verifiedAt: cleanDay(str(raw.verifiedAt, 20)), expiresAt: cleanDay(str(raw.expiresAt, 20)),
       status: problem ? 'hold' : 'ready', problem, createdAt: now, updatedAt: now,
@@ -182,7 +202,7 @@ export function importItems(ownerId: string, accountId: unknown, list: unknown):
 }
 
 export interface WrittenDraft {
-  text: string; topic: string; strategies: string[]; series: string; seriesNumber: number | null; emotion: string;
+  text: string; replies: string[]; topic: string; strategies: string[]; series: string; seriesNumber: number | null; emotion: string;
   contentType: 'evergreen' | 'timely'; source: string; verifiedAt: string; expiresAt: string; angle: string; checks: string;
 }
 
@@ -195,12 +215,12 @@ export function addWrittenItems(ownerId: string, accountId: unknown, materialId:
   const have = new Set(orm.select({ key: i.textKey }).from(i).where(and(eq(i.ownerId, ownerId), eq(i.accountId, target.ok.id))).all().map(r => r.key));
   const now = Date.now();
   const rows = drafts.filter(d => d.text.trim()).flatMap(d => {
-    const key = textKey(d.text);
+    const key = postKey(d.text, d.replies);
     if (have.has(key)) return [];
     have.add(key);
-    const problem = whyNot(target.ok.id, target.ok.platform, d.text, 0);
+    const problem = whyNot(target.ok.id, target.ok.platform, d.text, 0, d.replies);
     return [{
-      ownerId, accountId: target.ok.id, code: '', text: d.text.trim(), textKey: key, media: [], topic: termName(d.topic), strategies: strategyList(d.strategies),
+      ownerId, accountId: target.ok.id, code: '', text: d.text.trim(), textKey: key, media: [], replies: d.replies, topic: termName(d.topic), strategies: strategyList(d.strategies),
       series: termName(d.series), seriesNumber: d.seriesNumber, emotion: str(d.emotion, 60), contentType: d.contentType, source: str(d.source, 2000),
       verifiedAt: d.verifiedAt, expiresAt: d.expiresAt, status: 'hold' as const, problem, materialId, origin: 'ai' as const, angle: str(d.angle, 200),
       checks: d.checks, createdAt: now, updatedAt: now,
@@ -216,7 +236,7 @@ export function addWrittenItems(ownerId: string, accountId: unknown, materialId:
 // ---------- edit ----------
 
 export interface ItemPatch {
-  text?: unknown; media?: unknown; status?: unknown; accountId?: unknown;
+  text?: unknown; media?: unknown; replies?: unknown; status?: unknown; accountId?: unknown;
   topic?: unknown; strategies?: unknown; addStrategies?: unknown; removeStrategies?: unknown; series?: unknown; seriesNumber?: unknown;
   emotion?: unknown; contentType?: unknown; source?: unknown; verifiedAt?: unknown; expiresAt?: unknown;
 }
@@ -252,18 +272,20 @@ export function updateItems(ownerId: string, ids: number[], patch: ItemPatch): R
   const text = patch.text === undefined ? undefined : fullText(patch.text);
   if (text && text.length > MAX_STORED_TEXT) return { error: '太長了' };
   if (text === '') return { error: '內容不能空白' };
+  const replies = patch.replies === undefined ? undefined : validateReplies(patch.replies);
+  if (replies && 'error' in replies) return replies;
   const target = patch.accountId === undefined ? null : targetAccount(ownerId, patch.accountId);
   if (target && 'error' in target) return target;
-  const touchesPost = text !== undefined || media !== undefined || target !== null || patch.status !== undefined;
+  const touchesPost = text !== undefined || media !== undefined || replies !== undefined || target !== null || patch.status !== undefined;
   const add = strategyList(patch.addStrategies), remove = new Set(strategyList(patch.removeStrategies));
 
   const orm = getOrm();
   const out = { changed: 0, blocked: 0, problem: '' };
   const wanted = new Set(ids);
-  const rows = orm.select({ item: i, platform: a.platform, post: p.status, postText: p.text, postMedia: p.media }).from(i).leftJoin(a, eq(a.id, i.accountId)).leftJoin(p, eq(p.id, i.postId)).where(eq(i.ownerId, ownerId)).all()
+  const rows = orm.select({ item: i, platform: a.platform, post: p.status, postText: p.text, postMedia: p.media, postReplies: p.replies }).from(i).leftJoin(a, eq(a.id, i.accountId)).leftJoin(p, eq(p.id, i.postId)).where(eq(i.ownerId, ownerId)).all()
     .filter(r => wanted.has(r.item.id));
   orm.transaction(tx => {
-    for (const { item, platform, post, postText, postMedia } of rows) {
+    for (const { item, platform, post, postText, postMedia, postReplies } of rows) {
       const inLibrary = item.postId === null;
       // 已撤下 → 可發/暫停 puts it back in the library
       const back = !inLibrary && post === 'cancelled' && patch.status !== undefined;
@@ -272,14 +294,15 @@ export function updateItems(ownerId: string, ids: number[], patch: ItemPatch): R
       if (add.length || remove.size) set.strategies = strategyList([...(set.strategies ?? item.strategies), ...add]).filter(s => !remove.has(s));
       if (touchesPost) {
         const next = { // taken out of the queue: as it was edited there
-          text: text ?? (back ? postText : null) ?? item.text, media: media ?? (back ? postMedia : null) ?? item.media, accountId: target?.ok.id ?? item.accountId, platform: target?.ok.platform ?? platform };
+          text: text ?? (back ? postText : null) ?? item.text, media: media ?? (back ? postMedia : null) ?? item.media,
+          replies: replies ?? (back ? postReplies : null) ?? item.replies, accountId: target?.ok.id ?? item.accountId, platform: target?.ok.platform ?? platform };
         const problem = next.accountId === null || !next.platform ? '要選一個帳號'
           // a missing picture stays the problem until the post gets one, or is told to go without (status set by hand)
           : item.problem.startsWith('缺圖') && !media?.length && patch.status !== 'ready' ? item.problem
-          : whyNot(next.accountId, next.platform, next.text, next.media.length);
+          : whyNot(next.accountId, next.platform, next.text, next.media.length, next.replies);
         // fixing what the system stopped it for lets it go again; a hold set by hand stays
         const status: LibraryStatus = problem ? 'hold' : (patch.status as LibraryStatus | undefined) ?? (item.problem ? 'ready' : item.status);
-        Object.assign(set, { text: next.text, textKey: textKey(next.text), media: next.media, accountId: next.accountId, problem, status, ...(back ? { postId: null } : {}) });
+        Object.assign(set, { text: next.text, textKey: postKey(next.text, next.replies), media: next.media, replies: next.replies, accountId: next.accountId, problem, status, ...(back ? { postId: null } : {}) });
         if (problem) out.problem = problem;
       }
       tx.update(i).set(set).where(eq(i.id, item.id)).run();
@@ -292,16 +315,16 @@ export function updateItems(ownerId: string, ids: number[], patch: ItemPatch): R
 }
 
 /** Takes a waiting post out of the queue and puts it back in the library as it is there now. */
-function backToLibrary(ownerId: string, row: { id: number; postId: number; text: string; media: string[] }, status: LibraryStatus): boolean {
+function backToLibrary(ownerId: string, row: { id: number; postId: number; text: string; media: string[]; replies: string[] }, status: LibraryStatus): boolean {
   if (!cancelScheduledPost(ownerId, row.postId)) return false;
-  getOrm().update(i).set({ postId: null, status, problem: '', text: row.text, textKey: textKey(row.text), media: row.media, updatedAt: Date.now() }).where(eq(i.id, row.id)).run();
+  getOrm().update(i).set({ postId: null, status, problem: '', text: row.text, textKey: postKey(row.text, row.replies), media: row.media, replies: row.replies, updatedAt: Date.now() }).where(eq(i.id, row.id)).run();
   return true;
 }
 
 /** The queue moved (a lower number a day, a longer gap) and a 時效文 now sits after its last day: back to the library.
  *  Only posts that follow the queue; a time picked by hand is the owner's call. */
 export function pullOutdated(): number {
-  const rows = getOrm().select({ id: i.id, ownerId: i.ownerId, postId: p.id, text: p.text, media: p.media, at: p.scheduledAt, contentType: i.contentType, verifiedAt: i.verifiedAt, expiresAt: i.expiresAt })
+  const rows = getOrm().select({ id: i.id, ownerId: i.ownerId, postId: p.id, text: p.text, media: p.media, replies: p.replies, at: p.scheduledAt, contentType: i.contentType, verifiedAt: i.verifiedAt, expiresAt: i.expiresAt })
     .from(i).innerJoin(p, eq(p.id, i.postId)).where(and(eq(p.status, 'scheduled'), eq(p.queued, 1))).all();
   return rows.filter(r => notNow(r, r.at) && backToLibrary(r.ownerId, r, 'ready')).length;
 }
@@ -311,7 +334,7 @@ export function recallItems(ownerId: string, ids: number[]): number {
   const orm = getOrm();
   const states: PostStatus[] = ['scheduled', 'failed'];
   const wanted = new Set(ids);
-  const rows = orm.select({ id: i.id, postId: p.id, text: p.text, media: p.media }).from(i).innerJoin(p, eq(p.id, i.postId))
+  const rows = orm.select({ id: i.id, postId: p.id, text: p.text, media: p.media, replies: p.replies }).from(i).innerJoin(p, eq(p.id, i.postId))
     .where(and(eq(i.ownerId, ownerId), inArray(p.status, states))).orderBy(desc(p.scheduledAt)).all().filter(r => wanted.has(r.id));
   return rows.filter(row => backToLibrary(ownerId, row, 'hold')).length;
 }

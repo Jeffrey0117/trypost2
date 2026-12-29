@@ -56,7 +56,7 @@ function parsing() {
   const [one, two, three] = parseLibraryMd('\uFEFF' + MD.replace(/\n/g, '\r\n'));
   assert.deepEqual(one, {
     code: 'POST-0001', text: '【CSS 神招系列 #001】\n\n一行。\nsource: 這行是正文', topic: 'CSS', strategies: ['系列識別', '技術教學', '降低門檻'],
-    series: 'CSS 神招系列', seriesNumber: 1, emotion: '驚喜', contentType: 'evergreen', source: '', verifiedAt: '', expiresAt: '', images: [], issues: [],
+    series: 'CSS 神招系列', seriesNumber: 1, emotion: '驚喜', contentType: 'evergreen', source: '', verifiedAt: '', expiresAt: '', images: [], replies: [], issues: [],
   }, 'tags stay out of the text, the --- between posts too');
   assert.deepEqual([two.contentType, two.verifiedAt, two.expiresAt, two.series, two.seriesNumber], ['timely', '2026-12-20', '2026-02-30', 'GitHub 挖寶系列', 12], 'series read from 【】');
   assert.deepEqual(two.images, ['images/a.png', 'images/b.png']);
@@ -141,8 +141,8 @@ async function database() {
   assert.deepEqual(first, { added: 62, skipped: 2, held: 2 });
   assert.deepEqual(ok(lib.importItems('me', th, many)), { added: 0, skipped: 60, held: 0 }, 'the same file twice');
   assert.equal(ok(lib.importItems('me', ig, [{ text: '沒圖' }])).held, 1, 'IG needs a picture');
-  assert.equal(lib.findDuplicates('me', ['第 1 篇', '新的']).size, 1);
-  assert.equal(lib.findDuplicates('them', ['第 1 篇']).size, 0, "someone else's library is not mine");
+  assert.equal(lib.findDuplicates('me', [{ text: '第 1 篇' }, { text: '新的' }]).size, 1);
+  assert.equal(lib.findDuplicates('them', [{ text: '第 1 篇' }]).size, 0, "someone else's library is not mine");
   assert.equal(lib.listItems('them', {}).total, 0);
   assert.deepEqual([lib.listItems('me', { state: 'hold' }).total, lib.listItems('me', { topic: 'CSS' }).total, lib.listItems('me', { strategy: '認知攻擊' }).total, lib.listItems('me', { q: '缺圖' }).total], [3, 20, 60, 1]);
   const css = terms.listTerms('me').find(t => t.name === 'CSS')!;

@@ -4,6 +4,7 @@
 //   topic: CSS                      ← tags, right under it, until the first empty line
 //   strategies: 開源挖寶, 避免造輪子
 //   image: images/01.png            ← none, or paths next to the .md (comma separated)
+//   reply: 專案在這 https://…        ← the first reply under it (Threads)
 //   (empty line)
 //   the text …
 //   ---
@@ -11,11 +12,12 @@
 // or no headings at all: just the texts, separated by --- lines.
 import type { Platform } from './accounts';
 import type { ContentType } from './schema';
+import { validateReplies } from './post-replies';
 
 export interface LibraryDraft {
   code: string; text: string; topic: string; strategies: string[]; series: string; seriesNumber: number | null;
   emotion: string; contentType: ContentType; source: string; verifiedAt: string; expiresAt: string;
-  images: string[]; issues: string[];
+  images: string[]; replies: string[]; issues: string[];
 }
 export type MdFormat = 'timed' | 'library' | 'plain';
 
@@ -23,7 +25,7 @@ const POST = /^##\s+(POST-[\w-]+)\s*$/i;
 const FIELD = /^([a-z][a-z_]*)\s*[:：]\s*(.*?)\s*$/i;
 const RULE = /^\s*-{3,}\s*$/;
 const SERIES_HEAD = /^【\s*(.+?)\s*[#＃]\s*0*(\d+)\s*】/;
-const KEYS = ['topic', 'series', 'series_number', 'strategies', 'strategy', 'emotion', 'content_type', 'source', 'verified', 'verified_at', 'expires', 'expires_at', 'image', 'images'] as const;
+const KEYS = ['topic', 'series', 'series_number', 'strategies', 'strategy', 'emotion', 'content_type', 'source', 'verified', 'verified_at', 'expires', 'expires_at', 'image', 'images', 'reply'] as const;
 type Key = typeof KEYS[number];
 
 const linesOf = (md: string) => md.replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n');
@@ -69,11 +71,13 @@ function build(code: string, meta: Map<Key, string>, body: string[], issues: str
   if (type && !timely && !/^(evergreen|常青|常青文|常青內容)$/.test(type)) issues.push(`content_type「${type}」不認得（evergreen 或 timely）`);
   const image = get('image', 'images');
   if (!text) issues.push('沒有正文');
+  const reply = get('reply').replace(/\s+(https?:\/\/\S+)$/i, '\n$1'); // the link on its own line
   return {
     code, text, topic: get('topic'), strategies: splitList(get('strategies', 'strategy')), series, seriesNumber,
     emotion: get('emotion'), contentType: timely ? 'timely' : 'evergreen', source: get('source'),
     verifiedAt: day(get('verified_at', 'verified')), expiresAt: day(get('expires_at', 'expires')),
-    images: isNone(image) ? [] : image.split(/[,，]/).map(s => s.trim()).filter(Boolean), issues,
+    images: isNone(image) ? [] : image.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+    replies: reply ? [reply] : [], issues,
   };
 }
 
@@ -125,12 +129,15 @@ export function badDay(d: { verifiedAt: string; expiresAt: string }): string {
 }
 
 /** What the import preview warns about while you edit; the server checks again when saving. */
-export function draftProblem(d: { text: string; media: string[]; missing: string; verifiedAt: string; expiresAt: string }, platform: Platform = 'threads'): string {
+export function draftProblem(d: { text: string; replies?: string[]; media: string[]; missing: string; verifiedAt: string; expiresAt: string }, platform: Platform = 'threads'): string {
   const max = platform === 'instagram' ? 2200 : 500;
   const length = [...d.text.trim()].length;
   if (!length) return '沒有正文';
   if (length > max) return `${length} 字，最多 ${max}`;
   if (d.missing) return `缺圖：${d.missing}`;
+  const replies = validateReplies(d.replies);
+  if ('error' in replies) return replies.error;
+  if (replies.length && platform === 'instagram') return '接的留言只有 Threads 能發，IG 要先拿掉';
   if (platform === 'instagram' && !d.media.length) return 'IG 一定要有圖';
   return badDay(d);
 }

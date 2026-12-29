@@ -1,5 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { getOrm } from './db';
+import type { Platform } from './accounts';
+import { linksToReply } from './post-replies';
 import { libraryItems as i } from './schema';
 import { runClaude, type AiRunner } from './cards';
 import { addWrittenItems, targetAccount, type WrittenDraft } from './library';
@@ -34,7 +36,7 @@ const STYLE = `寫作風格（一定要照做）：
 - 不要大量制式 Emoji，不要寫成教科書，不要在最後補沒有意義的心得，不是每篇都要 CTA。
 - 不要用破折號。
 - 常見開場只是方向（例如「太爽了啦。」「我發現一招超神的。」「搞錯了，完全搞錯了。」「這東西居然免費。」），不要照抄。
-- 常見結尾：附上網址、「想看完整拆解的人底下加一」、一句有力的話、或直接結束。
+- 常見結尾：「想看完整拆解的人底下加一」、一句有力的話、或直接結束。
 - Threads 一篇最多 500 字，盡量遠低於這個長度。
 - 不要直接宣稱自己很厲害，讓內容證明能力。
 
@@ -58,8 +60,6 @@ font-size: clamp(16px, 3vw, 32px);
 GitHub 有一個叫 html2canvas 的專案，可以把網頁元素渲染成圖片。
 
 做社群分享卡片、報表圖片、貼文產生器，都可以先研究這個。
-
-https://github.com/niklasvh/html2canvas
 ---
 網路上賺錢真的沒有那麼複雜。
 
@@ -69,13 +69,18 @@ https://github.com/niklasvh/html2canvas
 
 你要去幫 AI 找需求、找市場、找客人。`;
 
+/** Where a link goes: Threads has replies for it, IG does not. */
+const linkRule = (platform: Platform) => platform === 'threads'
+  ? '網址規則：正文裡不要放網址。推薦工具、專案、教材時，把網址寫在 reply（會變成底下第一則留言）：先一句跟這篇有關、有內容的話，換行，再放網址。幾篇的 reply 不要用同一句，也不要只寫「連結在這」。不需要網址的文 reply 留空字串。'
+  : '網址規則：需要網址時放在正文最後一行。';
+
 function honesty(m: Material): string {
   return OWN_KINDS.includes(m.kind)
     ? '這份素材是作者本人的真實經歷或產品，可以用第一人稱講素材裡寫到的事，但不能加素材裡沒有的經歷、時間、數字或成果。'
     : '這份素材不是作者本人的經歷：不要寫「我做了／我花了三天／我現在睡不著」這種沒有根據的個人經歷、時間或情緒狀態，改寫成觀點、推薦或想像情境。數字、營收、案例只能用素材裡寫的，不能編。';
 }
 
-export function writePrompt(m: Material, o: WriteOptions, strategies: { name: string; note: string }[], already: string[], firstNumber: number | null): string {
+export function writePrompt(m: Material, o: WriteOptions, strategies: { name: string; note: string }[], already: string[], firstNumber: number | null, platform: Platform = 'threads'): string {
   const series = o.series && firstNumber !== null
     ? `這幾篇屬於「${o.series}」系列，第一行依序寫【${o.series} #${String(firstNumber).padStart(3, '0')}】、#${String(firstNumber + 1).padStart(3, '0')}…，每篇一個編號。`
     : '這幾篇不屬於系列，不要加【】系列抬頭。';
@@ -86,6 +91,8 @@ export function writePrompt(m: Material, o: WriteOptions, strategies: { name: st
 不要把同一篇換句話說 ${o.count} 次：每篇要有實質不同的切入點（例如推薦、跟別的東西比較、背後的設計理念、怎麼整合、怎麼搭配 AI、商業價值）。
 
 ${STYLE}
+
+${linkRule(platform)}
 
 誠實規則：${honesty(m)}
 ${m.content_type === 'timely' ? '這是時效素材：不要寫「最新」「剛剛發布」這種會過期的字眼，除非素材的查證日期很近；寧可寫成不會過期的說法。' : ''}
@@ -103,11 +110,11 @@ ${strategies.map(s => `${s.name}：${s.note}`).join('\n')}
 
 ${already.length ? `這份素材已經寫過的文章（新寫的角度不能跟這些重複）：\n${already.map(t => `> ${t.replace(/\n+/g, ' ').slice(0, 200)}`).join('\n')}\n` : ''}
 只回 JSON，不要加說明，格式：
-{"posts":[{"angle":"這篇的切入點，十個字內","text":"貼文全文（換行用 \\n）","strategies":["策略名稱"],"emotion":"一個詞","teases_next":false,"needs_source":false}]}
+{"posts":[{"angle":"這篇的切入點，十個字內","text":"貼文全文（換行用 \\n）",${platform === 'threads' ? '"reply":"第一則留言，沒有就空字串",' : ''}"strategies":["策略名稱"],"emotion":"一個詞","teases_next":false,"needs_source":false}]}
 teases_next：這篇有沒有預告下一篇或「之後再寫」。needs_source：這篇有沒有素材筆記裡沒有、需要另外查證的事實或數字。`;
 }
 
-export interface Written { angle: string; text: string; strategies: string[]; emotion: string; teasesNext: boolean; needsSource: boolean }
+export interface Written { angle: string; text: string; replies: string[]; strategies: string[]; emotion: string; teasesNext: boolean; needsSource: boolean }
 
 export function jsonIn(answer: string): Record<string, unknown> | null {
   const m = answer.match(/\{[\s\S]*\}/);
@@ -119,16 +126,21 @@ export function parseWritten(answer: string): Written[] {
   const got = jsonIn(answer);
   const list = Array.isArray(got?.posts) ? got.posts as Record<string, unknown>[] : [];
   return list.flatMap(p => {
-    const text = typeof p?.text === 'string' ? p.text.replace(/\\n/g, '\n').trim() : '';
+    const words = (v: unknown) => (typeof v === 'string' ? v.replace(/\\n/g, '\n').trim() : '');
+    const text = words(p?.text), reply = words(p?.reply);
     if (!text) return [];
     return [{
-      angle: typeof p.angle === 'string' ? p.angle.trim().slice(0, 60) : '', text,
+      angle: typeof p.angle === 'string' ? p.angle.trim().slice(0, 60) : '', text, replies: reply ? [reply] : [],
       strategies: (Array.isArray(p.strategies) ? p.strategies : []).map(termName).filter(Boolean).slice(0, 6),
       emotion: typeof p.emotion === 'string' ? p.emotion.trim().slice(0, 20) : '',
       teasesNext: p.teases_next === true, needsSource: p.needs_source === true,
     }];
   });
 }
+
+/** Claude does not always follow the link rule: a link left in the words moves to the reply; without replies (IG) it all becomes one text. */
+export const placeLinks = (written: Written[], platform: Platform): Written[] => written.map(w => (
+  platform === 'threads' ? { ...w, ...linksToReply(w.text, w.replies) } : { ...w, text: [w.text, ...w.replies].join('\n\n'), replies: [] }));
 
 export function checkPrompt(m: Material, posts: Written[]): string {
   return `你是嚴格的社群內容編輯。下面是根據一份研究素材寫的 ${posts.length} 篇 Threads 貼文。逐篇檢查這 12 項，每項回 ok（true = 這項沒問題）和一句理由。
@@ -145,7 +157,7 @@ ${CHECKS.map((c, n) => `${n + 1}. ${c}`).join('\n')}
 筆記：
 ${m.notes || '（沒有筆記）'}
 
-${posts.map((p, n) => `=== 第 ${n + 1} 篇 ===\n${p.text}`).join('\n\n')}
+${posts.map((p, n) => `=== 第 ${n + 1} 篇 ===\n${p.text}${p.replies.map(r => `\n［底下第一則留言］\n${r}`).join('')}`).join('\n\n')}
 
 只回 JSON，不要加說明：
 {"posts":[{"checks":[{"ok":true,"note":"理由"}, …共 12 個]}]}`;
@@ -189,7 +201,7 @@ export function draftsFrom(ownerId: string, m: Material, o: WriteOptions, writte
     const needsCheck = !results[SOURCE_CHECK].ok;
     const timely = m.content_type === 'timely' || needsCheck;
     return {
-      text: w.text, topic: o.topic || m.topic, strategies: w.strategies, series: number === null ? '' : o.series, seriesNumber: number, emotion: w.emotion,
+      text: w.text, replies: w.replies, topic: o.topic || m.topic, strategies: w.strategies, series: number === null ? '' : o.series, seriesNumber: number, emotion: w.emotion,
       contentType: timely ? 'timely' : 'evergreen', source: m.url, verifiedAt: needsCheck ? '' : m.verified_at,
       expiresAt: m.expires_at, angle: w.angle, checks: JSON.stringify({ results, at: now }),
     };
@@ -203,13 +215,14 @@ export function startWriting(ownerId: string, materialId: number, o: WriteOption
   if (writingNow.has(materialId)) return { error: '這筆素材正在寫，等它寫完' };
   const target = targetAccount(ownerId, o.accountId);
   if ('error' in target) return target;
+  const { platform } = target.ok;
   writingNow.add(materialId);
   setAiState(materialId, 'writing', `寫 ${o.count} 篇中…`);
   const job = (async () => {
     try {
       const strategies = listTerms(ownerId).filter(t => t.kind === 'strategy').map(t => ({ name: t.name, note: t.note }));
       const first = nextNumber(ownerId, o.series);
-      const written = parseWritten(await run(writePrompt(m, o, strategies, writtenBefore(ownerId, materialId), first))).slice(0, o.count);
+      const written = placeLinks(parseWritten(await run(writePrompt(m, o, strategies, writtenBefore(ownerId, materialId), first, platform))), platform).slice(0, o.count);
       if (!written.length) throw new Error('AI 回的格式不對，再按一次');
       setAiState(materialId, 'writing', `寫好 ${written.length} 篇，檢查中…`);
       const checks = parseChecked(await run(checkPrompt(m, written)), written.length);
