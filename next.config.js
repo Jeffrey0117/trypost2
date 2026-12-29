@@ -14,7 +14,9 @@ const securityHeaders = [
 ];
 
 module.exports = {
-  output: 'standalone',
+  // Only the Docker image runs the standalone copy; `next start` never reads it.
+  // Built next to a real ./data it also copies every uploaded picture and video (6.5 GB, 6 minutes).
+  ...(process.env.BUILD_STANDALONE === '1' ? { output: 'standalone' } : {}),
   // a new value every build: open pages notice a deploy and reload (app/dashboard/auto-reload.tsx)
   env: { NEXT_PUBLIC_BUILD_STAMP: String(Date.now()) },
   async headers() {
