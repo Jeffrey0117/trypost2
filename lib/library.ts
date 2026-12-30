@@ -158,7 +158,8 @@ export function targetAccount(ownerId: string, accountId: unknown): Result<{ id:
 }
 
 /** All or nothing, except that a post this account already has is left out (so sending the same file twice is harmless). */
-export function importItems(ownerId: string, accountId: unknown, list: unknown): Result<{ added: number; skipped: number; held: number }> {
+/** draft: everything goes in on hold. One with a problem is refused, because fixing a problem later would let it go by itself (updateItems). */
+export function importItems(ownerId: string, accountId: unknown, list: unknown, { draft = false } = {}): Result<{ added: number; skipped: number; held: number }> {
   const target = targetAccount(ownerId, accountId);
   if ('error' in target) return target;
   if (!Array.isArray(list) || !list.length || list.length > MAX_ITEMS_PER_IMPORT) return { error: `一次 1 到 ${MAX_ITEMS_PER_IMPORT} 篇` };
@@ -188,11 +189,12 @@ export function importItems(ownerId: string, accountId: unknown, list: unknown):
     const missing = str(raw.missing, 300);
     const problem = missing ? `缺圖：${missing}` : whyNot(id, platform, text, media.length, replies)
       || badDay({ verifiedAt: str(raw.verifiedAt, 20), expiresAt: str(raw.expiresAt, 20) });
+    if (draft && problem) return { error: `第 ${n + 1} 篇：${problem}` };
     rows.push({
       ownerId, accountId: id, code: str(raw.code, 40), text, textKey: key, media, replies, topic: termName(raw.topic), strategies: strategyList(raw.strategies),
       series: termName(raw.series), seriesNumber: number(raw.seriesNumber), emotion: str(raw.emotion, 60), contentType: raw.contentType === 'timely' ? 'timely' : 'evergreen',
       source: str(raw.source, 2000), verifiedAt: cleanDay(str(raw.verifiedAt, 20)), expiresAt: cleanDay(str(raw.expiresAt, 20)),
-      status: problem ? 'hold' : 'ready', problem, createdAt: now, updatedAt: now,
+      status: problem || draft ? 'hold' : 'ready', problem, createdAt: now, updatedAt: now,
     });
   }
   orm.transaction(tx => { for (const row of rows) tx.insert(i).values(row).run(); });

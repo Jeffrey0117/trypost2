@@ -44,6 +44,15 @@ export async function saveImage(ownerId: string, bytes: Buffer): Promise<{ name:
 const TYPES: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4' };
 
 /** A stored upload, for serving. Videos are streamed (with range support), so this returns the path, not the bytes. */
+/** Takes back pictures saveImage just stored, when the post they were for was not saved. Never for a picture a post may use. */
+export function discardImages(ownerId: string, names: string[]): void {
+  for (const name of names) {
+    if (!/^[0-9a-f]{32}\.jpg$/.test(name)) continue;
+    if (!getDb().prepare('DELETE FROM media WHERE name = ? AND owner_id = ?').run(name, ownerId).changes) continue;
+    fs.rmSync(path.join(/* turbopackIgnore: true */ MEDIA_DIR, name), { force: true });
+  }
+}
+
 export function mediaFile(name: string): { file: string; size: number; type: string } | null {
   if (!SERVE_PATTERN.test(name)) return null;
   const file = path.join(/* turbopackIgnore: true */ MEDIA_DIR, name);
