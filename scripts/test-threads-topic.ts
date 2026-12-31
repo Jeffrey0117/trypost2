@@ -28,6 +28,9 @@ import { splitSpoilers, MAX_SPOILERS } from '../lib/threads-spoiler';
   assert.deepEqual(hidden('正確答案：|| C ||'), { text: '正確答案：C', parts: ['C'] }, 'spaces inside do not give the answer away');
   assert.deepEqual(hidden('|| C ||\n答案||是 D||喔'), { text: 'C\n答案是 D喔', parts: ['C', '是 D'] });
   assert.deepEqual(hidden('沒有'), { text: '沒有', parts: [] });
+  // a form upload turns line breaks into \r\n; Threads drops the \r, so positions that count it run past the end and the reply is refused
+  assert.deepEqual(hidden('答案：\r\n||C||\r\n||A 殄||'), { text: '答案：\nC\nA 殄', parts: ['C', 'A 殄'] });
+  assert.deepEqual(hidden('||一\r\n二||'), { text: '一\n二', parts: ['一', '二'] });
   const many = hidden(Array.from({ length: 12 }, (_, n) => `||第${n}||`).join('\n'));
   assert.equal(many.parts.length, MAX_SPOILERS);
   assert.ok(many.parts.at(-1)!.includes('第11'), 'past the limit the last one covers the rest: an answer is never shown');

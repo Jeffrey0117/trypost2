@@ -12,7 +12,9 @@ const TIGHT = String.raw`(?<![\w)\]"'\x60|])\|\|(?=[^\s|])([\s\S]*?[^\s|])\|\|`;
 const LOOSE = String.raw`(?<=^|[^\x00-\x7f])\|\|[ \t]*([^|\n]*[^|\s])[ \t]*\|\|(?=$|[^\x00-\x7f])`;
 const HIDDEN = new RegExp(`${LOOSE}|${TIGHT}`, 'gm');
 
-export function splitSpoilers(marked: string): { text: string; entities: SpoilerEntity[] } {
+/** Line breaks come out as \n: form uploads store \r\n, Threads drops the \r, and positions that counted it point past the end. */
+export function splitSpoilers(input: string): { text: string; entities: SpoilerEntity[] } {
+  const marked = input.replace(/\r\n?/g, '\n');
   const entities: SpoilerEntity[] = [];
   let text = '';
   let from = 0;
