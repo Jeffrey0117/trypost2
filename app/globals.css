@@ -1218,3 +1218,14 @@ a.lib-source { text-decoration: underline; text-underline-offset: 3px; text-deco
 .script-profiles li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .script-profiles li > span { flex: 1 1 11rem; min-width: 0; font-size: 0.9rem; }
 .script-profiles small { display: block; color: var(--muted); font-size: 0.78rem; }
+
+/* 海巡: kept in a narrow window beside Threads, so the sentence itself is the big target */
+.patrol__account { height: 36px; max-width: 100%; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--card); color: var(--ink); padding: 0 0.6rem; font: inherit; font-size: 0.85rem; }
+.patrol__tools { margin: 0.75rem 0; }
+.patrol__tools input { display: block; width: 100%; height: 38px; margin-bottom: 0.6rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--card); color: var(--ink); padding: 0 0.75rem; font: inherit; font-size: 0.9rem; }
+.brutal-main button.patrol__copy, .brutal-main button.patrol__copy:hover:not(:disabled) { display: flex; align-items: flex-start; gap: 0.75rem; width: 100%; border: 0 !important; background: transparent !important; padding: 0; color: var(--ink) !important; text-align: left; font-weight: 400; cursor: pointer; }
+.patrol__copy span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.95rem; line-height: 1.6; }
+.patrol__copy b { display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.3rem; height: 28px; border: 1px solid var(--line-strong); border-radius: 999px; padding: 0 0.75rem 0 0.6rem; font-size: 0.78rem; font-weight: 500; }
+.patrol__copy:hover b { background: var(--hover); }
+.patrol__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin-top: 0.4rem; font-size: 0.75rem; color: var(--faint); }
+.patrol__form { margin: 0.75rem 0 1rem; padding: 0.75rem 1.1rem 1rem; background: var(--card); }

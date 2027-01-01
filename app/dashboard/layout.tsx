@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BarChart3, BookOpen, Bookmark, FileArchive, GalleryHorizontal, Grid3x3, LayoutDashboard, Library, Lightbulb, History, Menu, MessageCircleReply, Plus, Users, X, Zap } from 'lucide-react';
+import { BarChart3, BookOpen, Bookmark, FileArchive, Compass, GalleryHorizontal, Grid3x3, LayoutDashboard, Library, Lightbulb, History, Menu, MessageCircleReply, Plus, Users, X, Zap } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import { DashboardProvider, PLATFORM_NAME, useDashboard, type Platform } from './dashboard-context';
@@ -142,6 +142,9 @@ function DashboardShell({ children, settings }: { children: React.ReactNode; set
           </Link>
           <Link href="/dashboard/saved" className={`brutal-nav-link sidebar-row ${active('/dashboard/saved')}`}>
             <Bookmark className="h-4 w-4" strokeWidth={2} />收藏
+          </Link>
+          <Link href="/dashboard/patrol" className={`brutal-nav-link sidebar-row ${active('/dashboard/patrol')}`}>
+            <Compass className="h-4 w-4" strokeWidth={2} />海巡
           </Link>
           <Link href="/dashboard/cards" className={`brutal-nav-link sidebar-row ${active('/dashboard/cards')}`}>
             <GalleryHorizontal className="h-4 w-4" strokeWidth={2} />圖卡

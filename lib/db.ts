@@ -585,6 +585,20 @@ function initPublishingTables(d: DatabaseSync): void {
       UNIQUE(owner_id, url)
     );
   `);
+  // 海巡 (lib/snippets.ts)
+  d.exec(`
+    CREATE TABLE IF NOT EXISTS snippets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      account_id INTEGER NOT NULL REFERENCES threads_accounts(id) ON DELETE CASCADE,
+      topic TEXT NOT NULL DEFAULT '',
+      text TEXT NOT NULL,
+      copies INTEGER NOT NULL DEFAULT 0,
+      copied_at INTEGER,
+      created_at INTEGER NOT NULL,
+      UNIQUE(account_id, text)
+    );
+  `);
   // 圖卡 (lib/cards.ts): X posts sent over by the XCard userscript, turned into carousels
   d.exec(`
     CREATE TABLE IF NOT EXISTS cards (

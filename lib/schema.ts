@@ -202,6 +202,18 @@ export const savedPosts = sqliteTable('saved_posts', {
   createdAt: integer('created_at').notNull(),
 });
 
+// 海巡: words ready to copy into a comment while reading Threads by hand (lib/snippets.ts)
+export const snippets = sqliteTable('snippets', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  ownerId: text('owner_id').notNull(),
+  accountId: integer('account_id').notNull(),
+  topic: text('topic').notNull().default(''),
+  text: text('text').notNull(),
+  copies: integer('copies').notNull().default(0),
+  copiedAt: integer('copied_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
 // 圖卡: an X post (+ replies) sent over by the XCard userscript; data = the carousel JSON (lib/cards.ts)
 export const cards = sqliteTable('cards', {
   id: integer('id').primaryKey({ autoIncrement: true }),
